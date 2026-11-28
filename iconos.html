@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catálogo de iconos</title>
+<link rel="icon" type="image/png" href="assets/iconos-familias/png/laboratorio-192.png">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<!--
+  Catálogo PÚBLICO de iconos (sin entrar en la app): quien instala la app elige aquí su
+  icono y copia la palabra para su archivo de configuración. Se pinta con la lista de
+  js/iconos.js, la misma que usa la app: lo que se ve aquí es lo que la app acepta.
+-->
+<style>
+  :root {
+    --bg: #f4f1ec; --surface: #fff; --border: #e2ddd6; --text: #1a1714; --text-soft: #6b6560;
+    --accent: #2d5a3d; --accent-light: #e8f0eb; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 'DM Sans', system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font: 30px/1.2 'DM Serif Display', serif; margin: 0 0 8px; }
+  h2 { font: 22px/1.25 'DM Serif Display', serif; margin: 36px 0 10px; }
+  h3 { font-size: 14px; font-weight: 600; color: var(--text-soft); margin: 22px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  p { margin: 0 0 10px; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--accent-light); color: var(--accent); padding: 1px 6px; border-radius: 5px; }
+  .aviso { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .icono { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 10px 10px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .icono img { width: 88px; height: 88px; }
+  .icono .nombre { font-size: 13px; font-weight: 500; line-height: 1.3; flex: 1; }
+  .icono .familia { display: block; font-size: 11.5px; font-weight: 400; color: var(--text-soft); }
+  .icono code { font-size: 12.5px; word-break: break-all; }
+  button { font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:hover { background: var(--accent-light); }
+  button.hecho { background: var(--accent); color: #fff; }
+  ol { padding-left: 22px; } li { margin-bottom: 8px; }
+  pre { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; }
+  .prueba { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; margin-top: 12px; }
+  .prueba figure { margin: 0; text-align: center; font-size: 12px; color: var(--text-soft); }
+  .prueba img { display: block; margin: 0 auto 4px; }
+  .error { color: #b94040; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Catálogo de iconos</h1>
+  <p>Elige el dibujo de tu taller. Debajo de cada icono está <strong>la palabra exacta</strong> que tienes que poner en tu archivo de configuración (carpeta <code>config/</code>), en la línea del icono:</p>
+  <p class="aviso"><code>icono: 'higiene-bucodental',</code> &nbsp;← con tu palabra entre las comillas. Puedes cambiarla cuando quieras: el icono cambia la próxima vez que se abra la app (en un móvil donde ya esté instalada, puede tardar unos días o hacer falta volver a instalarla).</p>
+
+  <div id="catalogo" style="margin-top:18px"></div>
+
+  <h2>Tu propio icono</h2>
+  <p>Si ninguno te convence, puedes hacer el tuyo. Se ve igual que los del catálogo, con el mismo fondo verde.</p>
+  <ol>
+    <li>Pídele el dibujo a Claude (o a quien dibuje) con estas instrucciones, cambiando lo que va entre corchetes:
+      <pre id="prompt">Necesito un icono para una app web de gestión de talleres y laboratorios de Formación Profesional, para el taller de [NOMBRE DEL TALLER]. Dibujo: [QUÉ QUIERES QUE SALGA].
+
+Solo el dibujo, en SVG, sobre fondo transparente (sin el cuadrado verde: el fondo lo pone la app).
+- Lienzo de 512 × 512: la etiqueta svg con viewBox="0 0 512 512", width="512" y height="512".
+- El dibujo, centrado y dentro de un círculo central de 300 px de diámetro.
+- Línea blanca (#FFFFFF), plano: sin sombras, sin degradados, sin relieve. Grosor de línea de unos 20 px.
+- Un solo color de acento, verde claro #8FD3AB, para un detalle del dibujo.
+- Sin letras ni texto.
+- Todo dentro del propio SVG: sin imágenes ni tipos de letra enlazados de fuera.
+- Irá sobre verde oscuro #2D5A3D: compruébalo así.
+- Tiene que entenderse a 48 × 48 px: pocos elementos y bien separados.</pre>
+      <button type="button" data-copiar-de="prompt">Copiar las instrucciones</button>
+    </li>
+    <li>Guarda el archivo <strong>.svg</strong> en la carpeta <code>config/</code> de tu app, junto a tu archivo de configuración. Ponle un nombre sin espacios ni tildes, por ejemplo <code>mi-taller.svg</code>.</li>
+    <li>En tu archivo de configuración, pon ese nombre en lugar de una palabra: <code>icono: 'mi-taller.svg',</code></li>
+    <li>Antes, si quieres, pruébalo aquí: elige el archivo y verás cómo queda.
+      <div><input type="file" id="archivo-prueba" accept=".svg,image/svg+xml"></div>
+      <div class="prueba" id="prueba"></div>
+    </li>
+  </ol>
+  <p>¿Crees que tu icono puede servir a otros centros? Propónlo para el catálogo en el repositorio de la app (GitHub → <em>Issues</em>), con el archivo SVG adjunto.</p>
+</main>
+
+<script src="js/iconos.js"></script>
+<script>
+(function () {
+  function copiar(texto, boton) {
+    var hecho = function () {
+      var antes = boton.textContent;
+      boton.textContent = 'Copiado'; boton.classList.add('hecho');
+      setTimeout(function () { boton.textContent = antes; boton.classList.remove('hecho'); }, 1400);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(texto).then(hecho, function () { alert(texto); });
+    } else {
+      var t = document.createElement('textarea'); t.value = texto; document.body.appendChild(t);
+      t.select(); try { document.execCommand('copy'); hecho(); } catch (e) { alert(texto); } t.remove();
+    }
+  }
+
+  // Catálogo en una sola rejilla, por orden de familia profesional; los especializados,
+  // detrás de los de su familia y con ella debajo de su nombre.
+  var rej = document.createElement('div'); rej.className = 'rejilla';
+  document.getElementById('catalogo').appendChild(rej);
+  palabrasDelCatalogo().forEach(function (i) {
+    var tarjeta = document.createElement('div'); tarjeta.className = 'icono';
+    var img = document.createElement('img'); img.src = iconoDeInstalacion(i.palabra).png192; img.alt = '';
+    var nombre = document.createElement('div'); nombre.className = 'nombre'; nombre.textContent = i.nombre;
+    if (i.nombre !== i.familia) {
+      var fam = document.createElement('span'); fam.className = 'familia'; fam.textContent = i.familia;
+      nombre.appendChild(fam);
+    }
+    var palabra = document.createElement('code'); palabra.textContent = i.palabra;
+    var boton = document.createElement('button'); boton.type = 'button'; boton.textContent = 'Copiar';
+    boton.addEventListener('click', function () { copiar(i.palabra, boton); });
+    tarjeta.append(img, nombre, palabra, boton);
+    rej.appendChild(tarjeta);
+  });
+
+  document.querySelectorAll('[data-copiar-de]').forEach(function (b) {
+    b.addEventListener('click', function () { copiar(document.getElementById(b.dataset.copiarDe).textContent, b); });
+  });
+
+  // Probar un icono propio: el mismo montaje que hará la app (componerIcono).
+  document.getElementById('archivo-prueba').addEventListener('change', function (ev) {
+    var salida = document.getElementById('prueba');
+    salida.textContent = '';
+    var archivo = ev.target.files[0];
+    if (!archivo) return;
+    var url = URL.createObjectURL(archivo);
+    Promise.all([componerIcono(url, 512, true), componerIcono(url, 512, false)]).then(function (r) {
+      [[r[0], 160, 'Icono'], [r[0], 48, 'A 48 px'], [r[1], 120, 'iPhone y Android']].forEach(function (x) {
+        var fig = document.createElement('figure'), img = document.createElement('img');
+        img.src = x[0]; img.width = x[1]; img.height = x[1]; if (x[2] === 'iPhone y Android') img.style.borderRadius = '26px';
+        fig.append(img, document.createTextNode(x[2])); salida.appendChild(fig);
+      });
+    }).catch(function () {
+      salida.innerHTML = '<p class="error">No se ha podido leer ese archivo como dibujo SVG.</p>';
+    });
+  });
+})();
+</script>
+</body>
+</html>

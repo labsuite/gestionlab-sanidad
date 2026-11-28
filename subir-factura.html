@@ -52,6 +52,7 @@
   <div class="logo">🧪 GestionLab · CIFP Manuel Antonio</div>
   <div id="contenido">Cargando...</div>
 </div>
+<script src="js/iconos.js"></script>
 <script src="js/centro.js"></script>
 <script>
 // Dirección y clave pública de esta instalación: config/<dominio>_<ruta>.js, que carga
@@ -67,7 +68,10 @@ const SUPABASE_MIGRACION_URL = CENTRO.supabaseUrl;
   var nombre = String(CENTRO.nombreApp || '').trim() || 'GestionLab';
   var centro = String(CENTRO.nombreCentro || '').trim();
   document.title = 'Subir factura — ' + nombre;
-  document.querySelector('.logo').textContent = iconoDeInstalacion(CENTRO.icono) + ' ' + nombre + (centro ? ' · ' + centro : '');
+  var logo = document.querySelector('.logo'), icono = document.createElement('img');
+  icono.src = iconoDeInstalacion(CENTRO.icono).svg; icono.alt = '';
+  icono.style.cssText = 'width:18px;height:18px;background:#2D5A3D;border-radius:4px;vertical-align:-4px;margin-right:6px';
+  logo.replaceChildren(icono, document.createTextNode(nombre + (centro ? ' · ' + centro : '')));
 })();
 const SUPABASE_CLAVE_PUBLICA = CENTRO.supabaseClavePublica;
 

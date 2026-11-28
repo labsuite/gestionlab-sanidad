@@ -26,16 +26,5 @@
   document.write('<script src="config/' + window.__nombreConfigCentro + '.js"><\/script>');
 })();
 
-// Icono de la instalación, elegido con UNA PALABRA en su archivo de configuración
-// (`icono: 'diente'`): nada de pegar emojis. Una palabra que no esté da 🧪. La lista
-// crece a demanda. La usan js/config.js y subir-factura.html.
-var ICONOS_APP = {
-  laboratorio: '🧪', microscopio: '🔬', quimica: '⚗️', diente: '🦷', oido: '👂',
-  salud: '🩺', farmacia: '💊', textil: '🧵', cocina: '🍳', planta: '🌱',
-  herramienta: '🔧', electricidad: '⚡', madera: '🪵', coche: '🚗', belleza: '💇',
-  informatica: '💻',
-};
-function iconoDeInstalacion(palabra) {
-  var p = String(palabra || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  return ICONOS_APP[p] || '🧪';
-}
+// El icono de la instalación (catálogo por familia profesional o icono propio) está en
+// js/iconos.js, que se carga junto a este archivo.

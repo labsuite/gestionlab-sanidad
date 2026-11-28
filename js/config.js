@@ -43,12 +43,11 @@ const TREBELLO_URL = CENTRO.trebelloUrl || null;
 // Cada instalación pone los suyos en su archivo de configuración: un taller de
 // bucodental no tiene por qué llamarse «GestionLab». Van en el archivo, y no en la base,
 // porque se ven ANTES de entrar (la base no deja leer nada sin sesión). Sin ellos,
-// «GestionLab» con 🧪, como siempre: aquí sí vale un valor por defecto, porque el
+// «GestionLab» con el icono de laboratorio, como siempre: aquí sí vale un valor por defecto, porque el
 // nombre no conecta con nada.
-// El icono se elige con UNA PALABRA de la lista ICONOS_APP (nada de pegar emojis en el
-// archivo); una palabra que no esté da 🧪. La lista crece a demanda.
-// (La lista ICONOS_APP está en js/centro.js, que cargan todas las páginas.)
-const _sinTildes = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// El icono se elige con `icono:`: una palabra del catálogo (iconos.html lo enseña, con la
+// palabra exacta de cada uno) o un icono propio en config/. Ver js/iconos.js.
+const _sinTildes = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const NOMBRE_APP = String(CENTRO.nombreApp || '').trim() || 'GestionLab';
 const ICONO_APP = iconoDeInstalacion(CENTRO.icono);
 const NOMBRE_CENTRO = String(CENTRO.nombreCentro || '').trim();
@@ -81,35 +80,48 @@ function aplicarMarca() {
   const centroYLocalidad = [NOMBRE_CENTRO, LOCALIDAD_CENTRO].filter(Boolean).join(' · ');
   document.title = NOMBRE_CENTRO ? `${NOMBRE_APP} · ${NOMBRE_CENTRO}` : NOMBRE_APP;
   document.querySelectorAll('[data-marca="nombre"]').forEach(el => { el.textContent = NOMBRE_APP; });
-  document.querySelectorAll('[data-marca="icono"]').forEach(el => { el.textContent = ICONO_APP; });
+  document.querySelectorAll('[data-marca="icono"]').forEach(el => {
+    // La caja ya es verde y redondeada (CSS): dentro, solo el dibujo.
+    const img = document.createElement('img');
+    img.src = ICONO_APP.svg; img.alt = ''; img.style.cssText = 'width:100%;height:100%;display:block';
+    el.replaceChildren(img);
+  });
   document.querySelectorAll('[data-marca="centro"]').forEach(el => { el.textContent = NOMBRE_CENTRO; el.hidden = !NOMBRE_CENTRO; });
   document.querySelectorAll('[data-marca="centro-localidad"]').forEach(el => { el.textContent = centroYLocalidad; el.hidden = !centroYLocalidad; });
   document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', NOMBRE_APP);
-  // Manifiesto con el nombre de esta instalación. El icono instalado es una imagen: la
-  // del matraz solo para «laboratorio»; para los demás, una neutra.
-  const img = ICONO_APP === '🧪' ? 'icon' : 'icon-neutro';
+  _ponerImagenesDelIcono().catch(e => console.warn('Icono de la instalación:', e.message));
+}
+
+/** Pestaña del navegador, iPhone y manifiesto (Android, ordenador) con el icono elegido.
+ * Los del catálogo ya tienen sus PNG hechos; un icono propio los fabrica el navegador
+ * aquí, a partir de su SVG (componerIcono, en js/iconos.js). */
+async function _ponerImagenesDelIcono() {
+  const abs = ruta => new URL(ruta, location.href).href;
+  let png192, png512, cuadrado;
+  if (ICONO_APP.propio) {
+    [png192, png512, cuadrado] = await Promise.all([
+      componerIcono(ICONO_APP.svg, 192, true), componerIcono(ICONO_APP.svg, 512, true), componerIcono(ICONO_APP.svg, 512, false)]);
+  } else {
+    [png192, png512, cuadrado] = [abs(ICONO_APP.png192), abs(ICONO_APP.png512), abs(ICONO_APP.cuadrado512)];
+  }
+  document.querySelectorAll('link[rel="icon"]').forEach(l => l.remove());
+  const fav = document.createElement('link');
+  fav.rel = 'icon'; fav.type = 'image/png'; fav.sizes = '192x192'; fav.href = png192;
+  document.head.appendChild(fav);
+  document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', cuadrado);
   const manifiesto = {
     name: document.title, short_name: NOMBRE_APP,
-    description: `Gestión ${img === 'icon' ? 'de laboratorio' : 'del taller'}${NOMBRE_CENTRO ? ' · ' + NOMBRE_CENTRO : ''}`,
+    description: `Gestión ${ICONO_APP.palabra === 'laboratorio' ? 'de laboratorio' : 'del taller'}${NOMBRE_CENTRO ? ' · ' + NOMBRE_CENTRO : ''}`,
     lang: 'es', dir: 'ltr', start_url: APP_URL, scope: APP_URL, display: 'standalone',
     background_color: '#f4f1ec', theme_color: '#2d5a3d',
     icons: [
-      { src: APP_URL + `assets/${img}-192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: APP_URL + `assets/${img}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: APP_URL + `assets/${img === 'icon' ? 'icon-maskable' : 'icon-neutro-maskable'}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: png192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: png512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: cuadrado, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   };
   const link = document.querySelector('link[rel="manifest"]');
   if (link) link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifiesto));
-  if (img !== 'icon') {
-    // Pestaña del navegador: el propio dibujo elegido. iPhone: la imagen neutra.
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">${ICONO_APP}</text></svg>`;
-    document.querySelectorAll('link[rel="icon"]').forEach(l => l.remove());
-    const fav = document.createElement('link');
-    fav.rel = 'icon'; fav.type = 'image/svg+xml'; fav.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
-    document.head.appendChild(fav);
-    document.querySelector('link[rel="apple-touch-icon"]')?.setAttribute('href', 'assets/icon-neutro-180.png');
-  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aplicarMarca);
 else aplicarMarca();
@@ -124,7 +136,7 @@ function urlEtiqueta(params) {
 // «centrifuga eppendorf» la centrífuga de esa marca aunque marca y tipo vayan en
 // campos distintos. `campos`: un texto o una lista de textos donde buscar.
 function normalizarBusqueda(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 // La categoría del material se guarda con su descripción («EPI y seguridad —
 // guantes, gafas…»): para buscar solo cuenta el nombre, o «guantes» sacaría

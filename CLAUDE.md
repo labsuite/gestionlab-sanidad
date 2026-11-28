@@ -382,6 +382,14 @@ archivo y nunca toca código común, y sincronizar no da conflictos.
   una contraseña.
 - Sin Trebello (`trebelloSupabase: null`), `_sb` es un sustituto que devuelve listas vacías.
   Es provisional, hasta la pestaña de ciclos y módulos de Usuarios.
+- **Icono** (`icono:`): una palabra del catálogo de `js/iconos.js` (26 familias profesionales
+  más especializados; `laboratorio` es el tubo de ensayo del CMA) o un **icono propio**,
+  `icono: 'mi-taller.svg'`, guardado en `config/`. El catálogo público es `iconos.html` (sin
+  entrar), pintado con esa misma lista. Para **añadir un icono al catálogo**: su SVG en
+  `assets/iconos-familias/<palabra>.svg` (512 × 512, sin fondo, línea blanca, un detalle
+  #8FD3AB, dentro de un círculo de 300 px), la palabra en `CATALOGO_ICONOS` y
+  `node tools/iconos/generar_pngs.js` para las imágenes de los móviles (`png/`). Un icono
+  propio no tiene PNG: el navegador las fabrica al vuelo con `componerIcono()`.
 - Para probar en local: `tools/capturas-ayuda/capturar.js` sirve una configuración de mentira
   para `127.0.0.1`. No se sube ningún `config/127.0.0.1.js` ni `config/localhost.js`.
 - La clave publishable no es un JWT: va en la cabecera `apikey`, nunca como `Bearer`. Por eso
@@ -395,6 +403,7 @@ archivo y nunca toca código común, y sincronizar no da conflictos.
 
 - `index.html` — página principal, carga todos los scripts y modales
 - `js/centro.js` — carga `config/<dominio>_<ruta>.js` (configuración del centro), antes que todo
+- `js/iconos.js` — catálogo de iconos de la app (por familia profesional) e icono propio; lo usan la app y `iconos.html`
 - `js/config.js` — constantes globales: DATA, COLS, ROLES, clientes Supabase (`_sb`, `_sbMigracion`)
 - `js/auth.js` — Supabase Auth (email + contraseña), sesión gestionada por supabase-js
 - `js/sheets.js` — `loadAllData()` (lee todas las tablas de Supabase), `callEdgeFunction()`, `subirDocumento()`/`abrirDocumento()` (Storage), y los `_xSbToObj()` de mapeo por tabla
@@ -413,7 +422,7 @@ archivo y nunca toca código común, y sincronizar no da conflictos.
 - `css/styles.css`
 
 **Orden de carga de scripts en index.html:**
-centro.js (→ config/<dominio>_<ruta>.js) → config.js → mantenimiento.js → auth.js → sheets.js → ui.js → equipos-render.js → equipos-acciones.js → … → tareas.js → residuos.js → reservas.js
+iconos.js → centro.js (→ config/<dominio>_<ruta>.js) → config.js → mantenimiento.js → auth.js → sheets.js → ui.js → equipos-render.js → equipos-acciones.js → … → tareas.js → residuos.js → reservas.js
 
 ---
 
