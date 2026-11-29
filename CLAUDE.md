@@ -41,8 +41,9 @@ Credenciales en `scripts/supabase_credentials.json` (excluido de git).
 
 **Google Sheets ya no es la base de datos de GestionLab** (retirado 2026-08-06 junto con el
 cambio de login a Supabase Auth) — estos scripts operan sobre las tablas reales de Postgres,
-no sobre ninguna hoja de cálculo. `scripts/credentials.json` (cuenta de servicio de Google)
-ya no lo usa nada; se puede revocar si se quiere.
+no sobre ninguna hoja de cálculo. La cuenta de servicio de Google que usaba con Sheets
+(`gestionlab-scripts@…`) **se borró el 2026-11-29**; en ese proyecto de Google Cloud solo queda
+la de la clave de Gemini (facturas y chat de residuos), que **no se toca**.
 
 ### Estructura
 - `base.py` — conexión y funciones comunes (importar desde aquí)
