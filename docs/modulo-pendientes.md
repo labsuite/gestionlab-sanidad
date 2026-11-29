@@ -29,8 +29,9 @@ directamente.
 
 Las cuatro tablas tienen RLS activado **sin ninguna política**: la clave anónima no ve nada.
 Todo pasa por la Edge Function **`lab-pendientes`** (desplegada en `sanidade-cma`,
-`verify_jwt` activado: el navegador manda la anon key, como `pedido-publico`), que comprueba
-el token en cada llamada y usa la service_role key.
+desde 2026-11-29 con `--no-verify-jwt`: el navegador manda la clave **publishable** de
+`sanidade-cma` en `apikey`, como `pedido-publico`), que comprueba el token en cada llamada y
+usa la *secret key* `default` del proyecto.
 
 Fuentes en el repo (no están en `supabase/functions/` para que nadie las despliegue por
 error en el proyecto de GestionLab):
