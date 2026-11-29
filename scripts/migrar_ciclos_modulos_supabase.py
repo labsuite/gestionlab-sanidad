@@ -9,11 +9,12 @@ import requests
 from base import conectar, leer
 
 SUPABASE_URL  = 'https://clxcjsvkmaydpxvtqesv.supabase.co'
-SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNseGNqc3ZrbWF5ZHB4dnRxZXN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkwNDI1OTEsImV4cCI6MjA5NDYxODU5MX0._uu-RO_AtA88mh3eC8oPBf7ikD2X5w-otl91pHSJ7GA'
+# Clave publishable de Trebello (sanidade-cma). Hasta 2026-11-29 llevaba aquí escrita la
+# clave anónima antigua, que Supabase retira. Script histórico: ya no se vuelve a ejecutar.
+SUPABASE_CLAVE_PUBLICA = 'sb_publishable_kFwvda000Self-lRCYGuiA_C1aRHh2u'
 
 HEADERS = {
-    'apikey': SUPABASE_ANON,
-    'Authorization': f'Bearer {SUPABASE_ANON}',
+    'apikey': SUPABASE_CLAVE_PUBLICA,
     'Content-Type': 'application/json',
 }
 

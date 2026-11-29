@@ -200,12 +200,13 @@ mantenimiento, incidencias, pedidos…) son datos del centro y los carga cada in
 - Hay **27** Edge Functions (las de `supabase/functions/`, más `_shared/`), las mismas que
   están desplegadas en la base real. Todas van declaradas en `supabase/config.toml`: una
   que no esté ahí no se despliega.
-- En la base real, tres están desplegadas **sin** la comprobación en la entrada:
-  `gestionar-equipo`, `gestionar-mantenimiento` y `gestionar-propuesta-ubicacion`. Las tres
-  comprueban la sesión dentro, en todas sus acciones, y no consta ningún motivo. En
-  `config.toml` van **con** la comprobación (`verify_jwt = true`), *pendiente de
-  comprobar en `gestionlab-prueba`* (ver la nota siguiente).
-- ⚠ Según la documentación de Supabase, la comprobación de la pasarela **solo entiende las
-  claves antiguas** (JWT) y, con las claves de firma nuevas, puede romperse: Supabase
-  recomienda `verify_jwt = false` y comprobar dentro de cada función. Las dos bases
-  (real y prueba) firman ya las sesiones con ES256. Se comprueba en la prueba de la app.
+- Todas van **con** la comprobación en la entrada (`verify_jwt = true`) salvo
+  `pedido-publico`, que se llama sin sesión desde el enlace del pedido y comprueba su token
+  dentro. En la base real, `gestionar-equipo`, `gestionar-mantenimiento` y
+  `gestionar-propuesta-ubicacion` estuvieron sin ella hasta el 2026-11-29, sin motivo
+  conocido; ese día se volvieron a desplegar como dice `config.toml`.
+- Con las claves nuevas, la pasarela deja pasar una llamada que trae solo la clave
+  publishable (sin sesión), y rechaza una sesión mal formada o caducada. Las sesiones de las
+  dos bases van firmadas con ES256 y pasan sin problema (comprobado el 2026-11-28). Por eso
+  **cada función comprueba la sesión dentro** (`requireValidSession` y compañía, en
+  `_shared/auth.ts`), y así debe seguir toda función nueva.
