@@ -823,7 +823,7 @@ async function loadAllData() {
            sbPropuestasUbicacionRes, sbPropuestasMaterialRes, sbFichasAtributosRes,
            sbTareasPersonalesRes, sbEvaluacionesCursoRes, sbCajasCongeladoRes, sbMuestrasCongeladasRes, sbUsosMuestraRes,
            sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes,
-           sbConfigModulosRes] = await Promise.all([
+           sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes] = await Promise.all([
       // .then(r=>r, fallback) porque el builder de Supabase no tiene .catch()
       _sb.from('ciclos').select('id,nombre').then(r => r, () => ({ data: [] })),
       _sb.from('modulos').select('id,nombre,lab_teoria,lab_practicas').then(r => r, () => ({ data: [] })),
@@ -883,6 +883,9 @@ async function loadAllData() {
       _leerTablaCompleta('verif_extraordinarias', 'id').then(r => r, () => ({ data: [] })),
       // Módulos encendidos/apagados y renombrados (js/configuracion.js). Vacía = como de fábrica.
       _sbMigracion.from('config_modulos').select('*').then(r => r, () => ({ error: true })),
+      // Campos ocultos o renombrados y botones ocultos (js/configuracion.js). Vacías = como de fábrica.
+      _sbMigracion.from('config_campos').select('*').then(r => r, () => ({ error: true })),
+      _sbMigracion.from('config_acciones').select('*').then(r => r, () => ({ error: true })),
     ]);
 
     // Sesión que el navegador cree válida pero el servidor rechaza (contraseña cambiada,
@@ -898,6 +901,9 @@ async function loadAllData() {
     // pantalla Configuración lo avisa.
     DATA.configModulosDisponible = !sbConfigModulosRes?.error;
     DATA.configModulos           = sbConfigModulosRes?.data || [];
+    DATA.configCamposDisponible  = !sbConfigCamposRes?.error && !sbConfigAccionesRes?.error;
+    DATA.configCampos            = sbConfigCamposRes?.data || [];
+    DATA.configAcciones          = sbConfigAccionesRes?.data || [];
     DATA.equipos                 = (sbEquiposRes?.data || []).map(e => _equipoSbToObj({ ...e, _tiene_protocolo: _conProtocolo.has(e.id_activo) }));
     DATA.intervenciones          = (sbIntervencionesRes?.data || []).map(_intervencionSbToObj);
     DATA.incidencias             = (sbIncidenciasRes?.data || []).map(_incidenciaSbToObj);

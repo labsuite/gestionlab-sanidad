@@ -183,7 +183,8 @@ function renderConfiguracion() {
     </div>
   </div>`;
 
-  cont.innerHTML = capas + modulos;
+  const sinTablaCampos = DATA.configCamposDisponible === false;
+  cont.innerHTML = capas + modulos + _htmlConfigCampos(e, sinTablaCampos) + _htmlConfigAcciones(e, sinTablaCampos);
 }
 
 async function guardarConfigModulo(id) {
@@ -223,4 +224,183 @@ function tareaAyudaVisible(pantallas) {
   if (!fuera.size) return true;
   const deModulo = pantallas.filter(p => MODULOS_APP.some(m => m.paginas.includes(p)));
   return !deModulo.length || deModulo.some(p => !fuera.has(p));
+}
+
+// ── 3. Campos y botones (PFFP, 2026-11-30) ──────────────────
+// Ocultar y renombrar campos (tabla config_campos) y ocultar botones (config_acciones).
+// ⚠ Ocultar NO es prohibir: un campo oculto conserva su valor (sigue en el formulario,
+// solo que no se ve) y un botón oculto sigue permitido en el servidor. Lo que haya que
+// impedir es un permiso del servidor, no esto.
+// Solo entran campos OPCIONALES (ninguno con *: si no, no se podría guardar) y los botones
+// que cambian de un taller a otro. Las dos listas crecen a demanda. Los `id` son fijos.
+
+// `input`: id del control del formulario; se oculta su .form-group entero.
+// `renombrable: false` en las casillas, cuyo texto lleva un icono.
+const CAMPOS_APP = [
+  { entidad: 'equipo', id: 'numero_serie',               nombre: 'Nº de serie',                     input: 'eq-serie' },
+  { entidad: 'equipo', id: 'modulos_responsables',       nombre: 'Módulo(s) responsable(s)',        input: 'eq-modulos-responsables' },
+  { entidad: 'equipo', id: 'fecha_adquisicion',          nombre: 'Fecha adquisición',               input: 'eq-fecha-adq' },
+  { entidad: 'equipo', id: 'coste',                      nombre: 'Coste (€, con IVA)',              input: 'eq-coste' },
+  { entidad: 'equipo', id: 'origen_financiacion',        nombre: 'Origen financiación',             input: 'eq-financiacion' },
+  { entidad: 'equipo', id: 'proveedor_compra',           nombre: 'Proveedor de compra',             input: 'eq-proveedor-compra' },
+  { entidad: 'equipo', id: 'proveedor_servicio_tecnico', nombre: 'Proveedor servicio técnico',      input: 'eq-proveedor-sat' },
+  { entidad: 'equipo', id: 'manual_ficha_tecnica',       nombre: 'Manual / instrucciones (PDF)',    input: 'eq-pdf-input' },
+  { entidad: 'equipo', id: 'observaciones',              nombre: 'Observaciones',                   input: 'eq-observaciones' },
+  { entidad: 'material', id: 'unidades_extra',           nombre: 'Unidades adicionales (opcional)', input: 'mat-unidades-extra' },
+  { entidad: 'material', id: 'proveedor',                nombre: 'Proveedor habitual',              input: 'mat-proveedor' },
+  { entidad: 'material', id: 'material_comun',           nombre: 'Material común del departamento', input: 'mat-comun', renombrable: false },
+  { entidad: 'material', id: 'observaciones',            nombre: 'Observaciones',                   input: 'mat-observaciones' },
+  { entidad: 'proveedor', id: 'persona_contacto',        nombre: 'Persona de contacto',             input: 'prov-contacto' },
+  { entidad: 'proveedor', id: 'telefono',                nombre: 'Teléfono',                        input: 'prov-telefono' },
+  { entidad: 'proveedor', id: 'web',                     nombre: 'Web',                             input: 'prov-web' },
+  { entidad: 'proveedor', id: 'observaciones',           nombre: 'Observaciones',                   input: 'prov-observaciones' },
+  { entidad: 'ubicacion', id: 'subzona',                 nombre: 'Uso / contenido',                 input: 'ubi-subzona' },
+  { entidad: 'ubicacion', id: 'descripcion_completa',    nombre: 'Observaciones',                   input: 'ubi-desc' },
+];
+const ENTIDADES_CAMPOS = { equipo: 'Ficha de equipo', material: 'Ficha de material', proveedor: 'Ficha de proveedor', ubicacion: 'Ficha de ubicación' };
+
+// Cada botón va marcado en su plantilla con data-accion="<id>". `capa`: además se oculta
+// solo si esa capa del servidor está apagada (no funcionaría).
+const ACCIONES_APP = [
+  { id: 'mantenimiento.exportar-plan',       nombre: '📄 Exportar plan de mantenimiento', modulo: 'mantenimiento',
+    que: 'Rellena el modelo de calidad MD84MAN01 del CIFP Manuel Antonio.' },
+  { id: 'mantenimiento.exportar-inventario', nombre: '📋 Exportar inventario', modulo: 'mantenimiento',
+    que: 'Rellena la plantilla de inventario del CIFP Manuel Antonio.' },
+  { id: 'pedidos.link-proveedor',            nombre: '🔗 Link para proveedor', modulo: 'pedidos',
+    que: 'Enlace para que la casa comercial suba su factura.' },
+  { id: 'pedidos.email-proveedor',           nombre: '✉️ Email al proveedor', modulo: 'pedidos',
+    que: 'Texto del pedido listo para copiar en un correo.' },
+  { id: 'etiquetas.nfc',                     nombre: '🔗 Etiquetas NFC/QR',
+    que: 'Los botones para grabar etiquetas de ubicaciones, contenedores, registros de uso y congeladores.' },
+  { id: 'equipos.ubicar',                    nombre: '📍 Ubicar equipos',
+    que: 'Que el alumnado proponga dónde está cada equipo.' },
+  { id: 'material.inventariar',              nombre: '🧴 Inventariar material nuevo', modulo: 'material',
+    que: 'Que el alumnado fotografíe y proponga el material que encuentra.' },
+  { id: 'usuarios.importar-profesorado',     nombre: '📥 Importar profesorado', capa: 'importar_profesorado',
+    que: 'Alta del profesorado desde Trebello.' },
+];
+
+const _cfgCampo = (entidad, id) => (DATA.configCampos || []).find(c => c.entidad === entidad && c.campo_id === id);
+function campoVisible(entidad, id) { return _cfgCampo(entidad, id)?.activo !== false; }
+/** Nombre propio del campo, o `porDefecto` (el texto de esa pantalla) si no lo tiene. */
+function etiquetaCampo(entidad, id, porDefecto) { return _cfgCampo(entidad, id)?.nombre || porDefecto; }
+function accionVisible(id) {
+  const a = ACCIONES_APP.find(x => x.id === id);
+  if (a?.capa && CAPAS_INSTALACION && CAPAS_INSTALACION[a.capa] === false) return false;
+  return !(DATA.configAcciones || []).some(c => c.id_accion === id && c.visible === false);
+}
+
+/** Aplica campos y botones a toda la página. Ocultar va por CSS (una regla por cada cosa
+ *  oculta), así vale también para lo que se pinte después sin repasar cada pantalla.
+ *  Renombrar, sobre las etiquetas de los formularios (ya cargados). */
+function aplicarCamposYBotones() {
+  const reglas = [];
+  CAMPOS_APP.forEach(c => {
+    const clave = `${c.entidad}.${c.id}`;
+    const grupo = document.getElementById(c.input)?.closest('.form-group');
+    if (grupo) {
+      grupo.dataset.campo = clave;
+      const lab = c.renombrable === false ? null : grupo.querySelector('label');
+      const txt = lab && [...lab.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+      if (txt) {
+        if (lab.dataset.nombreOriginal === undefined) lab.dataset.nombreOriginal = txt.textContent.trim();
+        txt.textContent = etiquetaCampo(c.entidad, c.id, lab.dataset.nombreOriginal) + ' ';
+      }
+    }
+    if (!campoVisible(c.entidad, c.id)) reglas.push(`[data-campo="${clave}"]`);
+  });
+  ACCIONES_APP.forEach(a => { if (!accionVisible(a.id)) reglas.push(`[data-accion="${a.id}"]`); });
+  let estilo = document.getElementById('estilo-configuracion');
+  if (!estilo) { estilo = document.createElement('style'); estilo.id = 'estilo-configuracion'; document.head.appendChild(estilo); }
+  estilo.textContent = reglas.length ? reglas.join(',\n') + ' { display: none !important; }' : '';
+}
+
+function _htmlConfigCampos(e, sinTabla) {
+  const bloques = Object.entries(ENTIDADES_CAMPOS).map(([ent, titulo]) => {
+    const filas = CAMPOS_APP.filter(c => c.entidad === ent).map(c => {
+      const fila = _cfgCampo(c.entidad, c.id);
+      const k = `${c.entidad}-${c.id}`;
+      return `<tr>
+        <td><strong>${e(c.nombre)}</strong></td>
+        <td><label style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer">
+          <input type="checkbox" id="cfgcampo-activo-${k}" ${fila?.activo !== false ? 'checked' : ''} ${sinTabla ? 'disabled' : ''}> Visible</label></td>
+        <td>${c.renombrable === false ? '<span style="font-size:12px;color:var(--text-muted)">—</span>'
+          : `<input class="form-input" style="max-width:240px" maxlength="60" id="cfgcampo-nombre-${k}" value="${e(fila?.nombre || '')}" placeholder="${e(c.nombre)}" ${sinTabla ? 'disabled' : ''}>`}</td>
+        <td><button class="btn btn-secondary" style="padding:4px 12px" onclick="guardarConfigCampo('${c.entidad}','${c.id}')" ${sinTabla ? 'disabled' : ''}>Guardar</button></td>
+      </tr>`;
+    }).join('');
+    return `<tr><td colspan="4" style="background:var(--bg);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)">${e(titulo)}</td></tr>${filas}`;
+  }).join('');
+  return `<div class="card" style="margin-top:20px">
+    <div class="card-header"><div class="card-title">Campos</div></div>
+    <div style="padding:4px 18px 14px">
+      <p style="font-size:13px;color:var(--text-soft);margin:8px 0 10px">Oculta los datos que tu taller no rellena y cambia cómo se llaman. <strong>Ocultar no borra</strong>: lo que ya estaba escrito se conserva y vuelve a verse al enseñarlo otra vez. Solo están los campos que no son obligatorios.</p>
+      ${sinTabla ? '<p style="font-size:13px;color:var(--warning)">Falta actualizar la base de datos de esta instalación (tablas <code>config_campos</code> y <code>config_acciones</code>). Hasta entonces, todo se ve como siempre.</p>' : ''}
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Campo</th><th>Estado</th><th>Nombre en pantalla</th><th></th></tr></thead>
+        <tbody>${bloques}</tbody>
+      </table></div>
+    </div>
+  </div>`;
+}
+
+function _htmlConfigAcciones(e, sinTabla) {
+  const filas = ACCIONES_APP.map(a => {
+    const oculto = (DATA.configAcciones || []).some(c => c.id_accion === a.id && c.visible === false);
+    const notas = [];
+    if (a.modulo && !moduloActivo(a.modulo)) notas.push(`su módulo, «${e(nombreModulo(a.modulo))}», está apagado`);
+    if (a.capa && CAPAS_INSTALACION && CAPAS_INSTALACION[a.capa] === false) notas.push('esta instalación no tiene esa parte encendida');
+    return `<tr>
+      <td><strong>${e(a.nombre)}</strong><div style="font-size:12px;color:var(--text-muted)">${e(a.que)}</div>
+        ${notas.length ? `<div style="font-size:11px;color:var(--text-muted)">Ahora no se ve: ${notas.join('; ')}.</div>` : ''}</td>
+      <td><label style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer">
+        <input type="checkbox" id="cfgaccion-${a.id.replace('.', '-')}" ${oculto ? '' : 'checked'} ${sinTabla ? 'disabled' : ''}> Visible</label></td>
+      <td><button class="btn btn-secondary" style="padding:4px 12px" onclick="guardarConfigAccion('${a.id}')" ${sinTabla ? 'disabled' : ''}>Guardar</button></td>
+    </tr>`;
+  }).join('');
+  return `<div class="card" style="margin-top:20px">
+    <div class="card-header"><div class="card-title">Botones</div></div>
+    <div style="padding:4px 18px 14px">
+      <p style="font-size:13px;color:var(--text-soft);margin:8px 0 10px">Oculta los botones que tu taller no usa. <strong>Ocultar no es prohibir</strong>: si algo no se debe poder hacer, es un permiso, y eso lo decide el servidor según el rol. Si echas en falta un botón en esta lista, pídelo y se añade.</p>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Botón</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table></div>
+    </div>
+  </div>`;
+}
+
+async function guardarConfigCampo(entidad, id) {
+  const k = `${entidad}-${id}`;
+  const activo = document.getElementById('cfgcampo-activo-' + k)?.checked !== false;
+  const nombre = (document.getElementById('cfgcampo-nombre-' + k)?.value || '').trim();
+  showLoading('Guardando...');
+  try {
+    const { campo } = await callEdgeFunction('gestionar-configuracion', { accion: 'guardar_campo', entidad, campo_id: id, activo, nombre });
+    DATA.configCampos = (DATA.configCampos || []).filter(c => !(c.entidad === entidad && c.campo_id === id));
+    if (campo) DATA.configCampos.push(campo);
+    aplicarCamposYBotones();
+    renderAll();
+    renderConfiguracion();
+    showToast('Guardado', 'success');
+  } catch (e) {
+    showToast(e.message || 'No se pudo guardar', 'error');
+  }
+  hideLoading();
+}
+
+async function guardarConfigAccion(id) {
+  const visible = document.getElementById('cfgaccion-' + id.replace('.', '-'))?.checked !== false;
+  showLoading('Guardando...');
+  try {
+    const { accion } = await callEdgeFunction('gestionar-configuracion', { accion: 'guardar_accion', id_accion: id, visible });
+    DATA.configAcciones = (DATA.configAcciones || []).filter(c => c.id_accion !== id);
+    if (accion) DATA.configAcciones.push(accion);
+    aplicarCamposYBotones();
+    renderConfiguracion();
+    showToast('Guardado', 'success');
+  } catch (e) {
+    showToast(e.message || 'No se pudo guardar', 'error');
+  }
+  hideLoading();
 }

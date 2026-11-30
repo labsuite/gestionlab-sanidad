@@ -1915,8 +1915,8 @@ function renderMantenimiento() {
     ${puedeExportar ? `
     <!-- Acciones -->
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
-      <button class="btn btn-secondary" onclick="exportarModeloCalidad('${curso}')">📄 Exportar plan de mantenimiento</button>
-      <button class="btn btn-secondary" onclick="exportarInventario('${curso}')">📋 Exportar inventario</button>
+      <button data-accion="mantenimiento.exportar-plan" class="btn btn-secondary" onclick="exportarModeloCalidad('${curso}')">📄 Exportar plan de mantenimiento</button>
+      <button data-accion="mantenimiento.exportar-inventario" class="btn btn-secondary" onclick="exportarInventario('${curso}')">📋 Exportar inventario</button>
     </div>` : ''}
 
     <!-- Pestañas -->

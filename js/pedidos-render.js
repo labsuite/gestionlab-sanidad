@@ -979,7 +979,7 @@ function verDetallePedido(pedidoId) {
         return `<div style="padding:0 20px 16px 20px;border-top:1px solid var(--border);margin-top:4px">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-top:14px;flex-wrap:wrap;gap:8px">
           ${tit('1 · Documentación del proveedor')}
-          <button ${btn} onclick="abrirModalLinkProveedor('${pedidoId}')">🔗 Link para proveedor</button>
+          <button data-accion="pedidos.link-proveedor" ${btn} onclick="abrirModalLinkProveedor('${pedidoId}')">🔗 Link para proveedor</button>
         </div>
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:default">
           <input type="checkbox" ${docsProv.length?'checked':''} disabled style="width:16px;height:16px">
@@ -1051,7 +1051,7 @@ function verDetallePedido(pedidoId) {
       <div class="card-header">
         <div class="card-title">Líneas del pedido (${lineas.length})</div>
         <div style="display:flex;gap:8px">
-          ${puedeEditar && lineasSolicitadas.length ? `<button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="abrirModalEmailPedido('${pedidoId}')">✉️ Email al proveedor</button>` : ''}
+          ${puedeEditar && lineasSolicitadas.length ? `<button data-accion="pedidos.email-proveedor" class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="abrirModalEmailPedido('${pedidoId}')">✉️ Email al proveedor</button>` : ''}
           ${puedeEditar && ['Presupuesto aprobado','Recepción parcial'].includes(p.Estado) && lineas.some(l => l.Estado_Linea !== 'Recibido') ? `<button class="btn btn-primary" style="font-size:12px;padding:4px 12px" onclick="openModalRecepcionMasiva('${pedidoId}')">📥 Recibir albarán</button>` : ''}
           ${puedeAddLinea ? `<button class="btn btn-secondary" onclick="openModalNuevaLinea('${pedidoId}')">+ Añadir línea</button>` : ''}
         </div>
@@ -1066,7 +1066,7 @@ function verDetallePedido(pedidoId) {
               <div style="font-size:11px;color:var(--text-muted);margin-top:3px;max-width:52ch">Se añadieron después de solicitar el presupuesto, así que no van en el que ya pediste: hay que solicitarlas aparte. Cuando lo hagas, márcalas y se juntan con el resto.</div>
             </div>
             ${puedeEditar ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="abrirModalEmailPedido('${pedidoId}','pendientes')">✉️ Email de ampliación</button>
+              <button data-accion="pedidos.email-proveedor" class="btn btn-secondary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="abrirModalEmailPedido('${pedidoId}','pendientes')">✉️ Email de ampliación</button>
               <button class="btn btn-primary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="marcarPresupuestoSolicitado('${pedidoId}')">✅ Ya las he solicitado</button>
             </div>` : ''}
           </div>

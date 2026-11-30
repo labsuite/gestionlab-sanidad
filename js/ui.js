@@ -474,6 +474,8 @@ function aplicarMenuSegunRol() {
 
   // Nombres propios de los módulos y grupos del menú que se han quedado vacíos
   if (typeof aplicarModulosMenu === 'function') aplicarModulosMenu();
+  // Campos ocultos o renombrados y botones ocultos (js/configuracion.js)
+  if (typeof aplicarCamposYBotones === 'function') aplicarCamposYBotones();
 }
 
 function aplicarPermisosUI() {

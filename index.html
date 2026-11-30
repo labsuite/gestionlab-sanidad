@@ -368,7 +368,7 @@
                 <input type="text" placeholder="Filtrar por ubicación..." oninput="filtrarMaterialUbicacion(this.value);this.setAttribute('list',this.value.length>0?'ubicaciones-datalist':'')" id="filter-material-ubicacion">
               </div>
               <datalist id="ubicaciones-datalist"></datalist>
-              <button class="btn btn-secondary" onclick="showPage('inventariar-material')">🧴 Inventariar material nuevo</button>
+              <button data-accion="material.inventariar" class="btn btn-secondary" onclick="showPage('inventariar-material')">🧴 Inventariar material nuevo</button>
               <button class="btn btn-primary" onclick="openModalMaterial()">+ Nuevo material</button>
             </div>
           </div>
@@ -453,7 +453,7 @@
                 <input type="text" placeholder="Filtrar por módulo..." oninput="filtrarEquiposModulo(this.value)" list="equipos-modulos-datalist" id="filter-equipos-modulo">
               </div>
               <datalist id="equipos-modulos-datalist"></datalist>
-              <button class="btn btn-secondary" onclick="showPage('ubicar-equipos')">📍 Ubicar equipos</button>
+              <button data-accion="equipos.ubicar" class="btn btn-secondary" onclick="showPage('ubicar-equipos')">📍 Ubicar equipos</button>
               <button class="btn btn-primary" onclick="openModalEquipo()">+ Nuevo equipo</button>
             </div>
           </div>

@@ -430,6 +430,21 @@ Su Edge Function es `gestionar-configuracion`.
   - *Primera versión:* los botones que llevan a un módulo apagado **desde dentro de otras
     pantallas** (p. ej., en la ficha de un equipo) siguen saliendo, salvo los del panel
     principal y el ⚠️ de la lista de equipos. Se van quitando a demanda.
+- **Campos y botones** (tablas `config_campos` y `config_acciones`, migración `20261130120000`;
+  acciones `guardar_campo` y `guardar_accion`, solo Administrador): ocultar y renombrar campos,
+  y ocultar botones. Catálogos `CAMPOS_APP` y `ACCIONES_APP`; se aplica con
+  `aplicarCamposYBotones()` (al montar el menú y al guardar).
+  - ⚠ **Ocultar no es prohibir.** Va por CSS: un campo oculto sigue en el formulario con su
+    valor (se guarda igual) y un botón oculto sigue permitido en el servidor. Lo que haya que
+    impedir es un permiso del servidor.
+  - Solo campos **opcionales**: nunca uno obligatorio (*), o el formulario no se podría guardar.
+    Un campo nuevo: su `input` (id del control; se oculta su `.form-group`) y, si se ve en
+    alguna ficha, envolverlo con `data-campo="<entidad>.<id>"` y su etiqueta con
+    `etiquetaCampo()` (hecho en la ficha de equipo).
+  - Un botón nuevo ocultable: añadirlo a `ACCIONES_APP` y poner `data-accion="<id>"` en
+    **todos** los sitios donde se pinta. Con `capa`, además desaparece si esa capa del
+    servidor está apagada (p. ej., «Importar profesorado» sin Trebello). La lista crece a
+    demanda: no hacer ocultables todos los botones.
 
 ---
 

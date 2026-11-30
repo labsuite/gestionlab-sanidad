@@ -371,7 +371,7 @@ function _congRenderEquipo(equipo, cajas, gestiona) {
     <div class="card" style="padding:16px;margin-bottom:16px">
       <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:12px">
         <div style="font-weight:700;font-size:15px;flex:1">🧊 ${_congEsc(_congNombreEquipo(equipo.ID_Activo))}</div>
-        ${gestiona ? `<button class="btn btn-secondary btn-sm" title="Etiqueta NFC/QR para la puerta del congelador" onclick="openModalEtiquetaCongelado('congelador','${_congEsc(equipo.ID_Activo)}')">🔗 Etiqueta</button>` : ''}
+        ${gestiona ? `<button data-accion="etiquetas.nfc" class="btn btn-secondary btn-sm" title="Etiqueta NFC/QR para la puerta del congelador" onclick="openModalEtiquetaCongelado('congelador','${_congEsc(equipo.ID_Activo)}')">🔗 Etiqueta</button>` : ''}
       </div>
       <div class="cong-cajas">
         ${cajas.map(c => _congRenderChipCaja(c)).join('')}
@@ -439,7 +439,7 @@ function _congRenderCaja(c, gestiona) {
           ${c.Descripcion ? `<div style="font-size:12px;color:var(--text-soft);margin-top:4px">${_congEsc(c.Descripcion)}</div>` : ''}
         </div>
         ${gestiona ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-secondary btn-sm" onclick="openModalEtiquetaCongelado('caja','${_congEsc(c.ID_Caja)}')">🔗 Etiqueta</button>
+          <button data-accion="etiquetas.nfc" class="btn btn-secondary btn-sm" onclick="openModalEtiquetaCongelado('caja','${_congEsc(c.ID_Caja)}')">🔗 Etiqueta</button>
           <button class="btn btn-secondary btn-sm" onclick="openModalCaja('${_congEsc(c.ID_Caja)}')">✏️ Editar caja</button>
           ${c.Activa
             ? `<button class="btn btn-secondary btn-sm" onclick="_congRetirarCaja('${_congEsc(c.ID_Caja)}', false)">Retirar</button>`

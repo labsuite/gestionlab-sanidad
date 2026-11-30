@@ -6,7 +6,9 @@
 //   para pintar los botones (p. ej., sin Gemini no hay consultorio de residuos).
 // · guardar_modulo — encender, apagar o renombrar un módulo (tabla config_modulos).
 //   Solo Administrador. Apagar solo OCULTA: no cambia ningún permiso del servidor.
-//   El catálogo de módulos (qué identificadores existen) está en js/modulos.js.
+// · guardar_campo / guardar_accion — ocultar o renombrar un campo (config_campos) y
+//   ocultar un botón (config_acciones). Solo Administrador. Ocultar no es prohibir.
+//   Los catálogos (qué identificadores existen) están en js/configuracion.js.
 import { requireValidSession, requireAdmin, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 
 const hay = (nombre: string) => String(Deno.env.get(nombre) || "").trim() !== "";
@@ -62,6 +64,52 @@ Deno.serve(async (req) => {
       .select().single();
     if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
     return jsonOk({ modulo: data });
+  }
+
+  if (accion === "guardar_campo") {
+    const { error: authError, supabaseAdmin } = await requireAdmin(req);
+    if (authError) return authError;
+
+    const entidad = String(body.entidad || "").trim();
+    const campoId = String(body.campo_id || "").trim();
+    if (!/^[a-z][a-z0-9_]{1,39}$/.test(entidad) || !/^[a-z][a-z0-9_]{1,59}$/.test(campoId)) {
+      return jsonError("Identificador de campo no válido", 400);
+    }
+    const activo = body.activo !== false;
+    const nombre = String(body.nombre ?? "").replace(/\s+/g, " ").trim();
+    if (nombre.length > 60) return jsonError("El nombre puede tener como mucho 60 caracteres", 400);
+
+    if (activo && !nombre) {
+      const { error } = await supabaseAdmin.from("config_campos").delete().eq("entidad", entidad).eq("campo_id", campoId);
+      if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+      return jsonOk({ campo: null });
+    }
+    const { data, error } = await supabaseAdmin.from("config_campos")
+      .upsert({ entidad, campo_id: campoId, activo, nombre: nombre || null, actualizado_en: new Date().toISOString() })
+      .select().single();
+    if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+    return jsonOk({ campo: data });
+  }
+
+  // Ocultar un botón NO lo prohíbe: el servidor sigue aceptando esa acción.
+  if (accion === "guardar_accion") {
+    const { error: authError, supabaseAdmin } = await requireAdmin(req);
+    if (authError) return authError;
+
+    const idAccion = String(body.id_accion || "").trim();
+    if (!/^[a-z][a-z0-9_-]{1,39}\.[a-z][a-z0-9_-]{1,39}$/.test(idAccion)) return jsonError("Identificador de botón no válido", 400);
+    const visible = body.visible !== false;
+
+    if (visible) {
+      const { error } = await supabaseAdmin.from("config_acciones").delete().eq("id_accion", idAccion);
+      if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+      return jsonOk({ accion: null });
+    }
+    const { data, error } = await supabaseAdmin.from("config_acciones")
+      .upsert({ id_accion: idAccion, visible: false, actualizado_en: new Date().toISOString() })
+      .select().single();
+    if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+    return jsonOk({ accion: data });
   }
 
   return jsonError(`Acción no reconocida: ${accion}`, 400);

@@ -407,7 +407,7 @@ function renderUbicaciones() {
         <div>${matCell}</div>
         <div>${u.Activa !== 'FALSE' ? '<span class="badge badge-green">Activa</span>' : '<span class="badge badge-gray">Inactiva</span>'}</div>
         <div class="row-actions">
-          ${rol === 'Administrador' ? `<button class="icon-btn" onclick="mostrarUrlNfc('${u.ID_Ubicacion.replace(/'/g,"\\'")}')" title="URL para etiqueta NFC">🔗</button>` : ''}
+          ${rol === 'Administrador' ? `<button data-accion="etiquetas.nfc" class="icon-btn" onclick="mostrarUrlNfc('${u.ID_Ubicacion.replace(/'/g,"\\'")}')" title="URL para etiqueta NFC">🔗</button>` : ''}
           ${puedeEditar ? `<button class="icon-btn" onclick="editUbicacion(${DATA.ubicaciones.indexOf(u)})" title="Editar">✏️</button>` : ''}
           ${puedeEditar && u.Activa === 'FALSE' ? `<button class="icon-btn" onclick="cambiarEstadoUbicacion(${DATA.ubicaciones.indexOf(u)}, true)" title="Reactivar">♻️</button>` : ''}
           ${puedeEditar ? `<button class="icon-btn danger" onclick="borrarUbicacion(${DATA.ubicaciones.indexOf(u)})" title="Eliminar">🗑️</button>` : ''}
@@ -611,7 +611,7 @@ function renderUsuarios() {
         oninput="buscarUsuario(this.value)"
         style="flex:1;min-width:200px;max-width:360px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);font-size:13px">
       <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-        ${puedeCrear ? `<button class="btn btn-secondary" onclick="abrirModalImportarProfesores()">📥 Importar profesorado</button>` : ''}
+        ${puedeCrear ? `<button data-accion="usuarios.importar-profesorado" class="btn btn-secondary" onclick="abrirModalImportarProfesores()">📥 Importar profesorado</button>` : ''}
         ${puedeCrear ? `<button class="btn btn-primary" onclick="openModalUsuario()">+ Nuevo usuario</button>` : ''}
       </div>
     </div>

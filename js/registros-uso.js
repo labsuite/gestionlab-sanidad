@@ -330,7 +330,7 @@ function _renderRegTab(tipo) {
       ${selectorEquipo}
       ${botonPrincipal}
       ${_puedeGestionarRegistros() ? `<button class="btn btn-secondary" onclick="generarInformeRegistro('${tipo}')">🖨️ Informe</button>` : ''}
-      ${_puedeVerNfcRegistros() ? `<button class="btn btn-secondary" onclick="openModalNfcRegistro('${tipo}','${idEquipoSel}')" style="margin-left:auto">🔗 NFC</button>` : ''}
+      ${_puedeVerNfcRegistros() ? `<button data-accion="etiquetas.nfc" class="btn btn-secondary" onclick="openModalNfcRegistro('${tipo}','${idEquipoSel}')" style="margin-left:auto">🔗 NFC</button>` : ''}
     </div>
     ${notaManual}
     ${htmlAvisoEquipo(idEquipoSel)}

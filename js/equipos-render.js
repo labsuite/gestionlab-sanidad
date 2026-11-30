@@ -485,12 +485,12 @@ function buildIntervencionesEquipo(equipoId) {
       <div class="detail-mobile-only">${detalle('Marca / Modelo', [equipo.Marca, equipo.Modelo].filter(Boolean).join(' · '))}</div>
       <div class="detail-mobile-only">${detalle('Ubicación', equipo.Ubicacion ? getNombreUbicacion(equipo.Ubicacion) : '')}</div>
       <div class="detail-mobile-only">${detalle('Responsable', equipo.Responsable)}</div>
-      ${detalle('Nº de serie', equipo.Numero_Serie)}
-      ${detalle('Origen financiación', equipo.Origen_Financiacion)}
-      ${detalle('Coste', costeStr)}
-      ${detalle('Proveedor compra', equipo.Proveedor_Compra)}
-      ${detalle('Servicio técnico', equipo.Proveedor_Servicio_Tecnico)}
-      <div>${detalle('Manual / Ficha técnica', '')}<div style="margin-top:2px">${manualBtn}</div></div>
+      <div data-campo="equipo.numero_serie">${detalle(etiquetaCampo('equipo', 'numero_serie', 'Nº de serie'), equipo.Numero_Serie)}</div>
+      <div data-campo="equipo.origen_financiacion">${detalle(etiquetaCampo('equipo', 'origen_financiacion', 'Origen financiación'), equipo.Origen_Financiacion)}</div>
+      <div data-campo="equipo.coste">${detalle(etiquetaCampo('equipo', 'coste', 'Coste'), costeStr)}</div>
+      <div data-campo="equipo.proveedor_compra">${detalle(etiquetaCampo('equipo', 'proveedor_compra', 'Proveedor compra'), equipo.Proveedor_Compra)}</div>
+      <div data-campo="equipo.proveedor_servicio_tecnico">${detalle(etiquetaCampo('equipo', 'proveedor_servicio_tecnico', 'Servicio técnico'), equipo.Proveedor_Servicio_Tecnico)}</div>
+      <div data-campo="equipo.manual_ficha_tecnica">${detalle(etiquetaCampo('equipo', 'manual_ficha_tecnica', 'Manual / Ficha técnica'), '')}<div style="margin-top:2px">${manualBtn}</div></div>
       <div>${detalle('Se usa en', textoEvaluacionesUso(equipo))}${puedeMarcarEvaluacionesEquipo(equipo)
         ? `<button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;margin-top:3px" onclick="event.stopPropagation();openModalEvaluacionesEquipo('${equipo.ID_Activo}')">📅 Evaluaciones</button>` : ''}</div>
     </div>`;
