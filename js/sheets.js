@@ -802,6 +802,10 @@ async function _leerTablaCompleta(tabla, pk, columnas = '*') {
   }
 }
 
+/** ¿Vienen los ciclos y módulos de Trebello? (lectura provisional configurada en el centro) */
+function ciclosDeTrebello() { return !!CENTRO.trebelloSupabase; }
+function _fuenteCiclos() { return ciclosDeTrebello() ? _sb : _sbMigracion; }
+
 async function loadAllData() {
   // Desde 2026-11-23 las tablas solo se leen CON sesión (RLS «to authenticated»; antes
   // también con la clave pública, y cualquiera podía leer nombres, emails y el token de los
@@ -828,9 +832,12 @@ async function loadAllData() {
            sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes,
            sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes, sbCamposPropiosRes, sbEquiposExtraRes] = await Promise.all([
       // .then(r=>r, fallback) porque el builder de Supabase no tiene .catch()
-      _sb.from('ciclos').select('id,nombre').then(r => r, () => ({ data: [] })),
-      _sb.from('modulos').select('id,nombre,lab_teoria,lab_practicas').then(r => r, () => ({ data: [] })),
-      _sb.from('modulo_ciclo').select('modulo_id,ciclo_id').then(r => r, () => ({ data: [] })),
+      // Ciclos y módulos: de Trebello si esta instalación lo tiene configurado (provisional,
+      // ver js/config.js); si no, de las tablas propias, que se editan en Usuarios → Ciclos
+      // y módulos (propuesta 3 del PFFP).
+      _fuenteCiclos().from('ciclos').select('id,nombre').then(r => r, () => ({ data: [] })),
+      _fuenteCiclos().from('modulos').select('id,nombre,lab_teoria,lab_practicas').then(r => r, () => ({ data: [] })),
+      _fuenteCiclos().from('modulo_ciclo').select('modulo_id,ciclo_id').then(r => r, () => ({ data: [] })),
       _sb.from('user_modulos').select('user_id,modulo_id,curso_academico').then(r => r, () => ({ data: [] })),
       // 'email' se quitó del select: esa columna ya no existe en public.users del proyecto
       // compartido (probablemente movida a auth.users por la otra app) — el select fallaba
@@ -967,6 +974,11 @@ async function loadAllData() {
     const sbUsuarios    = sbUsuariosRes?.data    || [];
 
     DATA.sbUsuarios = sbUsuarios;
+    // Tal cual, para la pestaña «Ciclos y módulos» (js/ciclos-modulos.js)
+    DATA.ciclosDeTrebello = ciclosDeTrebello();
+    DATA.ciclosLista      = sbCiclos;
+    DATA.modulosLista     = sbModulos;
+    DATA.moduloCicloLista = sbModuloCiclo;
 
     if (sbModuloCiclo.length && sbModulos.length) {
       // Construir ciclosModulos desde la tabla pivot modulo_ciclo (muchos-a-muchos)

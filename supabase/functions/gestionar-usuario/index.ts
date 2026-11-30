@@ -347,6 +347,111 @@ Deno.serve(async (req) => {
   // convención que TRebello y que el import de alumnado), y la devuelve para poder
   // dictarla en clase. No manda ningún correo: el alumnado no siempre puede leer su
   // buzón de la Xunta desde el aula.
+  // ── Ciclos y módulos de la pestaña de Usuarios (propuesta 3 del PFFP, 2026-11-30) ──
+  // Tablas propias ciclos / modulos / modulo_ciclo. Solo Admin/Gestor. Donde hay
+  // Trebello, los datos vienen de allí y aquí no se editan: cuando esté su «puerta»
+  // (secreto TREBELLO_PUERTA_URL), estas acciones se rechazan, para que cada dato se
+  // edite en un solo sitio. Renombrar arrastra el nombre a las fichas que lo usan
+  // (usuarios.ciclo_principal, usuarios.modulo, equipos.modulos_responsables, que lo
+  // guardan como texto); borrar algo que alguna ficha usa se rechaza.
+  if (["guardar_ciclo", "eliminar_ciclo", "guardar_modulo_ciclo", "eliminar_modulo_ciclo"].includes(accion)) {
+    const { error: authError, supabaseAdmin } = await requireAdminOrGestor(req);
+    if (authError) return authError;
+    if (String(Deno.env.get("TREBELLO_PUERTA_URL") || "").trim()) {
+      return jsonError("Esta instalación toma los ciclos y módulos de Trebello: se cambian allí", 409);
+    }
+    const limpio = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+    const id = limpio(body.id);
+
+    // Cambia `viejo` por `nuevo` en una columna de texto con nombres separados por comas
+    const renombrarEnLista = async (tabla: string, pk: string, columna: string, viejo: string, nuevo: string) => {
+      const { data: filas } = await supabaseAdmin.from(tabla).select(`${pk}, ${columna}`).ilike(columna, `%${viejo}%`);
+      for (const f of (filas || []) as Record<string, string>[]) {
+        const texto = String(f[columna] || "");
+        const sep = texto.includes(", ") ? ", " : ",";
+        const partes = texto.split(",").map((p) => p.trim());
+        if (!partes.includes(viejo)) continue;
+        await supabaseAdmin.from(tabla).update({ [columna]: partes.map((p) => p === viejo ? nuevo : p).join(sep) }).eq(pk, f[pk]);
+      }
+    };
+    const usosEnLista = async (tabla: string, columna: string, nombre: string) => {
+      const { data: filas } = await supabaseAdmin.from(tabla).select(columna).ilike(columna, `%${nombre}%`);
+      return (filas || []).filter((f: Record<string, string>) => String(f[columna] || "").split(",").map((p) => p.trim()).includes(nombre)).length;
+    };
+
+    if (accion === "guardar_ciclo") {
+      const nombreCiclo = limpio(body.nombre);
+      if (!nombreCiclo || nombreCiclo.length > 120) return jsonError("El nombre del ciclo es obligatorio", 400);
+      if (!id) {
+        const { data, error } = await supabaseAdmin.from("ciclos").insert({ nombre: nombreCiclo }).select().single();
+        if (error) return jsonError(error.code === "23505" ? "Ya hay un ciclo con ese nombre" : `No se pudo crear: ${error.message}`, 400);
+        return jsonOk({ ciclo: data });
+      }
+      const { data: previo } = await supabaseAdmin.from("ciclos").select("nombre").eq("id", id).maybeSingle();
+      if (!previo) return jsonError("Ese ciclo ya no existe", 404);
+      const { data, error } = await supabaseAdmin.from("ciclos").update({ nombre: nombreCiclo }).eq("id", id).select().single();
+      if (error) return jsonError(error.code === "23505" ? "Ya hay un ciclo con ese nombre" : `No se pudo guardar: ${error.message}`, 400);
+      if (previo.nombre !== nombreCiclo) {
+        await supabaseAdmin.from("usuarios").update({ ciclo_principal: nombreCiclo }).eq("ciclo_principal", previo.nombre);
+      }
+      return jsonOk({ ciclo: data });
+    }
+
+    if (accion === "eliminar_ciclo") {
+      const { data: previo } = await supabaseAdmin.from("ciclos").select("nombre").eq("id", id).maybeSingle();
+      if (!previo) return jsonError("Ese ciclo ya no existe", 404);
+      const { count } = await supabaseAdmin.from("usuarios").select("id_usuario", { count: "exact", head: true }).eq("ciclo_principal", previo.nombre);
+      if (count) return jsonError(`No se puede borrar: ${count} ficha(s) de usuario tienen este ciclo. Cámbialo antes en ellas.`, 409);
+      const { error } = await supabaseAdmin.from("ciclos").delete().eq("id", id);
+      if (error) return jsonError(`No se pudo borrar: ${error.message}`, 400);
+      return jsonOk({ ok: true });
+    }
+
+    if (accion === "guardar_modulo_ciclo") {
+      const nombreMod = limpio(body.nombre);
+      if (!nombreMod || nombreMod.length > 120) return jsonError("El nombre del módulo es obligatorio", 400);
+      if (nombreMod.includes(",")) return jsonError("El nombre del módulo no puede llevar comas", 400);
+      const datosMod = { nombre: nombreMod, lab_teoria: limpio(body.lab_teoria) || null, lab_practicas: limpio(body.lab_practicas) || null };
+      const ciclosIds = (Array.isArray(body.ciclos) ? body.ciclos : []).map((c) => limpio(c)).filter(Boolean);
+      let modulo;
+      if (!id) {
+        const { data: dup } = await supabaseAdmin.from("modulos").select("id").eq("nombre", nombreMod).maybeSingle();
+        if (dup) return jsonError("Ya hay un módulo con ese nombre", 409);
+        const { data, error } = await supabaseAdmin.from("modulos").insert(datosMod).select().single();
+        if (error) return jsonError(`No se pudo crear: ${error.message}`, 400);
+        modulo = data;
+      } else {
+        const { data: previo } = await supabaseAdmin.from("modulos").select("nombre").eq("id", id).maybeSingle();
+        if (!previo) return jsonError("Ese módulo ya no existe", 404);
+        const { data: dup } = await supabaseAdmin.from("modulos").select("id").eq("nombre", nombreMod).neq("id", id).maybeSingle();
+        if (dup) return jsonError("Ya hay otro módulo con ese nombre", 409);
+        const { data, error } = await supabaseAdmin.from("modulos").update(datosMod).eq("id", id).select().single();
+        if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+        modulo = data;
+        if (previo.nombre !== nombreMod) {
+          await renombrarEnLista("usuarios", "id_usuario", "modulo", previo.nombre, nombreMod);
+          await renombrarEnLista("equipos", "id_activo", "modulos_responsables", previo.nombre, nombreMod);
+        }
+      }
+      // Ciclos en que se imparte: se sustituyen enteros
+      await supabaseAdmin.from("modulo_ciclo").delete().eq("modulo_id", modulo.id);
+      if (ciclosIds.length) {
+        const { error } = await supabaseAdmin.from("modulo_ciclo").insert(ciclosIds.map((c: string) => ({ ciclo_id: c, modulo_id: modulo.id })));
+        if (error) return jsonError(`Módulo guardado, pero no sus ciclos: ${error.message}`, 400);
+      }
+      return jsonOk({ modulo, ciclos: ciclosIds });
+    }
+
+    // eliminar_modulo_ciclo
+    const { data: previo } = await supabaseAdmin.from("modulos").select("nombre").eq("id", id).maybeSingle();
+    if (!previo) return jsonError("Ese módulo ya no existe", 404);
+    const usos = (await usosEnLista("usuarios", "modulo", previo.nombre)) + (await usosEnLista("equipos", "modulos_responsables", previo.nombre));
+    if (usos) return jsonError(`No se puede borrar: ${usos} ficha(s) de usuario o de equipo lo usan. Quítalo antes de ellas.`, 409);
+    const { error } = await supabaseAdmin.from("modulos").delete().eq("id", id);
+    if (error) return jsonError(`No se pudo borrar: ${error.message}`, 400);
+    return jsonOk({ ok: true });
+  }
+
   // ── Alta de una CUENTA DE GRUPO desde la app (2026-11-30) ──────────────────
   // Lo mismo que hacía scripts/crear_grupos_alumnado.py, en un paso y sin Python: ficha
   // del catálogo, login, perfil con el rol y la copia cifrada de la contraseña. El email

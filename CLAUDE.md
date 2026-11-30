@@ -184,7 +184,11 @@ cuenta (`1cslcb@gestionlab.cma` = "1º CS LCB", `nombre` del grupo en `usuarios`
 `rol = 'Alumno'`). No hay nombres ni emails de menores en ninguna tabla. Los permisos
 no cambiaron: detrás de la fila de `usuarios` hay un grupo en vez de una persona.
 
-- Alta de cuentas: `scripts/crear_grupos_alumnado.py` (una sola vez, no cada curso).
+- Alta de cuentas: **desde la app**, Usuarios → Alumnos → **➕ Nuevo grupo** (Admin/Gestor;
+  `gestionar-usuario` → `crear_grupo`, desde 2026-11-30): ficha, login, rol y copia cifrada de la
+  contraseña en un paso, y la enseña al terminar. El final de la cuenta (`@…`) lo pone el
+  **servidor** con `DOMINIO_GRUPOS_ALUMNADO`, nunca el navegador. `scripts/crear_grupos_alumnado.py`
+  queda como histórico (así se crearon las del CMA).
 - Contraseña: aleatoria y dictable (`passwordDeGrupo()`). **Nunca** `passwordDesdeEmail()`
   en una cuenta de grupo — la parte local es el nombre del grupo.
 - El profesorado la consulta y la cambia desde la app (Usuarios → Alumnos → 🔑). Se puede
@@ -465,6 +469,27 @@ Su Edge Function es `gestionar-configuracion`.
 
 ---
 
+## Ciclos y módulos: pestaña de Usuarios (propuesta 3, desde 2026-11-30)
+
+Usuarios → **Ciclos y módulos** (`js/ciclos-modulos.js`). Los ciclos y módulos salen en las
+fichas de usuario, los grupos, los equipos («módulos responsables») y la hoja de pedido.
+
+- **Sin Trebello** (`trebelloSupabase: null` en el archivo del centro): `loadAllData()` los lee
+  de las tablas **propias** (`ciclos`, `modulos`, `modulo_ciclo`; lectura con sesión desde la
+  migración `20261130160000`) y se editan en la pestaña (Admin/Gestor; `gestionar-usuario`:
+  `guardar_ciclo`, `eliminar_ciclo`, `guardar_modulo_ciclo`, `eliminar_modulo_ciclo`).
+- **Con Trebello** (el CMA): siguen viniendo de su base por la lectura provisional
+  (`_fuenteCiclos()` en `js/sheets.js`) y la pestaña **solo los enseña**. Cada dato se edita en un
+  solo sitio. Cuando exista la «puerta pequeña» de Trebello (propuesta 4), el servidor rechaza
+  las ediciones a mano si está el secreto `TREBELLO_PUERTA_URL`, y llegará el botón «Actualizar
+  desde Trebello».
+- Renombrar un ciclo o un módulo **arrastra el nombre** a las fichas que lo guardan como texto
+  (`usuarios.ciclo_principal`, `usuarios.modulo`, `equipos.modulos_responsables`). Borrar algo
+  que alguna ficha usa se rechaza. Un módulo no puede llevar comas (esas columnas son listas
+  separadas por comas).
+
+---
+
 ## Arquitectura general
 
 - `index.html` — página principal, carga todos los scripts y modales
@@ -480,7 +505,8 @@ Su Edge Function es `gestionar-configuracion`.
 - `js/reservas.js` — módulo de reservas de equipos de laboratorio
 - `js/equipos-render.js` — renderDashboard(), renderEquipos()
 - `js/equipos-acciones.js` — guardarEquipo(), guardarIntervencion(), guardarActuacion()…
-- `js/ubicaciones.js` — proveedores, ubicaciones, usuarios (incluye CRUD y modal de alumnos)
+- `js/ubicaciones.js` — proveedores, ubicaciones, usuarios (incluye CRUD, modal de alumnos y «Nuevo grupo»)
+- `js/ciclos-modulos.js` — pestaña «Ciclos y módulos» de Usuarios
 - `html/modales-equipos.html` — modales de equipo, intervención, actuación
 - `html/modales-mantenimiento.html` — modales de registrar mantenimiento y gestionar plan
 - `html/modales-residuos.html` — modales de residuos (tipo residuo, nivel, contenedor)

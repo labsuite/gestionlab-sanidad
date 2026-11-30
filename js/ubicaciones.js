@@ -583,7 +583,7 @@ function renderUsuarios() {
   if (!cont) return;
 
   // Preserve active tab across re-renders
-  const tabActiva = ['staff','profes','alumnos'].find(t => {
+  const tabActiva = ['staff','profes','alumnos','ciclos'].find(t => {
     const p = document.getElementById(`usr-tab-${t}`);
     return p && p.style.display !== 'none';
   }) || 'staff';
@@ -619,16 +619,18 @@ function renderUsuarios() {
       ${tabBtn('staff',   'Admins y gestores', admins.length,  true)}
       ${tabBtn('profes',  'Profesores',        profes.length,  false)}
       ${tabBtn('alumnos', 'Alumnos',           alumnos.length, false)}
+      ${tabBtn('ciclos',  'Ciclos y módulos',  (DATA.modulosLista || []).length, false)}
     </div>
     <div id="usr-tab-staff">${_renderTablaUsuarios(admins, rolActual)}</div>
     <div id="usr-tab-profes"  style="display:none">${_renderTablaUsuarios(profes, rolActual)}</div>
     <div id="usr-tab-alumnos" style="display:none">${_renderSeccionAlumnos(alumnos, rolActual)}</div>
+    <div id="usr-tab-ciclos" style="display:none">${renderCiclosModulos(rolActual)}</div>
   `;
   switchUsuariosTab(tabActiva);
 }
 
 function switchUsuariosTab(tab) {
-  ['staff','profes','alumnos'].forEach(t => {
+  ['staff','profes','alumnos','ciclos'].forEach(t => {
     const panel = document.getElementById(`usr-tab-${t}`);
     const btn   = document.getElementById(`usr-tab-btn-${t}`);
     if (panel) panel.style.display = t === tab ? '' : 'none';
@@ -2321,6 +2323,7 @@ function openModalNuevoGrupo() {
   // Ciclos: los que ya usa la app (Trebello o fichas existentes); se puede escribir otro.
   const ciclos = [...new Set([
     ...(DATA.ciclosModulos || []).map(cm => cm.Ciclo),
+    ...(DATA.ciclosLista || []).map(c => c.nombre),
     ...(DATA.usuarios || []).map(u => u.Ciclo_Principal),
   ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const dl = document.getElementById('ngr-ciclos');
