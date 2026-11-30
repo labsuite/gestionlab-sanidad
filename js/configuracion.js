@@ -234,9 +234,14 @@ function tareaAyudaVisible(pantallas) {
 // Solo entran campos OPCIONALES (ninguno con *: si no, no se podría guardar) y los botones
 // que cambian de un taller a otro. Las dos listas crecen a demanda. Los `id` son fijos.
 
-// `input`: id del control del formulario; se oculta su .form-group entero.
+// `input`: id del control del formulario (o lista de ids, si el mismo campo sale en
+// varios formularios); se oculta su .form-group entero.
 // `renombrable: false` en las casillas, cuyo texto lleva un icono.
+// Fuera, a propósito: lo obligatorio (*), lo que decide permisos o cálculos (responsables,
+// estado operativo, evaluaciones, formato del contenedor…) y «Supervisado por» del
+// mantenimiento, que es la firma del profesorado sobre lo que hace el alumnado.
 const CAMPOS_APP = [
+  { entidad: 'equipo', id: 'modelo',                     nombre: 'Modelo',                          input: 'eq-modelo' },
   { entidad: 'equipo', id: 'numero_serie',               nombre: 'Nº de serie',                     input: 'eq-serie' },
   { entidad: 'equipo', id: 'modulos_responsables',       nombre: 'Módulo(s) responsable(s)',        input: 'eq-modulos-responsables' },
   { entidad: 'equipo', id: 'fecha_adquisicion',          nombre: 'Fecha adquisición',               input: 'eq-fecha-adq' },
@@ -244,20 +249,64 @@ const CAMPOS_APP = [
   { entidad: 'equipo', id: 'origen_financiacion',        nombre: 'Origen financiación',             input: 'eq-financiacion' },
   { entidad: 'equipo', id: 'proveedor_compra',           nombre: 'Proveedor de compra',             input: 'eq-proveedor-compra' },
   { entidad: 'equipo', id: 'proveedor_servicio_tecnico', nombre: 'Proveedor servicio técnico',      input: 'eq-proveedor-sat' },
+  { entidad: 'equipo', id: 'protocolo_uso',              nombre: 'Protocolo de uso',                input: 'eq-protocolo-uso' },
   { entidad: 'equipo', id: 'manual_ficha_tecnica',       nombre: 'Manual / instrucciones (PDF)',    input: 'eq-pdf-input' },
   { entidad: 'equipo', id: 'observaciones',              nombre: 'Observaciones',                   input: 'eq-observaciones' },
+  { entidad: 'incidencia', id: 'urgencia',               nombre: 'Urgencia',                        input: 'inc-urgencia' },
+  { entidad: 'incidencia', id: 'relacionada',            nombre: '¿Reaparece un problema ya resuelto?', input: 'inc-relacionada' },
+  { entidad: 'intervencion', id: 'descripcion',          nombre: 'Descripción de la tarea',         input: 'act-descripcion' },
+  { entidad: 'intervencion', id: 'coste',                nombre: 'Coste (€, sin IVA)',              input: 'act-coste' },
+  { entidad: 'intervencion', id: 'observaciones',        nombre: 'Observaciones',                   input: 'act-observaciones' },
+  { entidad: 'intervencion', id: 'adjunto',              nombre: 'Documento adjunto (factura, informe técnico…)', input: 'act-pdf-input' },
+  { entidad: 'mantenimiento', id: 'observaciones',       nombre: 'Observaciones',                   input: 'mant-observaciones' },
   { entidad: 'material', id: 'unidades_extra',           nombre: 'Unidades adicionales (opcional)', input: 'mat-unidades-extra' },
   { entidad: 'material', id: 'proveedor',                nombre: 'Proveedor habitual',              input: 'mat-proveedor' },
   { entidad: 'material', id: 'material_comun',           nombre: 'Material común del departamento', input: 'mat-comun', renombrable: false },
+  { entidad: 'material', id: 'reutilizable',             nombre: 'Reutilizable',                    input: 'mat-reutilizable', renombrable: false },
   { entidad: 'material', id: 'observaciones',            nombre: 'Observaciones',                   input: 'mat-observaciones' },
+  { entidad: 'movimiento', id: 'motivo',                 nombre: 'Motivo',                          input: ['consumo-motivo', 'entrada-motivo'] },
+  { entidad: 'movimiento', id: 'observaciones',          nombre: 'Observaciones',                   input: ['consumo-obs', 'entrada-obs'] },
+  { entidad: 'solicitud', id: 'urgencia',                nombre: 'Urgencia',                        input: ['sol-urgencia', 'edit-sol-urgencia'] },
+  { entidad: 'solicitud', id: 'fecha_necesidad',         nombre: 'Fecha en que se necesita',        input: 'sol-fecha-necesidad' },
+  { entidad: 'solicitud', id: 'proveedor',               nombre: 'Proveedor requerido',             input: ['sol-proveedor', 'edit-sol-proveedor'] },
+  { entidad: 'solicitud', id: 'motivo',                  nombre: 'Motivo / para qué práctica',      input: ['sol-motivo', 'edit-sol-motivo'] },
+  { entidad: 'solicitud', id: 'observaciones',           nombre: 'Observaciones',                   input: ['sol-obs', 'edit-sol-obs'] },
+  { entidad: 'pedido', id: 'observaciones',              nombre: 'Observaciones',                   input: 'ped-obs' },
+  { entidad: 'pedido', id: 'observaciones_linea',        nombre: 'Observaciones de cada línea',     input: ['linea-obs', 'edlinea-obs'] },
   { entidad: 'proveedor', id: 'persona_contacto',        nombre: 'Persona de contacto',             input: 'prov-contacto' },
+  { entidad: 'proveedor', id: 'email',                   nombre: 'Email',                           input: 'prov-email' },
   { entidad: 'proveedor', id: 'telefono',                nombre: 'Teléfono',                        input: 'prov-telefono' },
   { entidad: 'proveedor', id: 'web',                     nombre: 'Web',                             input: 'prov-web' },
   { entidad: 'proveedor', id: 'observaciones',           nombre: 'Observaciones',                   input: 'prov-observaciones' },
+  { entidad: 'ubicacion', id: 'zona',                    nombre: 'Localización',                    input: 'ubi-zona' },
   { entidad: 'ubicacion', id: 'subzona',                 nombre: 'Uso / contenido',                 input: 'ubi-subzona' },
   { entidad: 'ubicacion', id: 'descripcion_completa',    nombre: 'Observaciones',                   input: 'ubi-desc' },
+  { entidad: 'congelados', id: 'compartimento',          nombre: 'Estante / rack / cajón',          input: 'caja-compartimento' },
+  { entidad: 'congelados', id: 'descripcion_caja',       nombre: 'Descripción de la caja',          input: 'caja-descripcion' },
+  { entidad: 'congelados', id: 'material',               nombre: 'Material del inventario',         input: 'muestra-material' },
+  { entidad: 'congelados', id: 'abreviatura',            nombre: 'Abreviatura (para la casilla)',   input: 'muestra-abreviatura' },
+  { entidad: 'congelados', id: 'pase',                   nombre: 'Pase',                            input: 'muestra-pase' },
+  { entidad: 'congelados', id: 'fecha_congelacion',      nombre: 'Fecha de congelación',            input: 'muestra-fecha' },
+  { entidad: 'congelados', id: 'caducidad',              nombre: 'Caducidad',                       input: 'muestra-caducidad' },
+  { entidad: 'congelados', id: 'observaciones',          nombre: 'Observaciones de la muestra',     input: 'muestra-observaciones' },
+  { entidad: 'residuos', id: 'zona',                     nombre: 'Zona del contenedor',             input: 'cont-zona' },
+  { entidad: 'residuos', id: 'observaciones',            nombre: 'Observaciones al echar un residuo', input: 'adic-observaciones' },
 ];
-const ENTIDADES_CAMPOS = { equipo: 'Ficha de equipo', material: 'Ficha de material', proveedor: 'Ficha de proveedor', ubicacion: 'Ficha de ubicación' };
+// Orden y título de cada grupo en la pantalla; `modulo`: si está apagado, se avisa.
+const ENTIDADES_CAMPOS = {
+  equipo:        { titulo: 'Ficha de equipo' },
+  incidencia:    { titulo: 'Aviso de avería (incidencia)', modulo: 'incidencias' },
+  intervencion:  { titulo: 'Reparación o visita del servicio técnico', modulo: 'intervenciones' },
+  mantenimiento: { titulo: 'Registro de un mantenimiento', modulo: 'mantenimiento' },
+  material:      { titulo: 'Ficha de material', modulo: 'material' },
+  movimiento:    { titulo: 'Consumo y entrada de material', modulo: 'material' },
+  solicitud:     { titulo: 'Solicitud de material', modulo: 'solicitudes' },
+  pedido:        { titulo: 'Pedido', modulo: 'pedidos' },
+  proveedor:     { titulo: 'Ficha de proveedor' },
+  ubicacion:     { titulo: 'Ficha de ubicación' },
+  congelados:    { titulo: 'Cajas y muestras congeladas', modulo: 'congelados' },
+  residuos:      { titulo: 'Residuos', modulo: 'residuos' },
+};
 
 // Cada botón va marcado en su plantilla con data-accion="<id>". `capa`: además se oculta
 // solo si esa capa del servidor está apagada (no funcionaría).
@@ -297,7 +346,8 @@ function aplicarCamposYBotones() {
   const reglas = [];
   CAMPOS_APP.forEach(c => {
     const clave = `${c.entidad}.${c.id}`;
-    const grupo = document.getElementById(c.input)?.closest('.form-group');
+    [].concat(c.input).forEach(idInput => {
+    const grupo = document.getElementById(idInput)?.closest('.form-group');
     if (grupo) {
       grupo.dataset.campo = clave;
       const lab = c.renombrable === false ? null : grupo.querySelector('label');
@@ -307,6 +357,7 @@ function aplicarCamposYBotones() {
         txt.textContent = etiquetaCampo(c.entidad, c.id, lab.dataset.nombreOriginal) + ' ';
       }
     }
+    });
     if (!campoVisible(c.entidad, c.id)) reglas.push(`[data-campo="${clave}"]`);
   });
   ACCIONES_APP.forEach(a => { if (!accionVisible(a.id)) reglas.push(`[data-accion="${a.id}"]`); });
@@ -316,7 +367,9 @@ function aplicarCamposYBotones() {
 }
 
 function _htmlConfigCampos(e, sinTabla) {
-  const bloques = Object.entries(ENTIDADES_CAMPOS).map(([ent, titulo]) => {
+  const bloques = Object.entries(ENTIDADES_CAMPOS).map(([ent, info]) => {
+    const apagado = info.modulo && !moduloActivo(info.modulo)
+      ? ` <span style="text-transform:none;font-weight:400;letter-spacing:0">· su módulo, «${e(nombreModulo(info.modulo))}», está apagado</span>` : '';
     const filas = CAMPOS_APP.filter(c => c.entidad === ent).map(c => {
       const fila = _cfgCampo(c.entidad, c.id);
       const k = `${c.entidad}-${c.id}`;
@@ -329,7 +382,7 @@ function _htmlConfigCampos(e, sinTabla) {
         <td><button class="btn btn-secondary" style="padding:4px 12px" onclick="guardarConfigCampo('${c.entidad}','${c.id}')" ${sinTabla ? 'disabled' : ''}>Guardar</button></td>
       </tr>`;
     }).join('');
-    return `<tr><td colspan="4" style="background:var(--bg);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)">${e(titulo)}</td></tr>${filas}`;
+    return `<tr><td colspan="4" style="background:var(--bg);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)">${e(info.titulo)}${apagado}</td></tr>${filas}`;
   }).join('');
   return `<div class="card" style="margin-top:20px">
     <div class="card-header"><div class="card-title">Campos</div></div>
