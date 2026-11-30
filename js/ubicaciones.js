@@ -846,7 +846,10 @@ function ocultarPasswordInline(idUsuario) {
 function _renderSeccionAlumnos(lista, rolActual) {
   const puedeEditar = rolActual === 'Administrador' || rolActual === 'Gestor' || rolActual === 'Profesor';
   const puedeBorrar = rolActual === 'Administrador';  // igual que eliminarItems en PERMISOS
-  if (!lista.length) return `<div class="empty-state" style="padding:40px 0"><div class="empty-state-icon">🎓</div><div class="empty-state-title">Sin alumnos registrados</div></div>`;
+  // Alta de cuentas de grupo: Admin/Gestor (crearUsuarios), como «Nuevo usuario»
+  const btnNuevoGrupo = puedeHacer('crearUsuarios')
+    ? `<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><button class="btn btn-primary" onclick="openModalNuevoGrupo()">➕ Nuevo grupo</button></div>` : '';
+  if (!lista.length) return `${btnNuevoGrupo}<div class="empty-state" style="padding:40px 0"><div class="empty-state-icon">🎓</div><div class="empty-state-title">Sin grupos de alumnado todavía</div>${btnNuevoGrupo ? '<div style="font-size:13px;color:var(--text-muted)">Crea el primero con «➕ Nuevo grupo».</div>' : ''}</div>`;
   const misGrupos = _renderMisGrupos();
 
   // Agrupar por Ciclo_Principal (columna H). Fallback: prefijo embebido "Ciclo|Módulo" o lookup.
@@ -927,6 +930,7 @@ function _renderSeccionAlumnos(lista, rolActual) {
   }).join('');
 
   return `
+    ${btnNuevoGrupo}
     ${misGrupos}
     ${todosModulos.length > 0 ? `<div style="margin-bottom:16px">
       <select id="filtro-alumno-modulo" onchange="filtrarAlumnos(this.value)"
@@ -2298,4 +2302,85 @@ function _renderResultadosImportarProfesores(resultados) {
       <div class="empty-state-title" style="text-align:left;margin-bottom:8px">⚠️ ${fallidos.length} omitido(s)</div>
       <ul style="font-size:13px;color:var(--text-muted)">${filasError}</ul>` : ''}
   `;
+}
+
+
+// ============================================================
+// NUEVO GRUPO DE ALUMNADO (2026-11-30)
+// ============================================================
+// Alta de una cuenta de GRUPO en un paso, sin Python (antes solo con
+// scripts/crear_grupos_alumnado.py): ficha, login, rol y contraseña, que se enseña al
+// terminar. El final de la cuenta (@…) lo pone el servidor (gestionar-usuario,
+// crear_grupo); aquí solo se enseña. Solo Admin/Gestor, igual que «Nuevo usuario».
+function openModalNuevoGrupo() {
+  ['ngr-nombre', 'ngr-cuenta', 'ngr-ciclo'].forEach(id => sv(id, ''));
+  const cuenta = document.getElementById('ngr-cuenta');
+  if (cuenta) delete cuenta.dataset.tocada;
+  const dom = document.getElementById('ngr-dominio');
+  if (dom) dom.textContent = DOMINIO_GRUPOS_ALUMNADO;
+  // Ciclos: los que ya usa la app (Trebello o fichas existentes); se puede escribir otro.
+  const ciclos = [...new Set([
+    ...(DATA.ciclosModulos || []).map(cm => cm.Ciclo),
+    ...(DATA.usuarios || []).map(u => u.Ciclo_Principal),
+  ].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const dl = document.getElementById('ngr-ciclos');
+  if (dl) dl.innerHTML = ciclos.map(c => `<option value="${_escAttr(c)}"></option>`).join('');
+  const labs = document.getElementById('ngr-labs');
+  if (labs) {
+    const todos = _labsConocidos([]);
+    labs.innerHTML = todos.length
+      ? todos.map(l => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:normal">
+          <input type="checkbox" class="ngr-lab-check" value="${_escAttr(l)}"> ${_etiquetaLab(l)}</label>`).join('')
+      : '<span style="font-size:12px;color:var(--text-muted);font-style:italic">Aún no hay laboratorios: se pueden asignar después.</span>';
+  }
+  const revisa = document.getElementById('ngr-revisa');
+  if (revisa) revisa.checked = true;
+  document.getElementById('nuevo-grupo-form').style.display = '';
+  document.getElementById('nuevo-grupo-hecho').style.display = 'none';
+  openModal('modal-nuevo-grupo');
+}
+
+/** «1º CS LCB» → «1cslcb», mientras no se haya escrito la cuenta a mano. */
+function _sugerirCuentaGrupo(nombre) {
+  const cuenta = document.getElementById('ngr-cuenta');
+  if (!cuenta || cuenta.dataset.tocada) return;
+  cuenta.value = normalizarPalabraIcono(nombre).replace(/[^a-z0-9]/g, '').slice(0, 30);
+}
+
+async function crearGrupoAlumnado() {
+  const nombre = v('ngr-nombre').replace(/\s+/g, ' ').trim();
+  const cuenta = v('ngr-cuenta').toLowerCase().trim();
+  if (!nombre) { showToast('Escribe el nombre del grupo', 'error'); return; }
+  if (!/^[a-z0-9][a-z0-9._-]{1,29}$/.test(cuenta)) {
+    showToast('La cuenta: de 2 a 30 letras sin tilde, números, punto o guion, sin espacios', 'error'); return;
+  }
+  const labs = [...document.querySelectorAll('.ngr-lab-check:checked')].map(c => c.value);
+  showLoading('Creando el grupo...');
+  try {
+    const r = await callEdgeFunction('gestionar-usuario', {
+      accion: 'crear_grupo', nombre, cuenta,
+      ciclo_principal: v('ngr-ciclo').trim(),
+      ubicaciones_asignadas: _getUbicacionesDeLabs(labs),
+      puede_revisar_inventario: !!document.getElementById('ngr-revisa')?.checked,
+    });
+    DATA.usuarios.push(_usuarioSbToObj(r.usuario));
+    renderUsuarios();
+    const hecho = document.getElementById('nuevo-grupo-hecho');
+    hecho.innerHTML = `
+      <div style="font-size:15px;font-weight:600;margin-bottom:10px">✅ Grupo creado</div>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin-bottom:12px">
+        <span style="color:var(--text-muted)">Grupo</span><strong>${_esc(nombre)}</strong>
+        <span style="color:var(--text-muted)">Cuenta</span><strong>${_esc(r.email)}</strong>
+        <span style="color:var(--text-muted)">Contraseña</span><strong style="font-family:ui-monospace,Consolas,monospace;font-size:16px">${_esc(r.password)}</strong>
+      </div>
+      <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px">${r.copia_guardada
+        ? 'Se puede volver a consultar cuando quieras con la 🔑 de su fila, y su profesorado la verá en «Mis grupos».'
+        : '⚠️ <strong>Apúntala ahora</strong>: esta instalación no puede guardar una copia (falta la clave de cifrado en el servidor), así que no se podrá volver a ver. Si se pierde, se genera otra con la 🔑.'}</p>
+      <div class="form-footer"><button class="btn btn-primary" onclick="closeModal('modal-nuevo-grupo')">Hecho</button></div>`;
+    document.getElementById('nuevo-grupo-form').style.display = 'none';
+    hecho.style.display = '';
+  } catch (e) {
+    showToast(e.message || 'No se pudo crear el grupo', 'error');
+  }
+  hideLoading();
 }

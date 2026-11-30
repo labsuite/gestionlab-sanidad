@@ -7,7 +7,7 @@
 // (ver la página) pero solo editar filas con Rol=Alumno, y no puede
 // cambiarles el rol — antes esto solo se comprobaba en el cliente
 // (js/ubicaciones.js `guardarUsuario`), aquí se fuerza también server-side.
-import { requireAdmin, requireAdminOrGestor, requireStaff, jsonError, jsonOk, passwordDesdeEmail, passwordDeGrupo, esCuentaDeGrupo, idsDeMisGrupos, nombreCorto, handleCorsPreflight } from "../_shared/auth.ts";
+import { requireAdmin, requireAdminOrGestor, requireStaff, jsonError, jsonOk, passwordDesdeEmail, passwordDeGrupo, esCuentaDeGrupo, idsDeMisGrupos, nombreCorto, handleCorsPreflight, DOMINIO_GRUPOS_ALUMNADO } from "../_shared/auth.ts";
 import { cifrar, descifrar, hayClaveDeCifrado } from "../_shared/secretos.ts";
 
 function genId(prefix: string): string {
@@ -347,6 +347,75 @@ Deno.serve(async (req) => {
   // convención que TRebello y que el import de alumnado), y la devuelve para poder
   // dictarla en clase. No manda ningún correo: el alumnado no siempre puede leer su
   // buzón de la Xunta desde el aula.
+  // ── Alta de una CUENTA DE GRUPO desde la app (2026-11-30) ──────────────────
+  // Lo mismo que hacía scripts/crear_grupos_alumnado.py, en un paso y sin Python: ficha
+  // del catálogo, login, perfil con el rol y la copia cifrada de la contraseña. El email
+  // lo compone AQUÍ el servidor (parte local + DOMINIO_GRUPOS_ALUMNADO): así nunca puede
+  // quedar una cuenta que el servidor no reconozca como de grupo. Solo Admin/Gestor.
+  if (accion === "crear_grupo") {
+    const { error: authError, user, supabaseAdmin } = await requireAdminOrGestor(req);
+    if (authError) return authError;
+
+    const nombreGrupo = String(body.nombre || "").replace(/\s+/g, " ").trim();
+    const local = String(body.cuenta || "").toLowerCase().trim();
+    if (!nombreGrupo || nombreGrupo.length > 60) return jsonError("El nombre del grupo es obligatorio (como mucho 60 caracteres)", 400);
+    if (!/^[a-z0-9][a-z0-9._-]{1,29}$/.test(local)) {
+      return jsonError("La cuenta solo puede llevar letras sin tilde, números, punto, guion y guion bajo (de 2 a 30)", 400);
+    }
+    const emailGrupo = local + DOMINIO_GRUPOS_ALUMNADO;
+    const ciclo = strField(String(body.ciclo_principal ?? "").trim());
+    const labs = strField(String(body.ubicaciones_asignadas ?? "").replace(/\s+/g, ""));
+    const revisa = body.puede_revisar_inventario !== false;
+
+    const { data: yaFicha } = await supabaseAdmin.from("usuarios").select("id_usuario").ilike("email", emailGrupo).maybeSingle();
+    if (yaFicha) return jsonError(`Ya existe la cuenta ${emailGrupo}`, 409);
+    if (await authIdDeEmail(supabaseAdmin, emailGrupo)) return jsonError(`Ya existe un acceso con ${emailGrupo}`, 409);
+
+    // 1. Ficha del catálogo
+    const idUsuario = genId("USR-");
+    const { data: ficha, error: fichaErr } = await supabaseAdmin.from("usuarios").insert({
+      id_usuario: idUsuario, nombre: nombreGrupo, email: emailGrupo, rol: "Alumno", activo: true,
+      ubicaciones_asignadas: labs, modulo: "", ciclo_principal: ciclo, puede_revisar_inventario: revisa,
+    }).select().single();
+    if (fichaErr) return jsonError(`No se pudo crear la ficha: ${fichaErr.message}`, 400);
+    const deshacerFicha = () => supabaseAdmin.from("usuarios").delete().eq("id_usuario", idUsuario);
+
+    // 2. Login, con contraseña aleatoria y dictable (nunca derivada del email)
+    const password = passwordDeGrupo();
+    const { data: creado, error: crearErr } = await supabaseAdmin.auth.admin.createUser({
+      email: emailGrupo, password, email_confirm: true,
+    });
+    if (crearErr || !creado?.user) {
+      await deshacerFicha();
+      return jsonError(`No se pudo crear el acceso: ${crearErr?.message ?? "error desconocido"}`, 400);
+    }
+
+    // 3. Perfil con el rol (lo que comprueban las Edge Functions), con su ciclo
+    let cicloId: string | null = null;
+    if (ciclo) {
+      const { data: c } = await supabaseAdmin.from("ciclos").select("id").eq("nombre", ciclo).maybeSingle();
+      if (c) cicloId = c.id;
+      else {
+        const { data: nuevo } = await supabaseAdmin.from("ciclos").insert({ nombre: ciclo }).select("id").single();
+        cicloId = nuevo?.id ?? null;
+      }
+    }
+    const { error: perfilErr } = await supabaseAdmin.from("users").insert({
+      id: creado.user.id, gestionlab_id: idUsuario, nombre: nombreGrupo, email: emailGrupo,
+      rol: "Alumno", activo: true, ciclo_principal_id: cicloId, puede_revisar_inventario: revisa,
+    });
+    if (perfilErr) {
+      await supabaseAdmin.auth.admin.deleteUser(creado.user.id);
+      await deshacerFicha();
+      return jsonError(`No se pudo crear el perfil: ${perfilErr.message}`, 400);
+    }
+
+    // 4. Copia consultable (🔑 y «Mis grupos»). Sin la clave de cifrado no se guarda:
+    // la cuenta vale igual, pero solo se ve ahora.
+    const avisoCopia = await guardarCopiaPassword(supabaseAdmin, idUsuario, password, nombreCorto(String(user?.nombre || "")));
+    return jsonOk({ usuario: ficha, email: emailGrupo, password, copia_guardada: !avisoCopia });
+  }
+
   if (accion === "resetear_password") {
     const { error: authError, user, supabaseAdmin } = await requireStaff(req);
     if (authError) return authError;

@@ -217,3 +217,52 @@
     </div>
   </div>
 </div>
+
+<!-- Modal Nuevo grupo de alumnado (cuenta de grupo en un paso: js/ubicaciones.js, crearGrupoAlumnado) -->
+<div class="modal-overlay" id="modal-nuevo-grupo">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">➕ Nuevo grupo de alumnado</div>
+      <button class="modal-close" onclick="closeModal('modal-nuevo-grupo')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="nuevo-grupo-form">
+        <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px">El alumnado entra con una cuenta por grupo, compartida, sin nombres ni correos de nadie. Al crearla, la app le pone una contraseña fácil de dictar y te la enseña.</p>
+        <div class="form-grid form-grid-2">
+          <div class="form-group">
+            <label>Nombre del grupo *</label>
+            <input id="ngr-nombre" placeholder="Ej.: 1º CS LCB" oninput="_sugerirCuentaGrupo(this.value)">
+          </div>
+          <div class="form-group">
+            <label>Cuenta *</label>
+            <div style="display:flex;align-items:center;gap:4px">
+              <input id="ngr-cuenta" placeholder="1cslcb" oninput="this.dataset.tocada = '1'" style="flex:1;min-width:0">
+              <span id="ngr-dominio" style="font-size:13px;color:var(--text-muted);white-space:nowrap"></span>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:3px">Sale del nombre. Sin espacios ni tildes.</div>
+          </div>
+          <div class="form-group full">
+            <label>Ciclo formativo</label>
+            <input id="ngr-ciclo" list="ngr-ciclos" placeholder="Elige de la lista o escríbelo" autocomplete="off">
+            <datalist id="ngr-ciclos"></datalist>
+          </div>
+          <div class="form-group full">
+            <label>Laboratorios en los que trabaja</label>
+            <div id="ngr-labs" style="display:flex;flex-wrap:wrap;gap:16px;margin-top:4px"></div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:4px">La zona común se le incluye siempre. Se puede cambiar después desde su ficha.</div>
+          </div>
+          <div class="form-group full">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal">
+              <input type="checkbox" id="ngr-revisa" checked style="width:16px;height:16px"> Puede revisar inventario de material fungible
+            </label>
+          </div>
+        </div>
+        <div class="form-footer">
+          <button class="btn btn-secondary" onclick="closeModal('modal-nuevo-grupo')">Cancelar</button>
+          <button class="btn btn-primary" onclick="crearGrupoAlumnado()">Crear el grupo</button>
+        </div>
+      </div>
+      <div id="nuevo-grupo-hecho" style="display:none"></div>
+    </div>
+  </div>
+</div>
