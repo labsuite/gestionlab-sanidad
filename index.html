@@ -115,7 +115,7 @@
       <!-- Verificación de pipetas: subsección de Mantenimiento, sin entrada propia en el menú
            (se entra por su pestaña dentro de Mantenimiento) -->
       <!-- RENOMBRADO: "Catálogo" en vez de "Configuración" -->
-      <div class="nav-section-label" style="margin-top:12px">Material fungible</div>
+      <div class="nav-section-label" style="margin-top:12px" data-modulo="material">Material fungible</div>
       <div class="nav-item" onclick="showPage('material')">
         <span class="nav-icon">🧴</span> Inventario
       </div>
@@ -146,7 +146,7 @@
       <div class="nav-item" onclick="showPage('contabilidad')" id="nav-contabilidad">
         <span class="nav-icon">📊</span> Contabilidad
       </div>
-      <div class="nav-section-label" style="margin-top:12px">Residuos</div>
+      <div class="nav-section-label" style="margin-top:12px" data-modulo="residuos">Residuos</div>
       <div class="nav-item" onclick="showPage('residuos-guia')">
         <span class="nav-icon">♻️</span> Guía de residuos
       </div>
@@ -170,6 +170,10 @@
       </div>
       <div class="nav-item" onclick="showPage('ayuda')">
         <span class="nav-icon">❓</span> Ayuda
+      </div>
+      <div class="nav-section-label" style="margin-top:12px">Administración</div>
+      <div class="nav-item" onclick="showPage('configuracion')">
+        <span class="nav-icon">⚙️</span> Configuración
       </div>
     </div>
     <div class="sidebar-footer">
@@ -206,28 +210,28 @@
       <!-- DASHBOARD -->
       <div class="page active" id="page-dashboard">
         <div class="stats-grid" id="stats-grid">
-          <div class="stat-card" data-cifra-centro>
+          <div class="stat-card" data-cifra-centro data-modulo-requerido="residuos">
             <div class="stat-icon" style="background:#ecfdf5">♻️</div>
             <div class="stat-body">
               <div class="stat-value" id="stat-residuos-pendientes">—</div>
               <div class="stat-label">Residuos por clasificar</div>
             </div>
           </div>
-          <div class="stat-card">
+          <div class="stat-card" data-modulo-requerido="mantenimiento">
             <div class="stat-icon" style="background:#fdf3e7">⏰</div>
             <div class="stat-body">
               <div class="stat-value" id="stat-preventivos">—</div>
               <div class="stat-label">Preventivos pendientes</div>
             </div>
           </div>
-          <div class="stat-card" data-cifra-centro>
+          <div class="stat-card" data-cifra-centro data-modulo-requerido="incidencias">
             <div class="stat-icon" style="background:#fdf0f0">⚠️</div>
             <div class="stat-body">
               <div class="stat-value" id="stat-incidencias">—</div>
               <div class="stat-label">Incidencias abiertas</div>
             </div>
           </div>
-          <div class="stat-card" data-cifra-centro style="cursor:pointer" onclick="openModalConsumo()" title="Registrar consumo rápido">
+          <div class="stat-card" data-cifra-centro data-modulo-requerido="material" style="cursor:pointer" onclick="openModalConsumo()" title="Registrar consumo rápido">
             <div class="stat-icon" style="background:#fdf3e7">🧴</div>
             <div class="stat-body">
               <div class="stat-value" id="stat-stock-bajo">—</div>
@@ -246,7 +250,7 @@
         </div>
 
         <!-- Acceso rápido registro consumo -->
-        <div style="margin-bottom:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <div data-modulo-requerido="material" style="margin-bottom:20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
           <button class="quick-register-btn" onclick="openModalConsumo()">
             📦 Registrar consumo de material
           </button>
@@ -266,7 +270,7 @@
           <div id="lista-equipos-aviso"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-modulo-requerido="mantenimiento">
           <div class="card-header">
             <div class="card-title">Mantenimientos pendientes</div>
           </div>
@@ -635,6 +639,9 @@
       <!-- AYUDA (js/ayuda.js) -->
       <div class="page" id="page-ayuda"></div>
 
+      <!-- CONFIGURACIÓN de la instalación: capas y módulos (js/configuracion.js, solo Administrador) -->
+      <div class="page" id="page-configuracion"></div>
+
       <!-- RESERVAS -->
       <div class="page" id="page-reservas"></div>
       <div class="page" id="page-registros-uso"></div>
@@ -653,6 +660,7 @@
 <script src="js/iconos.js"></script>
 <script src="js/centro.js"></script>
 <script src="js/config.js"></script>
+<script src="js/configuracion.js"></script>
 <script src="js/protocolo.js"></script>
 <script src="js/criterios-calc.js"></script>
 <script src="js/mantenimiento.js"></script>

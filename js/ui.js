@@ -207,7 +207,7 @@ const PERMISOS = {
     reservarEquipos: true, gestionarReservas: true, configurarReservas: true,
   },
   Administrador: {
-    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda'],
+    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda', 'configuracion'],
     verIntervenciones: true, editarEquipos: true, crearIntervenciones: true, crearIncidencias: true,
     registrarMantenimiento: true,
     gestionarIncidencias: true, configuracion: true, usuarios: true, dashboard: true,
@@ -220,7 +220,15 @@ const PERMISOS = {
   }
 };
 
-function getPermisos() { return PERMISOS[getUserRole()] || PERMISOS.Alumno; }
+function getPermisos() {
+  const base = PERMISOS[getUserRole()] || PERMISOS.Alumno;
+  // Módulos apagados en la pantalla Configuración (js/configuracion.js): sus páginas
+  // salen de `nav`, así que desaparecen del menú y no se abren. Solo oculta: los
+  // permisos del servidor no cambian.
+  const fuera = typeof paginasApagadas === 'function' ? paginasApagadas() : null;
+  if (!fuera?.size) return base;
+  return { ...base, nav: base.nav.filter(pg => !fuera.has(pg)) };
+}
 function puedeHacer(accion) { return getPermisos()[accion] === true; }
 
 // ============================================================
@@ -316,7 +324,11 @@ function _actualizarBannerVistaPrevia() {
 
 function showPage(page, opts) {
   const p = getPermisos();
-  if (!p.nav.includes(page)) { showToast('No tienes permiso para acceder a esta sección', 'error'); return; }
+  if (!p.nav.includes(page)) {
+    const apagada = typeof paginasApagadas === 'function' && paginasApagadas().has(page);
+    showToast(apagada ? 'Esta sección está apagada en esta instalación' : 'No tienes permiso para acceder a esta sección', 'error');
+    return;
+  }
   document.querySelectorAll('.page').forEach(pg => pg.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
@@ -333,13 +345,16 @@ function showPage(page, opts) {
     proveedores: 'Proveedores', 'proveedor-detalle': 'Ficha de proveedor', ubicaciones: 'Ubicaciones', usuarios: 'Usuarios',
     contabilidad: 'Contabilidad', mantenimiento: 'Mantenimiento preventivo', 'verif-pipetas': 'Mantenimiento › Verificación de micropipetas',
     'residuos-guia': 'Guía de residuos', 'residuos-contenedores': 'Contenedores de residuos',
-    reservas: 'Reservas de equipos', 'registros-uso': 'Registros de uso', congelados: 'Muestras congeladas', perfil: 'Mi perfil', ayuda: 'Ayuda'
+    reservas: 'Reservas de equipos', 'registros-uso': 'Registros de uso', congelados: 'Muestras congeladas', perfil: 'Mi perfil', ayuda: 'Ayuda',
+    configuracion: 'Configuración'
   };
-  document.getElementById('page-title').textContent = titles[page] || page;
+  const titulo = titles[page] || page;
+  document.getElementById('page-title').textContent = typeof tituloConModulo === 'function' ? tituloConModulo(page, titulo) : titulo;
   // El panel principal se repinta al entrar: muchas acciones de otras secciones
   // cambian DATA sin repintarlo, y si no se quedaba con los avisos de antes.
   if (page === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
   if (page === 'perfil' && typeof renderPerfil === 'function') renderPerfil();
+  if (page === 'configuracion' && typeof renderConfiguracion === 'function') renderConfiguracion();
   if (page === 'verif-pipetas' && typeof renderVerifPipetas === 'function') renderVerifPipetas();
   if (page === 'ayuda' && typeof renderAyuda === 'function') {
     if (!opts?.desdeBotonAyuda) _ayudaAlEntrarPorMenu();
@@ -428,7 +443,17 @@ function showApp() {
   avatarEl.style.display = currentUser?.picture ? '' : 'none';
   avatarEl.src = currentUser?.picture || '';
   _actualizarBannerVistaPrevia();
+  aplicarMenuSegunRol();
 
+  showPage(p.dashboard ? 'dashboard' : (p.nav[0] || 'equipos'));
+  _checkPendingNfcAction();
+  if (typeof _restaurarVentanasTrasSesion === 'function') _restaurarVentanasTrasSesion();
+}
+
+/** Menú lateral según el rol y los módulos encendidos. Se vuelve a llamar al guardar
+ *  la configuración de un módulo. */
+function aplicarMenuSegunRol() {
+  const p = getPermisos();
   document.querySelectorAll('.nav-item').forEach(el => {
     const onclick = el.getAttribute('onclick') || '';
     const match = onclick.match(/showPage\('(\w[\w-]*)'\)/);
@@ -442,14 +467,13 @@ function showApp() {
   if (btnNuevoProv) btnNuevoProv.style.display = p.crearProveedores ? '' : 'none';
 
   const navPedidos = document.getElementById('nav-pedidos');
-  if (navPedidos) navPedidos.style.display = p.verPedidos ? '' : 'none';
+  if (navPedidos) navPedidos.style.display = (p.verPedidos && p.nav.includes('pedidos')) ? '' : 'none';
 
   const labelCompras = document.getElementById('label-compras');
-  if (labelCompras) labelCompras.style.display = (p.verPedidos || p.nav.includes('contabilidad')) ? '' : 'none';
+  if (labelCompras) labelCompras.style.display = ((p.verPedidos && p.nav.includes('pedidos')) || p.nav.includes('contabilidad')) ? '' : 'none';
 
-  showPage(p.dashboard ? 'dashboard' : (p.nav[0] || 'equipos'));
-  _checkPendingNfcAction();
-  if (typeof _restaurarVentanasTrasSesion === 'function') _restaurarVentanasTrasSesion();
+  // Nombres propios de los módulos y grupos del menú que se han quedado vacíos
+  if (typeof aplicarModulosMenu === 'function') aplicarModulosMenu();
 }
 
 function aplicarPermisosUI() {

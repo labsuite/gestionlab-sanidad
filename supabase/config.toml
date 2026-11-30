@@ -15,7 +15,7 @@
 project_id = "gestionlab"
 
 # ------------------------------------------------------------
-# Edge Functions (27). verify_jwt = la pasarela de Supabase exige un token válido
+# Edge Functions (28). verify_jwt = la pasarela de Supabase exige un token válido
 # antes de llegar a la función; además, cada función comprueba la sesión dentro.
 # ------------------------------------------------------------
 
@@ -26,6 +26,9 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.gestionar-congelados]
+verify_jwt = true
+
+[functions.gestionar-configuracion]
 verify_jwt = true
 
 [functions.gestionar-equipo]

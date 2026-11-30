@@ -274,9 +274,9 @@ function _pintarHojaArbol(cat) {
   if (cat === '_consultar') {
     return `<div style="font-size:14px;line-height:1.6;margin-bottom:12px">
         <strong>No lo tires todavía.</strong> Déjalo en su envase, cerrado y rotulado, en la zona de residuos pendientes,
-        y pregunta al consultorio o avisa a la gestora.</div>
+        y ${iaActivada() ? 'pregunta al consultorio o ' : ''}avisa a la gestora.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn btn-primary" onclick="abrirChatResiduo()">💬 Preguntar al consultorio</button>
+        ${iaActivada() ? '<button class="btn btn-primary" onclick="abrirChatResiduo()">💬 Preguntar al consultorio</button>' : ''}
         <button class="btn btn-secondary" onclick="openModalConsultaResiduo()">Avisar a la gestora</button>
       </div>`;
   }
@@ -592,14 +592,14 @@ function renderResiduosGuia() {
         <span style="font-size:12px;color:var(--text-muted)">Los contenedores del centro explicados en el laboratorio. Cada contenedor tiene también su trozo, abajo.</span>
       </div>
     </div>
-    <div class="card" style="margin-bottom:20px">
+    ${iaActivada() ? `<div class="card" style="margin-bottom:20px">
       <div class="card-header">
         <div class="card-title">🤖 ¿No sabes qué es o dónde tirarlo?</div>
       </div>
       <div style="padding:14px 18px">
         <button class="btn btn-primary" onclick="abrirChatResiduo()">💬 Abrir consultorio de residuos</button>
       </div>
-    </div>
+    </div>` : ''}
     ${_renderArbolResiduos()}
     ${_renderNormasGestor()}
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px">

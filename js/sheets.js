@@ -822,7 +822,8 @@ async function loadAllData() {
            sbExcepcionesResiduoIaRes,
            sbPropuestasUbicacionRes, sbPropuestasMaterialRes, sbFichasAtributosRes,
            sbTareasPersonalesRes, sbEvaluacionesCursoRes, sbCajasCongeladoRes, sbMuestrasCongeladasRes, sbUsosMuestraRes,
-           sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes] = await Promise.all([
+           sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes,
+           sbConfigModulosRes] = await Promise.all([
       // .then(r=>r, fallback) porque el builder de Supabase no tiene .catch()
       _sb.from('ciclos').select('id,nombre').then(r => r, () => ({ data: [] })),
       _sb.from('modulos').select('id,nombre,lab_teoria,lab_practicas').then(r => r, () => ({ data: [] })),
@@ -880,6 +881,8 @@ async function loadAllData() {
       _sbMigracion.from('equipos').select('id_activo')
         .not('protocolo_uso', 'is', null).neq('protocolo_uso', '').then(r => r, () => ({ data: [] })),
       _leerTablaCompleta('verif_extraordinarias', 'id').then(r => r, () => ({ data: [] })),
+      // Módulos encendidos/apagados y renombrados (js/configuracion.js). Vacía = como de fábrica.
+      _sbMigracion.from('config_modulos').select('*').then(r => r, () => ({ error: true })),
     ]);
 
     // Sesión que el navegador cree válida pero el servidor rechaza (contraseña cambiada,
@@ -891,6 +894,10 @@ async function loadAllData() {
     }
 
     const _conProtocolo = new Set((sbEquiposConProtocoloRes?.data || []).map(r => r.id_activo));
+    // Sin la tabla (instalación sin la migración 20261130000000): todo encendido, y la
+    // pantalla Configuración lo avisa.
+    DATA.configModulosDisponible = !sbConfigModulosRes?.error;
+    DATA.configModulos           = sbConfigModulosRes?.data || [];
     DATA.equipos                 = (sbEquiposRes?.data || []).map(e => _equipoSbToObj({ ...e, _tiene_protocolo: _conProtocolo.has(e.id_activo) }));
     DATA.intervenciones          = (sbIntervencionesRes?.data || []).map(_intervencionSbToObj);
     DATA.incidencias             = (sbIncidenciasRes?.data || []).map(_incidenciaSbToObj);

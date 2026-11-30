@@ -502,10 +502,17 @@ Deno.serve(async (req) => {
         const detalle = e instanceof Error ? e.message : String(e);
         console.error("Comprobación IA no disponible:", detalle);
         if (!residuo) {
+          // Instalación sin IA (capa 2 apagada): no es «en este momento», es siempre.
+          const sinIa = !Deno.env.get("GEMINI_API_KEY");
           return jsonOk({
             ia_no_verificado: true,
+            ia_desactivada: sinIa || undefined,
             // El residuo se apunta ANTES de echarlo (25/11/2026): si no se puede comprobar, no se echa.
-            mensaje: esGrupo
+            mensaje: sinIa
+              ? (esGrupo
+                ? "Esta instalación no tiene la IA activada, así que un residuo descrito con palabras propias no se puede comprobar y tu grupo no puede registrarlo. No lo eches: elígelo de la lista (la app lo comprueba con sus reglas) o pregunta al profesorado."
+                : "Esta instalación no tiene la IA activada, así que un residuo descrito con palabras propias no se puede comprobar. Si estás seguro de que va aquí, puedes registrarlo sin comprobar; si no, no lo eches: elígelo de la lista o déjalo cerrado y rotulado.")
+              : esGrupo
               ? "No se ha podido comprobar con la IA en este momento, y sin esa comprobación tu grupo no puede registrar un residuo descrito con palabras propias. No lo eches: vuelve a intentarlo más tarde o pregunta al profesorado. Si el residuo está en la lista, elígelo de la lista: la app lo comprueba con sus reglas aunque la IA no responda."
               : "No se ha podido comprobar con la IA en este momento. Si estás seguro de que va aquí, puedes registrarlo sin comprobar; si no, no lo eches: déjalo cerrado y rotulado y vuelve a intentarlo más tarde.",
             detalle: body.debug === true ? detalle : undefined,
@@ -568,6 +575,7 @@ Deno.serve(async (req) => {
     const { error: authError } = await requireValidSession(req);
     if (authError) return authError;
 
+    if (!Deno.env.get("GEMINI_API_KEY")) return jsonError("La IA no está activada en esta instalación (falta la clave de Gemini en el servidor).", 503);
     const history = body.history;
     if (!Array.isArray(history) || !history.length) {
       return jsonError("history es obligatorio (array de turnos role/parts)", 400);

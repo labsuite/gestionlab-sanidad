@@ -102,8 +102,8 @@ de producción** del proyecto conectado, aplica las migraciones nuevas de
    GitHub, dar acceso **solo** al repositorio de la app; de vuelta en Supabase, elegir el
    repositorio, *Working directory* `.`, la rama de producción y activar **Deploy to
    production**.
-3. **Desplegar**: la siguiente subida a esa rama aplica la migración base y despliega las
-   27 funciones y los 2 buckets.
+3. **Desplegar**: la siguiente subida a esa rama aplica la migración base y las
+   siguientes, y despliega las 28 funciones y los 2 buckets.
 4. **Secretos** (Edge Functions → Secrets), ver la tabla de abajo. Para generar
    `GRUPO_PASSWORD_KEY` sin herramientas, en el SQL Editor:
    `select encode(extensions.gen_random_bytes(32), 'base64');` y copiar el resultado.

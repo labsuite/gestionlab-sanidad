@@ -37,6 +37,8 @@ function renderDashboard() {
   });
   setText('stat-preventivos', pendientesMant);
   _renderEquiposAvisoGrupo(esAlumno);
+  // Cifras y tarjetas de los módulos apagados en Configuración, fuera (js/configuracion.js)
+  ocultarModulosApagados(document.getElementById('page-dashboard'));
 
   const incAbiertas = DATA.incidencias.filter(i => i.Estado === 'Abierta' || i.Estado === 'En gestión');
   setText('stat-incidencias', incAbiertas.length);
@@ -51,7 +53,7 @@ function renderDashboard() {
   // Los equipos que el SAT se ha llevado NO avisan en el panel (decisión de la usuaria,
   // 2026-11-26): no hay nada que hacer con ellos; ya se ven con el cartel 📦 Fuera del
   // centro en la lista de equipos y en su ficha.
-  if (pendientesMant > 0) alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('mantenimiento')"><div class="alert-icon">🛡️</div><div class="alert-content"><div class="alert-title">${pendientesMant} mantenimiento(s) preventivo(s) pendiente(s) en el curso actual</div><div class="alert-text">Ve a la sección Mantenimiento para registrarlos</div></div></div>`;
+  if (pendientesMant > 0 && moduloActivo('mantenimiento')) alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('mantenimiento')"><div class="alert-icon">🛡️</div><div class="alert-content"><div class="alert-title">${pendientesMant} mantenimiento(s) preventivo(s) pendiente(s) en el curso actual</div><div class="alert-text">Ve a la sección Mantenimiento para registrarlos</div></div></div>`;
   const incVisibles = esGestorAdmin
     ? incAbiertas
     : esProfesor
@@ -67,27 +69,27 @@ function renderDashboard() {
     if (esProfesor) return esResponsableDeEquipo(eq);
     return esGestorAdmin && (esResponsableDeEquipo(eq) || !equipoTieneResponsableActivo(eq));
   });
-  if (sinAtender.length) {
+  if (sinAtender.length && moduloActivo('incidencias')) {
     const grave = sinAtender.some(i => _impactoAviso(i).grave >= 3);
     alertas.innerHTML = `<div class="alert-banner ${grave ? 'danger' : ''}" style="cursor:pointer" onclick="showPage('incidencias')"><div class="alert-icon">🚨</div><div class="alert-content"><div class="alert-title">${sinAtender.length} aviso(s) de avería sin atender ${esProfesor ? 'en equipos de los que eres responsable' : 'en tus equipos o en equipos sin responsable'}</div><div class="alert-text">${sinAtender.slice(0,3).map(i => (i.Equipo || '').split(' ')[0] + ' · ' + _impactoAviso(i).txt).join(' – ')}${sinAtender.length > 3 ? ' y ' + (sinAtender.length-3) + ' más...' : ''}</div></div></div>` + alertas.innerHTML;
   }
-  if (incVisibles.length) alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('incidencias')"><div class="alert-icon">⚠️</div><div class="alert-content"><div class="alert-title">${incVisibles.length} incidencia(s) pendiente(s) de resolución</div><div class="alert-text">${incVisibles.slice(0,3).map(i => i.ID_Incidencia + ' · ' + i.Equipo).join(' – ')}${incVisibles.length > 3 ? ' y ' + (incVisibles.length-3) + ' más...' : ''}</div></div></div>`;
+  if (incVisibles.length && moduloActivo('incidencias')) alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('incidencias')"><div class="alert-icon">⚠️</div><div class="alert-content"><div class="alert-title">${incVisibles.length} incidencia(s) pendiente(s) de resolución</div><div class="alert-text">${incVisibles.slice(0,3).map(i => i.ID_Incidencia + ' · ' + i.Equipo).join(' – ')}${incVisibles.length > 3 ? ' y ' + (incVisibles.length-3) + ' más...' : ''}</div></div></div>`;
 
   // Las ocultas (🕐 o fecha de necesidad lejana) no avisan hasta su fecha: mismo criterio que el badge.
   const solPendientes = solicitudesPendientesVisibles();
-  if (solPendientes.length && puedeHacer('gestionarPedidos')) {
+  if (solPendientes.length && puedeHacer('gestionarPedidos') && moduloActivo('solicitudes')) {
     alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('solicitudes')"><div class="alert-icon">📋</div><div class="alert-content"><div class="alert-title">${solPendientes.length} solicitud(es) de material pendiente(s) de gestión</div><div class="alert-text">${solPendientes.slice(0,4).map(s => s.Material + ' · ' + s.Solicitante).join(' – ')}${solPendientes.length > 4 ? ' y ' + (solPendientes.length-4) + ' más...' : ''}</div></div></div>`;
   }
 
   const facturasSinLeer = facturasProveedorSinLeer();
-  if (facturasSinLeer.length && puedeHacer('gestionarPedidos')) {
+  if (facturasSinLeer.length && puedeHacer('gestionarPedidos') && moduloActivo('pedidos')) {
     const nombresPedidos = [...new Set(facturasSinLeer.map(d => { const p = DATA.pedidos.find(x => x.ID_Pedido === d.Pedido); return p ? p.Nombre_Lista : d.Pedido; }))];
     alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('pedidos')"><div class="alert-icon">📎</div><div class="alert-content"><div class="alert-title">${facturasSinLeer.length} factura(s) de proveedor sin leer</div><div class="alert-text">${nombresPedidos.slice(0,4).join(' – ')}${nombresPedidos.length > 4 ? ' y ' + (nombresPedidos.length-4) + ' más...' : ''}</div></div></div>`;
   }
 
   const consultasRes = DATA.consultasResiduo.filter(c => c.Estado === 'Pendiente');
   const rolDash = getUserRole();
-  if (consultasRes.length && (rolDash === 'Administrador' || rolDash === 'Gestor')) {
+  if (consultasRes.length && (rolDash === 'Administrador' || rolDash === 'Gestor') && moduloActivo('residuos')) {
     alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('residuos-guia')"><div class="alert-icon">♻️</div><div class="alert-content"><div class="alert-title">${consultasRes.length} consulta${consultasRes.length > 1 ? 's' : ''} de residuo pendiente${consultasRes.length > 1 ? 's' : ''} de clasificar</div><div class="alert-text">${consultasRes.slice(0,3).map(c => c.Usuario + ': ' + (c.Descripcion||'').slice(0,40)).join(' – ')}${consultasRes.length > 3 ? ' y ' + (consultasRes.length-3) + ' más...' : ''}</div></div></div>`;
   }
 
@@ -97,6 +99,7 @@ function renderDashboard() {
   const alertasStock = document.getElementById('alertas-stock-container');
   if (!alertasStock) return;
   alertasStock.innerHTML = '';
+  alertasStock.style.display = moduloActivo('material') ? '' : 'none';
   if (bajominimo.length && esGestorAdmin) {
     const yaEnPedido = m => {
       if (DATA.solicitudes.some(s => s.Material === m.Nombre && (s.Estado === 'Pendiente' || s.Estado === 'Añadida a pedido' || s.Estado === 'En espera de recepción'))) return true;
@@ -107,7 +110,7 @@ function renderDashboard() {
       });
     };
     const criticos = bajominimo.filter(m => getStockTotal(m) === 0 && !yaEnPedido(m));
-    const puedeGestionar = puedeHacer('gestionarPedidos');
+    const puedeGestionar = puedeHacer('gestionarPedidos') && moduloActivo('pedidos');
     const renderItemsStock = items => items.slice(0,5).map(m => {
       const stock = getStockTotal(m);
       const opt   = parseFloat(m.Stock_Optimo) || 0;
@@ -133,7 +136,7 @@ function renderDashboard() {
     .map(m => ({ m, lotes: getLotesZonaComunBajoMinimo(m) }))
     .filter(({ m, lotes }) => lotes.some(l => parseFloat(l.Stock_Local) === 0) && !yaEnPedidoZC(m));
   if (alertasZC.length && esGestorAdmin) {
-    const puedeGestionar = puedeHacer('gestionarPedidos');
+    const puedeGestionar = puedeHacer('gestionarPedidos') && moduloActivo('pedidos');
     const itemsZC = alertasZC.slice(0, 6).map(({ m, lotes }) => {
       const stock = lotes.reduce((s, l) => s + (parseFloat(l.Stock_Local) || 0), 0);
       const opt   = parseFloat(m.Stock_Optimo) || 0;
@@ -326,7 +329,7 @@ function renderEquipos(filtro, filtroEstado, filtroModulo, filtroUbicacion) {
         ${manualLink}
         ${puedeEditarEste ? `<button class="icon-btn" onclick="editEquipo(${DATA.equipos.indexOf(e)})" title="Editar">✏️</button>` : ''}
         ${puedeIntervenir ? `<button class="icon-btn" onclick="openModalRegistrarActuacionDirecta('${e.ID_Activo}')" title="Registrar actuación">🔧</button>` : ''}
-        ${puedeHacer('crearIncidencias') ? `<button class="icon-btn" onclick="openModalIncidenciaEquipo('${e.ID_Activo}')" title="Reportar incidencia">⚠️</button>` : ''}
+        ${puedeHacer('crearIncidencias') && moduloActivo('incidencias') ? `<button class="icon-btn" onclick="openModalIncidenciaEquipo('${e.ID_Activo}')" title="Reportar incidencia">⚠️</button>` : ''}
         ${getUserRole() === 'Alumno' ? `<button class="icon-btn" onclick="abrirAvisoAlumno('${e.ID_Activo}')" title="Notificar aviso">🚨</button>` : ''}
       </div></td>
     </tr>

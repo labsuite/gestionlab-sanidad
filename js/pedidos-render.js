@@ -360,6 +360,8 @@ function estadoPedidoClass(estado) {
 // Único sitio donde se define el criterio: lo usan el banner del dashboard
 // (renderDashboard) y el badge del menú (updateBadges), que deben coincidir.
 function facturasProveedorSinLeer() {
+  // Sin IA en la instalación no hay lector: no se avisa de lo que no se puede hacer.
+  if (!iaActivada()) return [];
   return DATA.documentosProveedor.filter(d => !d.Extraido_En &&
     DATA.pedidos.some(p => p.ID_Pedido === d.Pedido && p.Estado !== 'Archivado'));
 }
@@ -989,8 +991,8 @@ function verDetallePedido(pedidoId) {
               <div class="linea-actions">
                 ${d.Datos_Extraidos
                   ? `<button class="icon-btn" title="Ver datos leídos con IA" onclick="abrirModalRevisionExtraccion('${d.ID_Documento}','${pedidoId}')">📋</button>
-                     <button class="icon-btn" title="Releer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🔄</button>`
-                  : `<button class="icon-btn" title="Leer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🤖</button>`}
+                     ${iaActivada() ? `<button class="icon-btn" title="Releer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🔄</button>` : ''}`
+                  : iaActivada() ? `<button class="icon-btn" title="Leer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🤖</button>` : ''}
                 <button class="icon-btn" title="Abrir" onclick="abrirDocumento('${d.Path}')">📄</button>
                 <button class="icon-btn danger" title="Eliminar documento" onclick="eliminarDocumentoProveedor('${d.ID_Documento}','${pedidoId}')">🗑️</button>
               </div>

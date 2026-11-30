@@ -400,12 +400,46 @@ archivo y nunca toca código común, y sincronizar no da conflictos.
 
 ---
 
+## Configuración de la instalación: capas y módulos (desde 2026-11-30)
+
+Pantalla **⚙️ Configuración** (menú «Administración», solo Administrador), en `js/configuracion.js`.
+Su Edge Function es `gestionar-configuracion`.
+
+- **Capas** (acción `estado`, cualquier sesión): el servidor dice **solo sí o no** a cada parte
+  opcional (`ia`, `grupos`, `enviar_a_trebello`, `importar_profesorado`), según estén puestos sus
+  secretos. Nunca devuelve un valor. Se pregunta al entrar, a la vez que `loadAllData()`.
+  Mientras no se sabe, o si la función no está publicada, **todo se da por encendido**.
+  - ⚠ **Sin IA (`iaActivada()` falso) no se enseña ningún botón de IA**: consultorio de
+    residuos, «✨ Leer la etiqueta», 🤖/🔄 de las facturas, y el aviso de «facturas sin leer».
+    **Todo botón nuevo que use Gemini se condiciona a `iaActivada()`**, y su función del
+    servidor responde 503 con «La IA no está activada en esta instalación» si falta
+    `GEMINI_API_KEY`. La comprobación al tirar un residuo **del catálogo** sigue sin IA (reglas
+    deterministas); uno descrito con palabras propias no lo puede registrar un grupo.
+- **Módulos** (tabla `config_modulos`, migración `20261130000000`; acción `guardar_modulo`, solo
+  Administrador): encender, apagar y renombrar. La tabla solo guarda lo cambiado; vacía o
+  inexistente = todo encendido con su nombre de siempre (la pantalla avisa si falta la tabla).
+  - ⚠ **Apagar solo oculta**: `getPermisos()` quita sus páginas de `nav`, así que desaparecen
+    del menú y no se abren («Esta sección está apagada en esta instalación»). También se van sus
+    avisos y cifras del panel principal (`moduloActivo()` y `data-modulo-requerido`) y sus
+    tareas de la Ayuda (`tareaAyudaVisible()`). **No cambia ningún permiso del servidor ni borra
+    datos.**
+  - Los `id` de `MODULOS_APP` son fijos: es lo que se guarda. El núcleo (panel, inventario de
+    equipos, catálogo, Mi cuenta, Ayuda, Configuración) no se apaga.
+  - **Al crear una página nueva** que pertenezca a un módulo, añadirla a `paginas` de su módulo
+    en `MODULOS_APP`. Un aviso nuevo del panel principal, condicionado a `moduloActivo()`.
+  - *Primera versión:* los botones que llevan a un módulo apagado **desde dentro de otras
+    pantallas** (p. ej., en la ficha de un equipo) siguen saliendo, salvo los del panel
+    principal y el ⚠️ de la lista de equipos. Se van quitando a demanda.
+
+---
+
 ## Arquitectura general
 
 - `index.html` — página principal, carga todos los scripts y modales
 - `js/centro.js` — carga `config/<dominio>_<ruta>.js` (configuración del centro), antes que todo
 - `js/iconos.js` — catálogo de iconos de la app (por familia profesional) e icono propio; lo usan la app y `iconos.html`
 - `js/config.js` — constantes globales: DATA, COLS, ROLES, clientes Supabase (`_sb`, `_sbMigracion`)
+- `js/configuracion.js` — capas encendidas en el servidor (`iaActivada()`), módulos encendidos/apagados/renombrados (`MODULOS_APP`, `moduloActivo()`) y la pantalla «Configuración» (solo Administrador)
 - `js/auth.js` — Supabase Auth (email + contraseña), sesión gestionada por supabase-js
 - `js/sheets.js` — `loadAllData()` (lee todas las tablas de Supabase), `callEdgeFunction()`, `subirDocumento()`/`abrirDocumento()` (Storage), y los `_xSbToObj()` de mapeo por tabla
 - `js/ui.js` — navegación, renderAll(), badges, carga de modales
@@ -423,7 +457,7 @@ archivo y nunca toca código común, y sincronizar no da conflictos.
 - `css/styles.css`
 
 **Orden de carga de scripts en index.html:**
-iconos.js → centro.js (→ config/<dominio>_<ruta>.js) → config.js → mantenimiento.js → auth.js → sheets.js → ui.js → equipos-render.js → equipos-acciones.js → … → tareas.js → residuos.js → reservas.js
+iconos.js → centro.js (→ config/<dominio>_<ruta>.js) → config.js → configuracion.js → mantenimiento.js → auth.js → sheets.js → ui.js → equipos-render.js → equipos-acciones.js → … → tareas.js → residuos.js → reservas.js
 
 ---
 

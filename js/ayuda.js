@@ -1944,7 +1944,9 @@ function _ayudaManualesVisibles() {
 /** Tareas (códigos) de un manual, en su orden. */
 function _ayudaTareasDe(rol) {
   return (AYUDA_MANUALES[rol]?.secciones || []).flatMap(s => s.tareas)
-    .filter(c => AYUDA_TAREAS[c]?.versiones?.[rol]);
+    .filter(c => AYUDA_TAREAS[c]?.versiones?.[rol])
+    // Sin las tareas de los módulos apagados en Configuración (js/configuracion.js)
+    .filter(c => typeof tareaAyudaVisible !== 'function' || tareaAyudaVisible(AYUDA_TAREAS[c].pantallas || []));
 }
 
 function _ayudaEsc(t) {

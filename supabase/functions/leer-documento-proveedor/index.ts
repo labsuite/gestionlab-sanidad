@@ -337,7 +337,7 @@ Deno.serve(async (req) => {
   if (!idDocumento) return jsonError("id_documento es obligatorio", 400);
 
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!geminiKey) return jsonError("Falta configurar GEMINI_API_KEY en los secretos del proyecto", 500);
+  if (!geminiKey) return jsonError("La IA no está activada en esta instalación (falta la clave de Gemini en el servidor).", 503);
 
   const { data: doc } = await supabaseAdmin.from("documentos_proveedor").select("*").eq("id_documento", idDocumento).maybeSingle();
   if (!doc) return jsonError(`No se encontró el documento "${idDocumento}"`, 404);

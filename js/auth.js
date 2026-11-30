@@ -68,7 +68,13 @@ async function initAuth() {
 async function _onSessionReady(session) {
   currentUser = { email: (session.user.email || '').toLowerCase().trim() };
   try {
+    // Qué capas tiene encendidas el servidor (p. ej., la IA), a la vez que la carga de
+    // datos, para pintar la app ya sin los botones que no funcionarían. Como mucho 4 s:
+    // si tarda más, se entra igual con todo encendido.
+    const estado = typeof comprobarEstadoInstalacion === 'function'
+      ? Promise.race([comprobarEstadoInstalacion(), new Promise(r => setTimeout(r, 4000))]) : null;
     if (await loadAllData() === false) return;   // sin sesión válida: ya está en la entrada
+    await estado;
     const u = DATA.usuarios.find(u => (u.Email || '').toLowerCase().trim() === currentUser.email);
     if (u?.Nombre) currentUser.name = u.Nombre;
     showApp();

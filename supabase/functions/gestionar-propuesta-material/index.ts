@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
     if (authError) return authError;
 
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!geminiKey) return jsonError("Falta configurar GEMINI_API_KEY en el servidor", 500);
+    if (!geminiKey) return jsonError("La IA no está activada en esta instalación (falta la clave de Gemini en el servidor).", 503);
 
     const fotoPath = String(body.foto_path || "").trim();
     if (!fotoPath) return jsonError("foto_path es obligatorio", 400);

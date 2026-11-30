@@ -454,7 +454,7 @@ function _invMatRenderFormulario() {
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <span style="font-size:13px;color:var(--success)">✓ Foto subida${_invMat.fotoNombre ? ` — ${_esc(_invMat.fotoNombre)}` : ''}</span>
               <button class="btn btn-secondary" style="font-size:11px;padding:3px 10px" onclick="_invMatQuitarFoto()">Cambiar</button>
-              ${_invMat.fotoDeAntes ? '' : `<button class="btn btn-primary" style="font-size:11px;padding:3px 10px" onclick="_invMatLeerEtiqueta()">✨ Leer la etiqueta</button>`}
+              ${_invMat.fotoDeAntes || !iaActivada() ? '' : `<button class="btn btn-primary" style="font-size:11px;padding:3px 10px" onclick="_invMatLeerEtiqueta()">✨ Leer la etiqueta</button>`}
             </div>
             ${_invMat.iaError ? `<div style="font-size:11px;color:var(--warning);margin-top:8px">No se pudo leer la etiqueta automáticamente (${_esc(_invMat.iaError)}). Rellena los datos a mano.</div>` : ''}
             ${_invMat.iaExtraido ? `<div style="font-size:11px;color:var(--success);margin-top:8px">Leído de la etiqueta y rellenado abajo. Revísalo: lo que no se veía se ha dejado en blanco.</div>` : ''}
