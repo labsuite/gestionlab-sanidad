@@ -13,6 +13,7 @@
 // "cambiar_estado" (activa=false), que la retira de los selectores sin
 // romper lo que ya apunta a ella.
 import { requireAdminOrGestor, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
+import { leerExtra } from "../_shared/campos_propios.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -101,7 +102,11 @@ Deno.serve(async (req) => {
     return jsonError("id_ubicacion y laboratorio_aula son obligatorios", 400);
   }
 
+  // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
+  const extra = leerExtra(body.extra);
+  if (extra && "error" in extra) return jsonError(extra.error, 400);
   const datos = {
+    ...(extra ? { extra: extra.valor } : {}),
     id_ubicacion: idUbicacion,
     laboratorio_aula: laboratorioAula,
     zona: body.zona ? String(body.zona) : null,

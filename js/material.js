@@ -834,6 +834,7 @@ function openModalMaterial() {
   const sel = document.getElementById('mat-proveedor');
   if (sel) sel.innerHTML = '<option value="">Seleccionar...</option>' + DATA.proveedores.filter(p => p.Activo !== 'FALSE').map(p => `<option value="${p.Nombre_Proveedor}">${p.Nombre_Proveedor}</option>`).join('');
   renderLotesModal();
+  pintarCamposPropios('material', {});   // campos propios del centro (js/configuracion.js)
   const btnElimMat = document.getElementById('btn-eliminar-material');
   if (btnElimMat) btnElimMat.style.display = 'none';
   openModal('modal-material');
@@ -899,6 +900,7 @@ function editMaterial(idx) {
   sv('mat-ubicacion', m.Ubicacion);
   sv('mat-stock', m.Stock_Actual); sv('mat-minimo', m.Stock_Minimo); sv('mat-optimo', m.Stock_Optimo);
   sv('mat-observaciones', m.Observaciones);
+  pintarCamposPropios('material', m.Extra);   // campos propios del centro (js/configuracion.js)
   const comunChk = document.getElementById('mat-comun'); if (comunChk) comunChk.checked = m.Material_Comun === true;
   const reutChk = document.getElementById('mat-reutilizable'); if (reutChk) reutChk.checked = m.Reutilizable === true;
   if (m.Ubicacion) {
@@ -1257,6 +1259,7 @@ async function guardarMaterial() {
       observaciones: v('mat-observaciones'), gestion_automatica: gestionAuto, lotes: lotesBody,
       material_comun: !!document.getElementById('mat-comun')?.checked,
       reutilizable: !!document.getElementById('mat-reutilizable')?.checked,
+      extra: leerCamposPropios('material', esEdicion ? DATA.material[editingRow.rowIndex]?.Extra : {}),
     });
 
     if (esEdicion) DATA.material[editingRow.rowIndex] = _materialSbToObj(material);

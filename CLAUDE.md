@@ -445,6 +445,23 @@ Su Edge Function es `gestionar-configuracion`.
     **todos** los sitios donde se pinta. Con `capa`, además desaparece si esa capa del
     servidor está apagada (p. ej., «Importar profesorado» sin Trebello). La lista crece a
     demanda: no hacer ocultables todos los botones.
+- **Campos propios** (tabla `campos_propios` + columna `extra jsonb` en `equipos`, `material` y
+  `ubicaciones`, migración `20261130140000`; acciones `crear_/actualizar_/eliminar_campo_propio`,
+  solo Administrador): cada centro **añade** campos de tipo texto, número, fecha, sí/no o lista.
+  Un campo nuevo **nunca** es un cambio de esquema: su valor va en `extra`.
+  - El `campo_id` lo saca el servidor del nombre al crearlo y **no cambia**; renombrar solo cambia
+    la etiqueta. El tipo tampoco se cambia. Quitar un campo **no borra** sus valores (siguen en
+    `extra`, sin verse).
+  - Formularios: `pintarCamposPropios(entidad, extra)` al abrir y `leerCamposPropios(entidad,
+    extraPrevio)` al guardar (devuelve el objeto entero, con lo de los campos quitados, o
+    `undefined` si no hay campos propios: entonces no se manda). Las funciones del servidor
+    escriben `extra` **solo si viene** (`_shared/campos_propios.ts`, `leerExtra()`): ausente ≠
+    vacío. Otras llamadas a `actualizar` que no saben de campos propios no la tocan.
+  - ⚠ `equipos` se carga con una lista fija de columnas (`_COLS_EQUIPOS_CARGA`): `extra` se lee
+    **aparte** (`id_activo,extra`) para que una base sin la migración siga cargando. No meterla
+    en esa lista.
+  - Se ven en los formularios de las tres fichas y en la ficha del equipo
+    (`htmlCamposPropiosFicha`). En las listas de material y ubicaciones, todavía no.
 
 ---
 

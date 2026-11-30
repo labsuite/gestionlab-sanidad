@@ -1567,7 +1567,7 @@ function _getLabsSeleccionados() {
 // MODALES PROVEEDORES / UBICACIONES / USUARIOS
 // ============================================================
 function openModalProveedor() { editingRow = null; ['prov-nombre','prov-contacto','prov-email','prov-telefono','prov-web','prov-observaciones'].forEach(id => sv(id,'')); clearTiposProveedor(); openModal('modal-proveedor'); }
-function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-lab','ubi-zona','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); openModal('modal-ubicacion'); }
+function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-lab','ubi-zona','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); pintarCamposPropios('ubicacion', {}); openModal('modal-ubicacion'); }
 function openModalUsuario() {
   editingRow = null;
   ['usr-nombre','usr-email'].forEach(id => sv(id,''));
@@ -1644,6 +1644,7 @@ function editUbicacion(idx) {
   const u = DATA.ubicaciones[idx];
   editingRow = { sheet: 'Ubicaciones', rowIndex: idx };
   sv('ubi-id',u.ID_Ubicacion); sv('ubi-lab',u.Laboratorio_Aula); sv('ubi-zona',u.Zona); sv('ubi-subzona',u.Subzona); sv('ubi-desc',u.Descripcion_Completa);
+  pintarCamposPropios('ubicacion', u.Extra);   // campos propios del centro (js/configuracion.js)
   openModal('modal-ubicacion');
 }
 function editUsuario(idx) {
@@ -1740,6 +1741,8 @@ async function guardarUbicacion() {
     zona: v('ubi-zona'),
     subzona: v('ubi-subzona'),
     descripcion_completa: v('ubi-desc'),
+    // Campos propios del centro: undefined (no se manda) si la instalación no tiene
+    extra: leerCamposPropios('ubicacion', editingRow && editingRow.sheet === 'Ubicaciones' ? DATA.ubicaciones[editingRow.rowIndex]?.Extra : {}),
   };
   // El ID es la clave primaria y es lo que va grabado en el chip de las
   // etiquetas NFC/QR (urlEtiqueta → ?armario=<ID>): cambiarlo deja muertas

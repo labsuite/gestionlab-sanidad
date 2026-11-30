@@ -115,11 +115,13 @@ function _ubicacionSbToObj(u) {
     Subzona: u.subzona || '',
     Descripcion_Completa: u.descripcion_completa || '',
     Activa: u.activa ? 'TRUE' : 'FALSE',
+    Extra: u.extra || {},   // valores de los campos propios del centro (js/configuracion.js)
   };
 }
 
 function _equipoSbToObj(e) {
   return {
+    Extra: e.extra || {},   // valores de los campos propios del centro (js/configuracion.js)
     ID_Activo: e.id_activo || '',
     Tipo_Equipo: e.tipo_equipo || '',
     Marca: e.marca || '',
@@ -271,6 +273,7 @@ function _tareaSbToObj(t) {
 
 function _materialSbToObj(m) {
   return {
+    Extra: m.extra || {},   // valores de los campos propios del centro (js/configuracion.js)
     Atributos: m.atributos || {},
     ID_Material: m.id_material || '',
     Nombre: m.nombre || '',
@@ -823,7 +826,7 @@ async function loadAllData() {
            sbPropuestasUbicacionRes, sbPropuestasMaterialRes, sbFichasAtributosRes,
            sbTareasPersonalesRes, sbEvaluacionesCursoRes, sbCajasCongeladoRes, sbMuestrasCongeladasRes, sbUsosMuestraRes,
            sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes,
-           sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes] = await Promise.all([
+           sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes, sbCamposPropiosRes, sbEquiposExtraRes] = await Promise.all([
       // .then(r=>r, fallback) porque el builder de Supabase no tiene .catch()
       _sb.from('ciclos').select('id,nombre').then(r => r, () => ({ data: [] })),
       _sb.from('modulos').select('id,nombre,lab_teoria,lab_practicas').then(r => r, () => ({ data: [] })),
@@ -886,6 +889,11 @@ async function loadAllData() {
       // Campos ocultos o renombrados y botones ocultos (js/configuracion.js). Vacías = como de fábrica.
       _sbMigracion.from('config_campos').select('*').then(r => r, () => ({ error: true })),
       _sbMigracion.from('config_acciones').select('*').then(r => r, () => ({ error: true })),
+      // Campos propios: definición, y los valores de los equipos aparte, porque los equipos
+      // se leen con una lista fija de columnas y `extra` puede no existir aún en una base
+      // sin la migración 20261130140000 (entonces esta lectura falla sola y no pasa nada).
+      _sbMigracion.from('campos_propios').select('*').then(r => r, () => ({ error: true })),
+      _leerTablaCompleta('equipos', 'id_activo', 'id_activo,extra').then(r => r, () => ({ error: true })),
     ]);
 
     // Sesión que el navegador cree válida pero el servidor rechaza (contraseña cambiada,
@@ -904,7 +912,10 @@ async function loadAllData() {
     DATA.configCamposDisponible  = !sbConfigCamposRes?.error && !sbConfigAccionesRes?.error;
     DATA.configCampos            = sbConfigCamposRes?.data || [];
     DATA.configAcciones          = sbConfigAccionesRes?.data || [];
-    DATA.equipos                 = (sbEquiposRes?.data || []).map(e => _equipoSbToObj({ ...e, _tiene_protocolo: _conProtocolo.has(e.id_activo) }));
+    DATA.camposPropiosDisponible = !sbCamposPropiosRes?.error && !sbEquiposExtraRes?.error;
+    DATA.camposPropios           = sbCamposPropiosRes?.data || [];
+    const _extraEquipos = new Map((sbEquiposExtraRes?.data || []).map(r => [r.id_activo, r.extra || {}]));
+    DATA.equipos                 = (sbEquiposRes?.data || []).map(e => _equipoSbToObj({ ...e, _tiene_protocolo: _conProtocolo.has(e.id_activo), extra: _extraEquipos.get(e.id_activo) || {} }));
     DATA.intervenciones          = (sbIntervencionesRes?.data || []).map(_intervencionSbToObj);
     DATA.incidencias             = (sbIncidenciasRes?.data || []).map(_incidenciaSbToObj);
     DATA.tareasIntervencion      = (sbTareasRes?.data || []).map(_tareaSbToObj);

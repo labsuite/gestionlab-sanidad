@@ -14,6 +14,7 @@
 //   rol); aplicarla/descartarla es Admin/Gestor/Profesor (requireStaff).
 import { requireAdminOrGestor, requireAdmin, requireStaff, requireValidSession, autorRegistro, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 import { unidadValida, MSG_UNIDAD_NUMERICA } from "../_shared/material.ts";
+import { leerExtra } from "../_shared/campos_propios.ts";
 
 function genId(prefix: string): string {
   return prefix + Date.now().toString(36).toUpperCase().slice(-6) + Math.floor(Math.random() * 36).toString(36).toUpperCase();
@@ -523,7 +524,11 @@ Deno.serve(async (req) => {
         return jsonError(`Bote: ${MSG_UNIDAD_NUMERICA}`, 400);
       }
 
+      // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
+      const extra = leerExtra(body.extra);
+      if (extra && "error" in extra) return jsonError(extra.error, 400);
       const datos = {
+        ...(extra ? { extra: extra.valor } : {}),
         nombre, categoria, unidad,
         unidades_extra: strField(body.unidades_extra),
         referencia_proveedor: strField(body.referencia_proveedor),

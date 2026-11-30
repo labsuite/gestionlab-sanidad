@@ -184,7 +184,7 @@ function renderConfiguracion() {
   </div>`;
 
   const sinTablaCampos = DATA.configCamposDisponible === false;
-  cont.innerHTML = capas + modulos + _htmlConfigCampos(e, sinTablaCampos) + _htmlConfigAcciones(e, sinTablaCampos);
+  cont.innerHTML = capas + modulos + _htmlConfigCampos(e, sinTablaCampos) + _htmlConfigAcciones(e, sinTablaCampos) + _htmlConfigCamposPropios(e);
 }
 
 async function guardarConfigModulo(id) {
@@ -402,5 +402,199 @@ async function guardarConfigAccion(id) {
   } catch (e) {
     showToast(e.message || 'No se pudo guardar', 'error');
   }
+  hideLoading();
+}
+
+
+// ── 4. Campos propios del centro (PFFP, 2026-11-30) ─────────
+// Cada centro AÑADE campos a sus equipos, su material y sus ubicaciones, de una lista
+// cerrada de tipos (texto, número, fecha, sí/no, lista). Definición en la tabla
+// `campos_propios`; valores en la columna `extra` (jsonb) de cada ficha, así que un campo
+// nuevo nunca es un cambio de esquema. El identificador (`campo_id`) lo saca el servidor
+// del nombre al crearlo y ya no cambia: renombrar solo cambia la etiqueta.
+// Quitar un campo no borra lo escrito: se queda en `extra`, sin verse.
+const ENTIDADES_PROPIAS = {
+  equipo:    { titulo: 'Equipos',     modal: 'modal-equipo' },
+  material:  { titulo: 'Material',    modal: 'modal-material' },
+  ubicacion: { titulo: 'Ubicaciones', modal: 'modal-ubicacion' },
+};
+const TIPOS_CAMPO_PROPIO = { texto: 'Texto', numero: 'Número', fecha: 'Fecha', booleano: 'Sí / no', lista: 'Lista de opciones' };
+const _escCfg = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function camposPropiosDe(entidad) {
+  return (DATA.camposPropios || []).filter(c => c.entidad === entidad)
+    .sort((a, b) => (a.orden - b.orden) || String(a.etiqueta).localeCompare(String(b.etiqueta), 'es'));
+}
+
+/** Texto para enseñar un valor guardado. */
+function textoCampoPropio(c, v) {
+  if (v === undefined || v === null || v === '') return '';
+  if (c.tipo === 'booleano') return v ? 'Sí' : '';
+  if (c.tipo === 'fecha') return typeof formatDate === 'function' ? formatDate(v) : String(v);
+  if (c.tipo === 'numero') return Number(v).toLocaleString('es-ES');
+  return String(v);
+}
+
+function _controlCampoPropio(entidad, c, valor) {
+  const id = `cp-${entidad}-${c.campo_id}`;
+  const val = valor ?? '';
+  if (c.tipo === 'booleano') {
+    return `<div class="form-group"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:normal">
+      <input type="checkbox" id="${id}" ${valor ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent)"> ${_escCfg(c.etiqueta)}</label></div>`;
+  }
+  let control;
+  if (c.tipo === 'lista') {
+    const opciones = [...(c.opciones || [])];
+    // Si lo guardado ya no está entre las opciones, se ofrece igual para no perderlo
+    if (val !== '' && !opciones.includes(val)) opciones.push(val);
+    control = `<select id="${id}"><option value="">Seleccionar...</option>${opciones.map(o =>
+      `<option value="${_escCfg(o)}" ${o === val ? 'selected' : ''}>${_escCfg(o)}</option>`).join('')}</select>`;
+  } else {
+    const tipo = c.tipo === 'numero' ? 'number" step="any' : c.tipo === 'fecha' ? 'date' : 'text" maxlength="1000';
+    control = `<input type="${tipo}" id="${id}" value="${_escCfg(val)}">`;
+  }
+  return `<div class="form-group"><label for="${id}">${_escCfg(c.etiqueta)}</label>${control}</div>`;
+}
+
+/** Pinta los campos propios en el formulario de esa ficha (al abrirlo). */
+function pintarCamposPropios(entidad, extra) {
+  const ent = ENTIDADES_PROPIAS[entidad];
+  if (!ent) return;
+  let cont = document.getElementById('campos-propios-' + entidad);
+  if (!cont) {
+    const rejilla = document.querySelector(`#${ent.modal} .modal-body .form-grid`);
+    if (!rejilla) return;
+    cont = document.createElement('div');
+    cont.className = 'form-group full';
+    cont.id = 'campos-propios-' + entidad;
+    rejilla.appendChild(cont);
+  }
+  const campos = DATA.camposPropiosDisponible === false ? [] : camposPropiosDe(entidad);
+  cont.style.display = campos.length ? '' : 'none';
+  cont.innerHTML = campos.length
+    ? `<div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:6px 0 8px;padding-top:10px;border-top:1px solid var(--border)">Campos propios</div>
+       <div class="form-grid form-grid-2">${campos.map(c => _controlCampoPropio(entidad, c, (extra || {})[c.campo_id])).join('')}</div>`
+    : '';
+}
+
+/** Valores para guardar: lo que ya había (incluidos campos quitados) más lo del
+ *  formulario. undefined si la instalación no tiene campos propios: entonces la ficha
+ *  se guarda sin `extra` y el servidor no la toca. */
+function leerCamposPropios(entidad, extraPrevio) {
+  const campos = camposPropiosDe(entidad);
+  if (!campos.length || DATA.camposPropiosDisponible === false) return undefined;
+  const r = { ...(extraPrevio || {}) };
+  campos.forEach(c => {
+    const el = document.getElementById(`cp-${entidad}-${c.campo_id}`);
+    if (!el) return;
+    let v;
+    if (c.tipo === 'booleano') v = el.checked ? true : null;
+    else if (c.tipo === 'numero') v = el.value === '' ? null : Number(el.value);
+    else v = el.value.trim();
+    if (v === null || v === '' || (typeof v === 'number' && !Number.isFinite(v))) delete r[c.campo_id];
+    else r[c.campo_id] = v;
+  });
+  return r;
+}
+
+/** Los campos propios como casillas de la ficha (misma función `detalle` de la pantalla). */
+function htmlCamposPropiosFicha(entidad, extra, detalle) {
+  return camposPropiosDe(entidad).map(c => detalle(_escCfg(c.etiqueta), _escCfg(textoCampoPropio(c, (extra || {})[c.campo_id])))).join('');
+}
+
+function _htmlConfigCamposPropios(e) {
+  const sinTabla = DATA.camposPropiosDisponible === false;
+  const dis = sinTabla ? 'disabled' : '';
+  const bloques = Object.entries(ENTIDADES_PROPIAS).map(([ent, info]) => {
+    const filas = camposPropiosDe(ent).map(c => {
+      const k = `${ent}-${c.campo_id}`;
+      return `<tr>
+        <td><input class="form-input" style="max-width:220px" maxlength="60" id="cpcfg-etiqueta-${k}" value="${e(c.etiqueta)}" ${dis}></td>
+        <td style="white-space:nowrap">${e(TIPOS_CAMPO_PROPIO[c.tipo] || c.tipo)}</td>
+        <td>${c.tipo === 'lista' ? `<input class="form-input" style="max-width:260px" id="cpcfg-opciones-${k}" value="${e((c.opciones || []).join(', '))}" placeholder="Separadas por comas" ${dis}>` : '<span style="font-size:12px;color:var(--text-muted)">—</span>'}</td>
+        <td><input class="form-input" type="number" style="width:70px" id="cpcfg-orden-${k}" value="${Number(c.orden) || 0}" ${dis}></td>
+        <td style="white-space:nowrap">
+          <button class="btn btn-secondary" style="padding:4px 12px" onclick="guardarCampoPropio('${ent}','${c.campo_id}','${c.tipo}')" ${dis}>Guardar</button>
+          <button class="btn btn-secondary" style="padding:4px 10px" title="Quitar el campo" onclick="quitarCampoPropio('${ent}','${c.campo_id}')" ${dis}>Quitar</button>
+        </td>
+      </tr>`;
+    }).join('') || `<tr><td colspan="5" style="font-size:12px;color:var(--text-muted)">Ninguno todavía.</td></tr>`;
+    return `<tr><td colspan="5" style="background:var(--bg);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted)">${e(info.titulo)}</td></tr>${filas}`;
+  }).join('');
+  return `<div class="card" style="margin-top:20px">
+    <div class="card-header"><div class="card-title">Campos propios</div></div>
+    <div style="padding:4px 18px 14px">
+      <p style="font-size:13px;color:var(--text-soft);margin:8px 0 10px">Añade los datos que tu taller necesita y la app no trae (por ejemplo, «Tipo de aguja» en las máquinas de coser). Salen al final del formulario de cada ficha y, en los equipos, también en su ficha. El tipo no se puede cambiar después. <strong>Quitar un campo no borra lo escrito</strong>: deja de verse.</p>
+      ${sinTabla ? '<p style="font-size:13px;color:var(--warning)">Falta actualizar la base de datos de esta instalación (tabla <code>campos_propios</code> y columna <code>extra</code>). Hasta entonces no se pueden añadir.</p>' : ''}
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Nombre</th><th>Tipo</th><th>Opciones</th><th>Orden</th><th></th></tr></thead>
+        <tbody>${bloques}</tbody>
+      </table></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+        <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:3px">Ficha</div>
+          <select class="form-input" id="cpnuevo-entidad" ${dis}>${Object.entries(ENTIDADES_PROPIAS).map(([k, i]) => `<option value="${k}">${e(i.titulo)}</option>`).join('')}</select></div>
+        <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:3px">Nombre</div>
+          <input class="form-input" id="cpnuevo-etiqueta" maxlength="60" placeholder="Ej.: Tipo de aguja" ${dis}></div>
+        <div><div style="font-size:12px;color:var(--text-muted);margin-bottom:3px">Tipo</div>
+          <select class="form-input" id="cpnuevo-tipo" onchange="document.getElementById('cpnuevo-opciones-caja').style.display = this.value === 'lista' ? '' : 'none'" ${dis}>
+            ${Object.entries(TIPOS_CAMPO_PROPIO).map(([k, t]) => `<option value="${k}">${e(t)}</option>`).join('')}</select></div>
+        <div id="cpnuevo-opciones-caja" style="display:none"><div style="font-size:12px;color:var(--text-muted);margin-bottom:3px">Opciones</div>
+          <input class="form-input" id="cpnuevo-opciones" placeholder="Separadas por comas" ${dis}></div>
+        <button class="btn btn-primary" onclick="crearCampoPropio()" ${dis}>+ Añadir campo</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+const _listaOpciones = t => String(t || '').split(',').map(s => s.trim()).filter(Boolean);
+
+async function _trasCambiarCampoPropio(campo, quitar) {
+  if (quitar) DATA.camposPropios = (DATA.camposPropios || []).filter(c => !(c.entidad === quitar.entidad && c.campo_id === quitar.campo_id));
+  if (campo) {
+    DATA.camposPropios = (DATA.camposPropios || []).filter(c => !(c.entidad === campo.entidad && c.campo_id === campo.campo_id));
+    DATA.camposPropios.push(campo);
+  }
+  renderAll();
+  renderConfiguracion();
+  showToast('Guardado', 'success');
+}
+
+async function crearCampoPropio() {
+  const entidad = document.getElementById('cpnuevo-entidad')?.value;
+  const etiqueta = (document.getElementById('cpnuevo-etiqueta')?.value || '').trim();
+  const tipo = document.getElementById('cpnuevo-tipo')?.value;
+  const opciones = _listaOpciones(document.getElementById('cpnuevo-opciones')?.value);
+  if (!etiqueta) { showToast('Escribe el nombre del campo', 'error'); return; }
+  if (tipo === 'lista' && !opciones.length) { showToast('Escribe las opciones, separadas por comas', 'error'); return; }
+  const orden = camposPropiosDe(entidad).reduce((m, c) => Math.max(m, Number(c.orden) || 0), 0) + 1;
+  showLoading('Guardando...');
+  try {
+    const { campo_propio } = await callEdgeFunction('gestionar-configuracion', { accion: 'crear_campo_propio', entidad, etiqueta, tipo, opciones, orden });
+    await _trasCambiarCampoPropio(campo_propio);
+  } catch (e) { showToast(e.message || 'No se pudo guardar', 'error'); }
+  hideLoading();
+}
+
+async function guardarCampoPropio(entidad, campoId, tipo) {
+  const k = `${entidad}-${campoId}`;
+  const etiqueta = (document.getElementById('cpcfg-etiqueta-' + k)?.value || '').trim();
+  const opciones = _listaOpciones(document.getElementById('cpcfg-opciones-' + k)?.value);
+  const orden = Number(document.getElementById('cpcfg-orden-' + k)?.value) || 0;
+  showLoading('Guardando...');
+  try {
+    const { campo_propio } = await callEdgeFunction('gestionar-configuracion', { accion: 'actualizar_campo_propio', entidad, campo_id: campoId, etiqueta, tipo, opciones, orden });
+    await _trasCambiarCampoPropio(campo_propio);
+  } catch (e) { showToast(e.message || 'No se pudo guardar', 'error'); }
+  hideLoading();
+}
+
+async function quitarCampoPropio(entidad, campoId) {
+  const c = camposPropiosDe(entidad).find(x => x.campo_id === campoId);
+  if (!confirm(`¿Quitar el campo «${c?.etiqueta || campoId}»? Lo que ya esté escrito no se borra: deja de verse, y vuelve si se crea otra vez un campo con el mismo nombre.`)) return;
+  showLoading('Guardando...');
+  try {
+    await callEdgeFunction('gestionar-configuracion', { accion: 'eliminar_campo_propio', entidad, campo_id: campoId });
+    await _trasCambiarCampoPropio(null, { entidad, campo_id: campoId });
+  } catch (e) { showToast(e.message || 'No se pudo quitar', 'error'); }
   hideLoading();
 }

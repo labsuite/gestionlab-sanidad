@@ -179,6 +179,7 @@ function openModalEquipo() {
   if (document.getElementById('eq-pdf-input')) document.getElementById('eq-pdf-input').value = '';
   // Limpiar autocomplete ubicación
   clearUbicacionEquipo();
+  pintarCamposPropios('equipo', {});   // campos propios del centro (js/configuracion.js)
   poblarSelects(); openModal('modal-equipo');
 }
 
@@ -208,6 +209,7 @@ async function editEquipo(idx) {
   sv('eq-financiacion',e.Origen_Financiacion); sv('eq-proveedor-compra',e.Proveedor_Compra);
   sv('eq-proveedor-sat',e.Proveedor_Servicio_Tecnico); sv('eq-estado',e.Estado_Operativo);
   sv('eq-observaciones',e.Observaciones);
+  pintarCamposPropios('equipo', e.Extra);   // campos propios del centro (js/configuracion.js)
   sv('eq-coste', e.Coste||'');
   sv('eq-pdf-url', e.Manual_Ficha_Tecnica||'');
   sv('eq-protocolo-uso', e.Protocolo_Uso||'');
@@ -1529,6 +1531,8 @@ async function guardarEquipo() {
     coste: v('eq-coste'),
     // Campo bloqueado = el protocolo no se pudo cargar: no se manda y el servidor lo deja como está
     protocolo_uso: document.getElementById('eq-protocolo-uso')?.disabled ? undefined : v('eq-protocolo-uso'),
+    // Campos propios del centro: undefined (no se manda) si la instalación no tiene
+    extra: leerCamposPropios('equipo', editingRow && editingRow.sheet === 'Equipos' ? DATA.equipos[editingRow.rowIndex]?.Extra : {}),
   };
 
   const cambioId = editingRow && editingRow.sheet === 'Equipos' && idOriginal && id !== idOriginal;

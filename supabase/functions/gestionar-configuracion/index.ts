@@ -112,5 +112,64 @@ Deno.serve(async (req) => {
     return jsonOk({ accion: data });
   }
 
+  // ── Campos propios del centro (tabla campos_propios; valores en `extra` de cada ficha) ──
+  if (accion === "crear_campo_propio" || accion === "actualizar_campo_propio" || accion === "eliminar_campo_propio") {
+    const { error: authError, supabaseAdmin } = await requireAdmin(req);
+    if (authError) return authError;
+
+    const entidad = String(body.entidad || "").trim();
+    if (!["equipo", "material", "ubicacion"].includes(entidad)) return jsonError("Ficha no válida", 400);
+
+    // Quitar la definición NO borra los valores ya escritos: se quedan en `extra`, sin
+    // verse, y vuelven si se crea otra vez un campo con el mismo identificador.
+    if (accion === "eliminar_campo_propio") {
+      const campoId = String(body.campo_id || "").trim();
+      const { error } = await supabaseAdmin.from("campos_propios").delete().eq("entidad", entidad).eq("campo_id", campoId);
+      if (error) return jsonError(`No se pudo quitar: ${error.message}`, 400);
+      return jsonOk({ ok: true });
+    }
+
+    const etiqueta = String(body.etiqueta ?? "").replace(/\s+/g, " ").trim();
+    if (!etiqueta || etiqueta.length > 60) return jsonError("El nombre del campo es obligatorio (como mucho 60 caracteres)", 400);
+    const tipo = String(body.tipo || "").trim();
+    if (!["texto", "numero", "fecha", "booleano", "lista"].includes(tipo)) return jsonError("Tipo de campo no válido", 400);
+    let opciones: string[] | null = null;
+    if (tipo === "lista") {
+      opciones = (Array.isArray(body.opciones) ? body.opciones : [])
+        .map((o) => String(o ?? "").replace(/\s+/g, " ").trim()).filter(Boolean);
+      opciones = [...new Set(opciones)];
+      if (!opciones.length) return jsonError("Una lista necesita al menos una opción", 400);
+      if (opciones.length > 50 || opciones.some((o) => o.length > 60)) return jsonError("Demasiadas opciones, o alguna muy larga", 400);
+    }
+    const orden = Number.isFinite(Number(body.orden)) ? Math.round(Number(body.orden)) : 0;
+
+    if (accion === "actualizar_campo_propio") {
+      // El identificador y el tipo no cambian: los valores guardados dependen de ellos.
+      const campoId = String(body.campo_id || "").trim();
+      const { data: previo } = await supabaseAdmin.from("campos_propios").select("tipo")
+        .eq("entidad", entidad).eq("campo_id", campoId).maybeSingle();
+      if (!previo) return jsonError("Ese campo ya no existe", 404);
+      if (previo.tipo !== tipo) return jsonError("El tipo de un campo no se puede cambiar: crea uno nuevo", 400);
+      const { data, error } = await supabaseAdmin.from("campos_propios")
+        .update({ etiqueta, opciones, orden, actualizado_en: new Date().toISOString() })
+        .eq("entidad", entidad).eq("campo_id", campoId).select().single();
+      if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+      return jsonOk({ campo_propio: data });
+    }
+
+    // crear: el identificador sale del nombre y ya no cambia aunque se renombre
+    const base = etiqueta.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36) || "campo";
+    const raiz = /^[a-z]/.test(base) ? base : "c_" + base.slice(0, 34);
+    const { data: existentes } = await supabaseAdmin.from("campos_propios").select("campo_id").eq("entidad", entidad);
+    const usados = new Set((existentes || []).map((c: { campo_id: string }) => c.campo_id));
+    let campoId = raiz, n = 2;
+    while (usados.has(campoId)) campoId = `${raiz}_${n++}`;
+    const { data, error } = await supabaseAdmin.from("campos_propios")
+      .insert({ entidad, campo_id: campoId, etiqueta, tipo, opciones, orden }).select().single();
+    if (error) return jsonError(`No se pudo crear: ${error.message}`, 400);
+    return jsonOk({ campo_propio: data });
+  }
+
   return jsonError(`Acción no reconocida: ${accion}`, 400);
 });

@@ -491,6 +491,7 @@ function buildIntervencionesEquipo(equipoId) {
       <div data-campo="equipo.proveedor_compra">${detalle(etiquetaCampo('equipo', 'proveedor_compra', 'Proveedor compra'), equipo.Proveedor_Compra)}</div>
       <div data-campo="equipo.proveedor_servicio_tecnico">${detalle(etiquetaCampo('equipo', 'proveedor_servicio_tecnico', 'Servicio técnico'), equipo.Proveedor_Servicio_Tecnico)}</div>
       <div data-campo="equipo.manual_ficha_tecnica">${detalle(etiquetaCampo('equipo', 'manual_ficha_tecnica', 'Manual / Ficha técnica'), '')}<div style="margin-top:2px">${manualBtn}</div></div>
+      ${htmlCamposPropiosFicha('equipo', equipo.Extra, detalle)}
       <div>${detalle('Se usa en', textoEvaluacionesUso(equipo))}${puedeMarcarEvaluacionesEquipo(equipo)
         ? `<button class="btn btn-secondary" style="padding:2px 8px;font-size:11px;margin-top:3px" onclick="event.stopPropagation();openModalEvaluacionesEquipo('${equipo.ID_Activo}')">📅 Evaluaciones</button>` : ''}</div>
     </div>`;

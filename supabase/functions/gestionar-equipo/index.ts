@@ -10,6 +10,7 @@
 // usado por actualizarEstadoEquipo() cuando se reporta una incidencia o se
 // cierra una intervención — no exige el resto de campos obligatorios.
 import { requireAdminOrGestor, requireStaff, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
+import { leerExtra } from "../_shared/campos_propios.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -89,6 +90,10 @@ Deno.serve(async (req) => {
     // La app ya no descarga los protocolos al cargar (pesan 12 MB): si la ficha se guarda sin
     // haber podido leerlo, el campo no viene. Ausente ≠ vacío: al actualizar, no se toca.
     if (accion === "actualizar" && body.protocolo_uso === undefined) delete datos.protocolo_uso;
+    // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
+    const extra = leerExtra(body.extra);
+    if (extra && "error" in extra) return jsonError(extra.error, 400);
+    if (extra) datos.extra = extra.valor;
 
     if (accion === "crear") {
       const { data, error } = await supabaseAdmin.from("equipos")
