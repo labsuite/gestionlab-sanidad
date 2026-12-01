@@ -1392,6 +1392,11 @@ async function guardarEntrada() {
 function openModalTransferenciaArmario(ubicacionId) {
   const ubi = DATA.ubicaciones.find(u => u.ID_Ubicacion === ubicacionId);
   if (!ubi) { showToast(`Armario "${ubicacionId}" no encontrado en la base de datos`, 'error'); return; }
+  // Solo se saca material de la zona común o de los laboratorios propios (puedoSacarDe).
+  if (!puedoSacarDe(ubicacionId)) {
+    showToast('Este armario es de otro laboratorio: de aquí no puedes llevarte material. Si lo necesitas, pídeselo a Gestión.', 'error');
+    return;
+  }
   sv('nfc-transfer-origen-id', ubicacionId);
   document.getElementById('nfc-transfer-nombre-ubi').textContent = getNombreUbicacion(ubicacionId);
   const itemsLote = DATA.materialUbicaciones

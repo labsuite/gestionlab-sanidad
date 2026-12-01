@@ -325,11 +325,17 @@ Deno.serve(async (req) => {
   if (accion === "transferencia_masiva") {
     const { error: authError, email, supabaseAdmin } = await requireValidSession(req);
     if (authError) return authError;
-    const { autor: usuarioNombre } = await autorRegistro(supabaseAdmin, email, body.usuario);
+    const { autor: usuarioNombre, rol: rolSesion } = await autorRegistro(supabaseAdmin, email, body.usuario);
     const idOrigen = String(body.id_origen_ubicacion || "").trim();
     const idDestino = String(body.id_destino_ubicacion || "").trim();
     const items = Array.isArray(body.items) ? body.items as Record<string, unknown>[] : [];
     if (!idOrigen || !idDestino) return jsonError("Origen y destino son obligatorios", 400);
+    // Misma regla que «traslado» (2026-12-01): Profesor y Alumno solo sacan material de la
+    // zona común o de sus laboratorios. Aquí entra el «¿Qué te llevas?» de la etiqueta del armario.
+    if ((rolSesion === "Profesor" || rolSesion === "Alumno") &&
+        !(await ubicacionAlAlcanceDeGrupo(supabaseAdmin, email, idOrigen))) {
+      return jsonError("Solo puedes sacar material de la zona común o de tus laboratorios. Si hace falta algo de otro laboratorio, pídeselo a Gestión.", 403);
+    }
     if (idOrigen === idDestino) return jsonError("El destino es el mismo sitio que el origen", 400);
     if (!items.length) return jsonError("Introduce la cantidad de al menos un material", 400);
     if (await esUbicacionZonaComun(supabaseAdmin, idOrigen) && await esUbicacionZonaComun(supabaseAdmin, idDestino)) {

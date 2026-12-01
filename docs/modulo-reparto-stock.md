@@ -40,7 +40,8 @@ como pestaña de Solicitudes; se mudó aquí el mismo día.
 Decisión de Paloma (2026-12-01): el profesorado tiende a coger material del laboratorio de
 otra persona en vez de ir a la zona común.
 
-- **Servidor** (`traslado` en `gestionar-material`): **Profesor y Alumno solo SACAN material
+- **Servidor** (`traslado` y `transferencia_masiva` —el «¿Qué te llevas?» de la etiqueta del
+  armario— en `gestionar-material`): **Profesor y Alumno solo SACAN material
   de la zona común o de sus propios laboratorios** (`ubicacionAlAlcanceDeGrupo`, que lee
   `usuarios.ubicaciones_asignadas`). Dejarlo en otro laboratorio sí; llevárselo de uno ajeno,
   no (403 «pídeselo a Gestión»). Gestor y Administrador, sin límite. Espejo en la pantalla:
