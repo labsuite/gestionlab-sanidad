@@ -950,6 +950,122 @@ const AYUDA_TAREAS = {
   });
 })();
 
+// ── REP-1 · Reparto de stock (01/12/2026) ──
+// Sin guion de laboratorio: Paloma pidió que Claude Code escribiera la tarea entera a partir
+// de sus decisiones del mismo día (docs/modulo-reparto-stock.md). Dos versiones: profesorado
+// (zona común → sus laboratorios; ver alícuotas, no prepararlas) y gestión/administración
+// (también entre laboratorios, y preparar alícuotas con ✂️). El alumnado no ve la página.
+(() => {
+  const comunPrincipio = {
+    titulo: 'Reponer material sin comprar: Reparto de stock',
+    cuando: [
+      'Cuando el «Panel principal» avisa «🔀 … sitio(s) bajo mínimo que se cubren con un traslado» o «🧪 … alícuota(s) bajo mínimo por preparar».',
+      'Al preparar una práctica, **antes de pedir nada**: si en la zona común hay, no hace falta comprar.',
+    ],
+    antes: [
+      'Tener a mano el material: la sugerencia dice de qué sitio sale y a cuál va.',
+    ],
+  };
+  const pasoAbrir = {
+    texto: '**Abrir el reparto**: pulsar el aviso «🔀» del «Panel principal», o en el menú «Material fungible › 🔄 Reparto de stock». El número junto a la entrada del menú es lo que hay pendiente.',
+    img: 'REP-1/01-aviso-panel.png',
+    alt: 'Panel principal con el aviso de sitios bajo mínimo que se cubren con un traslado señalado',
+  };
+  const pasoTrasladar = [
+    {
+      texto: '**Coger el material del sitio de origen y llevarlo al de destino.** El traslado se apunta cuando el material ya está en su sitio, no antes.',
+    },
+    {
+      texto: '**Pulsar «🔀 Trasladar N»** en esa fila: se abre el traslado ya relleno con el destino (marcado con ✓) y la cantidad. Si se ha llevado otra cantidad, cambiarla. Pulsar «🔀 Trasladar».',
+      img: 'REP-1/03-traslado-relleno.png',
+      alt: 'Trasladar material con el destino y la cantidad ya rellenos, señalados',
+    },
+  ];
+  const comprobacion = [
+    'La sugerencia ya no sale en la lista. En «Material fungible › Inventario», el sitio de destino tiene el material y el de origen ha bajado; en el historial del material, la línea «🔀 Traslado».',
+  ];
+  const relacionado = [
+    ['Antes', [['STO-1', 'Encontrar un material']]],
+    ['Lo mismo, sin sugerencia', [['STO-3', 'Llevar material de un sitio a otro']]],
+    ['Después', [['STO-2', 'Apuntar el gasto al abrir un envase nuevo']]],
+  ];
+
+  const profesorado = {
+    ...comunPrincipio,
+    quien: [
+      'Profesorado, para **sus** laboratorios (los asignados en su ficha).',
+      'Solo salen traslados **desde la zona común (205-ZC)** o desde otro sitio **del mismo laboratorio**. De un laboratorio ajeno no se puede sacar material: la app no lo deja. Si hace falta, se le pide a Gestión.',
+    ],
+    pasos: [
+      pasoAbrir,
+      {
+        texto: '**En «🔀 Traslados sugeridos», leer cada fila**: qué material, cuánto llevar, a qué sitio (con lo que queda y su mínimo) y desde dónde (con lo que hay). 🔴 = en ese sitio no queda nada.',
+        img: 'REP-1/02-traslados-sugeridos.png',
+        alt: 'Traslados sugeridos: llevar 4 cajas de portaobjetos de la zona común al 205, con el botón Trasladar 4 señalado',
+      },
+      ...pasoTrasladar,
+      {
+        texto: '**En «🧪 Alícuotas por preparar»**, las alícuotas de tus laboratorios que están bajo su mínimo (goteros, frascos de uso…), cuánto falta y de qué bote madre salen. Registrarlas en la app (✂️) lo hace Gestión: si las preparas, avisa de cuántas y dónde las has dejado.',
+        img: 'REP-1/04-alicuotas-profesorado.png',
+        alt: 'Alícuotas por preparar: faltan 3 goteros de azul de metileno, con el bote madre en la zona común',
+      },
+    ],
+    comprobacion,
+    problemas: [
+      ['No sale el botón «🔀 Trasladar»', 'el origen es de otro laboratorio. Pedírselo a Gestión.'],
+      ['«Solo puedes sacar material de la zona común o de tus laboratorios»', 'lo mismo: ese material es de otro laboratorio. Pedírselo a Gestión.'],
+      ['En el sitio de origen no hay lo que dice la app', 'llevar lo que haya de verdad, cambiar la cantidad en el traslado y avisar a Gestión: el stock no cuadraba.'],
+      ['Un sitio bajo mínimo no sale en la lista', 'no hay de dónde sacarlo sin comprar: lo pide Gestión (Solicitudes).'],
+    ],
+    relacionado,
+  };
+
+  const gestion = {
+    ...comunPrincipio,
+    quien: [
+      'Gestión y administración: ven **todas** las sugerencias, también las de un laboratorio a otro.',
+      'El profesorado ve solo las de sus laboratorios, desde la zona común o dentro del mismo laboratorio, y no puede sacar material de un laboratorio ajeno: esos traslados los decide y los hace Gestión.',
+    ],
+    pasos: [
+      pasoAbrir,
+      {
+        texto: '**En «🔀 Traslados sugeridos», leer cada fila**: qué material, cuánto llevar, a qué sitio y desde dónde. Primero se propone la zona común; **si en la zona común hay de ese material, no se propone sacarlo de otro laboratorio**. Las que van de un laboratorio a otro llevan «🏷️ entre laboratorios»: decidir si se mueve, porque ese laboratorio se queda con menos.',
+        img: 'REP-1/02-traslados-sugeridos.png',
+        alt: 'Traslados sugeridos: llevar 4 cajas de portaobjetos de la zona común al 205, con el botón Trasladar 4 señalado',
+      },
+      ...pasoTrasladar,
+      {
+        texto: '**Preparar las alícuotas** en «🧪 Alícuotas por preparar»: cada fila dice cuántas faltan, dónde van y de qué bote madre salen. Preparar las alícuotas en el laboratorio y pulsar «✂️ Preparar N».',
+        img: 'REP-1/05-alicuotas-gestion.png',
+        alt: 'Alícuotas por preparar con el botón Preparar 3 goteros señalado',
+      },
+      {
+        texto: '**Revisar la subdivisión, que se abre ya rellena** con el sitio, la cantidad y la unidad de las alícuotas. **«A descontar del bote madre» viene con todo lo que hay en la madre: poner solo lo que se ha gastado** (por ejemplo, 1 si se ha decantado una botella entera). Dejar «Mínimo» y «Óptimo» vacíos: los de ese formato ya están en el bote que había, y si se repiten se suman. Pulsar «✂️ Subdividir».',
+        img: 'REP-1/06-subdivision-rellena.png',
+        alt: 'Subdividir/alicuotar con «A descontar del bote madre» y la fila del destino señalados',
+      },
+    ],
+    comprobacion: [
+      ...comprobacion,
+      'Las alícuotas preparadas ya no salen en «🧪 Alícuotas por preparar», y el bote madre ha bajado solo en lo que se puso en «A descontar».',
+    ],
+    problemas: [
+      ['«A descontar» se dejó con toda la madre', 'corregir el stock del bote madre desde la ficha del material.'],
+      ['Una alícuota sale con «⚠️ No queda bote madre»', 'hay que pedir el material: si ya está solicitado, lo dice al lado.'],
+      ['En el sitio de origen no hay lo que dice la app', 'llevar lo que haya de verdad, cambiar la cantidad en el traslado y recontar ese sitio.'],
+      ['Un sitio bajo mínimo no sale en la lista', 'no hay de dónde sacarlo sin comprar: va por Solicitudes (las solicitudes automáticas de stock bajo mínimo).'],
+    ],
+    relacionado,
+  };
+
+  AYUDA_TAREAS['REP-1'] = { pantallas: ['dashboard', 'reparto-stock'], versiones: {
+    Profesor: profesorado, Gestor: gestion, Administrador: gestion,
+  } };
+  ['Profesor', 'Gestor', 'Administrador'].forEach(r => {
+    AYUDA_MANUALES[r].secciones.push({ titulo: 'Reponer material', tareas: ['REP-1'] });
+  });
+})();
+
 // ── RES-1 · común a todos los roles (guion «RES-1_a-que-contenedor.md», 25/11/2026) ──
 // Qué va a cada contenedor lo dice la Guía de residuos (catálogo y normas del gestor): aquí
 // solo se enseña a encontrarlo y qué hacer si no se encuentra, sin copiar las normas.

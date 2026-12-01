@@ -56,3 +56,10 @@ otra persona en vez de ir a la zona común.
 
 La página es del módulo «Material fungible» (`MODULOS_APP` en `js/configuracion.js`): si se
 apaga, desaparece con él.
+
+## Ayuda
+
+Tarea **REP-1** «Reponer material sin comprar: Reparto de stock» (`js/ayuda.js`), sección
+«Reponer material» de los manuales de profesorado, gestión y administración. Sin guion de
+laboratorio: la escribió Claude Code el 2026-12-01 a partir de estas decisiones. Capturas:
+`node tools/capturas-ayuda/capturar.js REP-1`.
