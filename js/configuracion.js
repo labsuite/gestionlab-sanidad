@@ -58,7 +58,7 @@ const MODULOS_APP = [
     que: 'Mantenimiento preventivo de los equipos (y la verificación de micropipetas).' },
   { id: 'verif-pipetas',  nombre: 'Verificación de micropipetas', menu: null, paginas: ['verif-pipetas'], dentroDe: 'mantenimiento',
     que: 'Pestaña dentro de Mantenimiento.' },
-  { id: 'material',       nombre: 'Material fungible',      menu: 'seccion', paginas: ['material', 'movimientos', 'solicitudes', 'inventariar-material'],
+  { id: 'material',       nombre: 'Material fungible',      menu: 'seccion', paginas: ['material', 'movimientos', 'solicitudes', 'reparto-stock', 'inventariar-material'],
     que: 'Inventario del material que se gasta, consumos y recuentos.' },
   { id: 'solicitudes',    nombre: 'Solicitudes',            menu: 'entrada', paginas: ['solicitudes'], dentroDe: 'material',
     que: 'Peticiones de compra de material del profesorado.' },

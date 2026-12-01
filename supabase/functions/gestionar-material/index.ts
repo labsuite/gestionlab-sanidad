@@ -212,6 +212,14 @@ Deno.serve(async (req) => {
       if (!cantidad || cantidad <= 0) return jsonError("Indica una cantidad válida", 400);
       const { data: loteOrigen } = await supabaseAdmin.from("material_ubicaciones").select("*").eq("id", loteOrigenId).maybeSingle();
       if (!loteOrigen) return jsonError("Bote de origen no encontrado", 404);
+      // Decisión de Paloma (2026-12-01): el profesorado y los grupos solo SACAN material de
+      // la zona común (el almacén) o de sus propios laboratorios (usuarios.ubicaciones_asignadas).
+      // Dejarlo en otro laboratorio sí; llevárselo de uno ajeno, no: eso lo decide Gestión.
+      // Espejo en la pantalla: puedoSacarDe() en js/config.js.
+      if ((rolSesion === "Profesor" || rolSesion === "Alumno") &&
+          !(await ubicacionAlAlcanceDeGrupo(supabaseAdmin, email, loteOrigen.id_ubicacion))) {
+        return jsonError("Solo puedes sacar material de la zona común o de tus laboratorios. Si hace falta algo de otro laboratorio, pídeselo a Gestión.", 403);
+      }
       const stockOrigen = Number(loteOrigen.stock_local) || 0;
       if (cantidad > stockOrigen) return jsonError(`Stock insuficiente en origen (${stockOrigen})`, 400);
       const loteDestinoId = strField(body.lote_destino_id);

@@ -272,76 +272,9 @@ function renderSolicitudes(filtroEstado = '') {
     : `<div style="padding:32px 16px"><div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-title">Sin solicitudes</div></div></div>`;
   _actualizarBadgeSolicitudes();
   _notificarCambiosSolicitudes();
-  renderAlicuotasPorPreparar();
 }
 
 function filtrarSolicitudesEstado(val) { renderSolicitudes(val || ''); }
-
-// ── Pestaña «🧪 Alícuotas por preparar» (2026-12-01) ─────────────────────────
-// Las alícuotas bajo mínimo no son una solicitud de compra: se preparan del
-// bote madre. Por eso no se guardan como solicitudes, se calculan en directo
-// (alicuotasBajoMinimo, js/config.js) y salen solas al registrar la alícuota.
-let _pestanaSolicitudes = 'solicitudes';
-function cambiarPestanaSolicitudes(p) {
-  _pestanaSolicitudes = p;
-  renderAlicuotasPorPreparar();
-}
-function verAlicuotasPorPreparar() {
-  _pestanaSolicitudes = 'alicuotas';
-  showPage('solicitudes');
-  renderAlicuotasPorPreparar();
-}
-
-function renderAlicuotasPorPreparar() {
-  const lista = document.getElementById('lista-alicuotas');
-  if (!lista) return;
-  if (!moduloActivo('material')) _pestanaSolicitudes = 'solicitudes';
-  const items = moduloActivo('material') ? alicuotasBajoMinimo() : [];
-  const badge = document.getElementById('badge-alicuotas');
-  if (badge) badge.innerHTML = items.length ? `<span class="badge badge-orange" style="font-size:10px;margin-left:4px">${items.length}</span>` : '';
-  document.querySelectorAll('#solicitudes-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.pestana === _pestanaSolicitudes));
-  const enAlicuotas = _pestanaSolicitudes === 'alicuotas';
-  document.getElementById('alicuotas-card').style.display = enAlicuotas ? '' : 'none';
-  document.getElementById('solicitudes-card').style.display = enAlicuotas ? 'none' : '';
-  if (!items.length) {
-    lista.innerHTML = `<div style="padding:32px 16px"><div class="empty-state"><div class="empty-state-icon">🧪</div><div class="empty-state-title">Ninguna alícuota bajo mínimo</div></div></div>`;
-    return;
-  }
-  const puedePreparar = puedeHacer('editarMaterial');
-  lista.innerHTML = items.map(({ mat, grupo: g, falta, alicuotas, madres }) => {
-    const u = _escAttr(g.unidad);
-    const sitios = [...new Set(alicuotas.map(l => getNombreUbicacion(l.ID_Ubicacion)))].map(_escAttr).join(' · ');
-    const madre = madres[0];
-    const solMadre = DATA.solicitudes.find(sx => sx.Material === mat.Nombre && ['Pendiente', 'Añadida a pedido', 'En espera de recepción'].includes(sx.Estado));
-    const origen = madre
-      ? `De: ${_escAttr(getNombreUbicacion(madre.ID_Ubicacion))} (${parseFloat(madre.Stock_Local) || 0} ${_escAttr(madre.Unidad_Lote || mat.Unidad || '')})`
-      : `<span style="color:var(--danger,#dc2626)">⚠️ No queda bote madre${solMadre ? ` · ya solicitado (${_escAttr(solMadre.Estado)})` : ': hay que pedirlo'}</span>`;
-    const btn = puedePreparar && madre
-      ? `<button class="btn btn-primary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="prepararAlicuota('${mat.ID_Material}','${encodeURIComponent(g.unidad)}',${falta})">✂️ Preparar ${falta} ${u}</button>`
-      : '';
-    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--border)">
-      <div style="min-width:0">
-        <div style="font-weight:600;font-size:13px">${g.stock === 0 ? '🔴 ' : ''}${_escAttr(mat.Nombre)} · ${u}</div>
-        <div style="font-size:12px;color:var(--text-soft);margin-top:2px">Quedan ${g.stock} ${u} (mínimo ${g.minimo}${g.optimo > g.minimo ? ', óptimo ' + g.optimo : ''}) · faltan <strong>${falta}</strong>${sitios ? ' · 📍 ' + sitios : ''}</div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${origen}</div>
-      </div>
-      ${btn}
-    </div>`;
-  }).join('');
-}
-
-// Abre el ✂️ de siempre sobre el bote madre, ya relleno con el sitio de las
-// alícuotas, la cantidad que falta y su unidad. Mínimo y óptimo, vacíos: los
-// del formato ya están en el bote existente, y se suman por formato.
-function prepararAlicuota(matId, unidadCod, falta) {
-  const unidad = decodeURIComponent(unidadCod);
-  const item = alicuotasBajoMinimo().find(x => x.mat.ID_Material === matId && x.grupo.unidad === unidad);
-  if (!item || !item.madres.length) { showToast('No queda bote madre del que prepararla', 'error'); return; }
-  openModalSubdividirLote(item.madres[0].ID);
-  const destino = item.alicuotas.find(l => l.ID_Lote_Padre === item.madres[0].ID) || item.alicuotas[0];
-  _subdivTemp = [{ idUbicacion: destino ? destino.ID_Ubicacion : '', cantidad: String(falta), unidad, stockMin: '', stockOpt: '', esteril: !!(destino && destino.Requiere_Esteril === true) }];
-  renderSubdivModal();
-}
 
 function _nCambiosSolicitudProfesor() {
   const usuario = getEffectiveUser().email || getEffectiveUser().name || '';

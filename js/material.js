@@ -326,7 +326,7 @@ function renderFilaMaterial(m) {
           ${puedeHacer('editarMaterial') ? `<button class="icon-btn" onclick="openModalEntradaLote('${l.ID}')" title="Entrada en esta ubicación">📥</button>` : ''}
           ${puedeHacer('editarMaterial') ? `<button class="icon-btn" onclick="openModalSubdividirLote('${l.ID}')" title="Subdividir/alicuotar">✂️</button>` : ''}
           ${puedeHacer('editarMaterial') ? `<button class="icon-btn" onclick="eliminarLoteDirecto('${l.ID}')" title="Eliminar este bote">🗑️</button>` : ''}
-          <button class="icon-btn" onclick="openModalTrasladoLote('${l.ID}')" title="Trasladar a otra ubicación">🔀</button>
+          ${puedoSacarDe(l.ID_Ubicacion) ? `<button class="icon-btn" onclick="openModalTrasladoLote('${l.ID}')" title="Trasladar a otra ubicación">🔀</button>` : ''}
         </div></td>
       </tr>`;
     }).join('');
@@ -351,7 +351,7 @@ function renderFilaMaterial(m) {
         ${gastoBloqueadoEnAlmacen(m, m.Ubicacion) || m.Reutilizable ? '' : `<button class="icon-btn" onclick="openModalConsumoMaterial('${m.ID_Material}')" title="Apuntar un envase abierto">📦</button>`}
         ${puedeHacer('editarMaterial') ? `<button class="icon-btn" onclick="openModalEntradaMaterial('${m.ID_Material}')" title="Entrada">📥</button>` : ''}
         ${puedeHacer('editarMaterial') && m.Ubicacion ? `<button class="icon-btn" onclick="subdividirDesdeLegacy('${m.ID_Material}')" title="Subdividir/alicuotar">✂️</button>` : ''}
-        ${m.Ubicacion ? `<button class="icon-btn" onclick="trasladarDesdeLegacy('${m.ID_Material}')" title="Trasladar a otra ubicación">🔀</button>` : ''}
+        ${m.Ubicacion && puedoSacarDe(m.Ubicacion) ? `<button class="icon-btn" onclick="trasladarDesdeLegacy('${m.ID_Material}')" title="Trasladar a otra ubicación">🔀</button>` : ''}
       </div></td>
     </tr>`;
   }

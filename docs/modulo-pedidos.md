@@ -617,12 +617,8 @@ como mucho cada 2 min por pestaña) → `gestionar-solicitud` acción `sincroniz
 - Como la tabla no guarda cuándo se descartó, se deja en `observaciones`
   (`marcarDescartada`): `[Descartada:<ISO>]` para lo anterior (bloquea hasta una Entrada) y
   `[Sobraba:<ISO>]` cuando la cancela la app porque el material se recuperó (no bloquea).
-- **Alícuotas** (formatos con otra `unidad_lote`): no generan solicitud. Salen en la pestaña
-  **🧪 Alícuotas por preparar** de Solicitudes, calculada en directo
-  (`alicuotasBajoMinimo()` en `js/config.js`, `renderAlicuotasPorPreparar()` en
-  `js/pedidos-render.js`): cuánto queda, cuánto falta y de qué bote madre sale. **✂️ Preparar**
-  (con `editarMaterial`) abre la subdivisión de siempre sobre el bote madre, ya rellena con el
-  sitio, la cantidad y la unidad, y **sin mínimo ni óptimo** (los del formato ya están en el
-  bote existente; si se repitieran, se sumarían). Al registrarla, sale sola de la lista.
+- **Alícuotas** (formatos con otra `unidad_lote`): no generan solicitud. Salen en
+  **🔄 Reparto de stock › 🧪 Alícuotas por preparar**, junto con los traslados sugeridos
+  (ver `docs/modulo-reparto-stock.md`).
 - El aviso 📉 del panel principal (ver «Visibilidad de notificaciones» en
   `docs/patrones-ui.md`) lista lo bajo mínimo sin pedir y lleva cada solicitud a un pedido.

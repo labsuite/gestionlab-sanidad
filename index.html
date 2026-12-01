@@ -126,6 +126,10 @@
         <span class="nav-icon">📋</span> Solicitudes
         <span class="nav-badge" id="badge-solicitudes" style="display:none">0</span>
       </div>
+      <div class="nav-item" onclick="showPage('reparto-stock')">
+        <span class="nav-icon">🔄</span> Reparto de stock
+        <span class="nav-badge" id="badge-reparto" style="display:none">0</span>
+      </div>
       <div class="nav-section-label" style="margin-top:12px">Uso del laboratorio</div>
       <div class="nav-item" onclick="showPage('reservas')">
         <span class="nav-icon">📅</span> Reservas
@@ -290,19 +294,6 @@
 
       <!-- SOLICITUDES -->
       <div class="page" id="page-solicitudes">
-        <div class="tabs" id="solicitudes-tabs" data-modulo-requerido="material">
-          <button class="tab active" data-pestana="solicitudes" onclick="cambiarPestanaSolicitudes('solicitudes')">📋 Solicitudes</button>
-          <button class="tab" data-pestana="alicuotas" onclick="cambiarPestanaSolicitudes('alicuotas')">🧪 Alícuotas por preparar <span id="badge-alicuotas"></span></button>
-        </div>
-        <div class="card" id="alicuotas-card" style="display:none">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Alícuotas por preparar</div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Formatos de uso (goteros, alícuotas…) bajo su mínimo. No se compran: se preparan del bote madre con ✂️, y salen solos de la lista.</div>
-            </div>
-          </div>
-          <div id="lista-alicuotas"></div>
-        </div>
         <div class="card" id="solicitudes-card">
           <div class="card-header">
             <div class="card-title">Solicitudes de material</div>
@@ -323,6 +314,15 @@
           <div style="padding:8px 16px 0" id="solicitudes-toggle-container"></div>
           <div id="tabla-solicitudes"></div>
         </div>
+      </div>
+
+      <!-- REPARTO DE STOCK (js/reparto-stock.js) -->
+      <div class="page" id="page-reparto-stock">
+        <div class="tabs" id="reparto-tabs">
+          <button class="tab active" data-pestana="traslados" id="reparto-tab-traslados" onclick="cambiarPestanaReparto('traslados')">🔀 Traslados sugeridos</button>
+          <button class="tab" data-pestana="alicuotas" id="reparto-tab-alicuotas" onclick="cambiarPestanaReparto('alicuotas')">🧪 Alícuotas por preparar</button>
+        </div>
+        <div class="card"><div id="reparto-contenido"></div></div>
       </div>
 
       <!-- PEDIDOS -->
@@ -694,6 +694,7 @@
 <script src="js/ubic-picker.js"></script>
 <script src="js/pedidos-render.js"></script>
 <script src="js/pedidos-acciones.js"></script>
+<script src="js/reparto-stock.js"></script>
 <script src="js/generador.js"></script>
 <script src="js/contabilidad.js"></script>
 <script src="js/tareas.js"></script>

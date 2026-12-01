@@ -132,8 +132,15 @@ function renderDashboard() {
     }).join('');
     const hayCeros = sinPedir.some(m => stockCompra(m) === 0);
     if (sinPedir.length) alertasStock.innerHTML += `<div class="alert-banner ${hayCeros ? 'danger' : ''}" style="cursor:pointer" onclick="showPage('solicitudes')"><div class="alert-icon">📉</div><div class="alert-content"><div class="alert-title">${sinPedir.length} material(es) bajo mínimo sin pedir</div><div class="alert-text" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px">${itemsStock}${sinPedir.length > 8 ? ' y ' + (sinPedir.length-8) + ' más...' : ''}<a href="#" style="font-size:12px" onclick="event.preventDefault();event.stopPropagation();verMaterialBajoMinimo()">Ver todo lo bajo mínimo →</a></div></div></div>`;
-    const alics = alicuotasBajoMinimo();
-    if (alics.length) alertasStock.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="verAlicuotasPorPreparar()"><div class="alert-icon">🧪</div><div class="alert-content"><div class="alert-title">${alics.length} alícuota(s) bajo mínimo por preparar</div><div class="alert-text">${alics.slice(0, 5).map(a => _escAttr(a.mat.Nombre) + ' · ' + a.falta + ' ' + _escAttr(a.grupo.unidad)).join(' – ')}${alics.length > 5 ? ' y ' + (alics.length - 5) + ' más...' : ''}</div></div></div>`;
+  }
+
+  // Reparto de stock (js/reparto-stock.js): lo que se resuelve sin comprar. Lo ve
+  // quien tiene la página; el profesorado, solo lo de sus laboratorios.
+  if (getPermisos().nav.includes('reparto-stock') && typeof trasladosSugeridos === 'function') {
+    const tras = trasladosSugeridos();
+    const alics = alicuotasPorPrepararVisibles();
+    if (tras.length) alertasStock.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="verRepartoStock('traslados')"><div class="alert-icon">🔀</div><div class="alert-content"><div class="alert-title">${tras.length} sitio(s) bajo mínimo que se cubren con un traslado</div><div class="alert-text">${tras.slice(0, 4).map(t => _escAttr(t.mat.Nombre) + ' → ' + _escAttr(getNombreUbicacion(t.destino.ID_Ubicacion))).join(' – ')}${tras.length > 4 ? ' y ' + (tras.length - 4) + ' más...' : ''}</div></div></div>`;
+    if (alics.length) alertasStock.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="verRepartoStock('alicuotas')"><div class="alert-icon">🧪</div><div class="alert-content"><div class="alert-title">${alics.length} alícuota(s) bajo mínimo por preparar</div><div class="alert-text">${alics.slice(0, 5).map(a => _escAttr(a.mat.Nombre) + ' · ' + a.falta + ' ' + _escAttr(a.grupo.unidad)).join(' – ')}${alics.length > 5 ? ' y ' + (alics.length - 5) + ' más...' : ''}</div></div></div>`;
   }
 
   // Alertas específicas de zona común (almacén central)

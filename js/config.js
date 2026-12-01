@@ -685,6 +685,22 @@ function getUbicacionesAlumno() {
   return [...new Set([...asignadas, ...zonasComun])];
 }
 
+/**
+ * ¿Puede quien mira SACAR material de esta ubicación (trasladarlo a otro sitio)?
+ * Gestión y Administración, de cualquiera; el profesorado y los grupos, solo de la
+ * zona común o de sus laboratorios (decisión de Paloma, 2026-12-01). Espejo del
+ * servidor: traslado en gestionar-material (ubicacionAlAlcanceDeGrupo).
+ */
+function puedoSacarDe(idUbicacion) {
+  const r = getUserRole();
+  if (r === 'Gestor' || r === 'Administrador') return true;
+  if (!idUbicacion) return false;
+  if (esZonaComun(idUbicacion) || /(^|[-\s])ZC([-\s.]|$)/i.test(idUbicacion)) return true;
+  const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === idUbicacion);
+  const lab = ((u?.Laboratorio_Aula || '').match(/\b(\d{3})\b/) || String(idUbicacion).match(/\b(\d{3})\b/) || [])[1];
+  return !!lab && labsDelAlumno().includes(lab);
+}
+
 /** Devuelve los lotes de zona común de un material cuyo stock está bajo el mínimo local */
 function getLotesZonaComunBajoMinimo(mat) {
   const lotes = getMatUbics(mat.ID_Material);

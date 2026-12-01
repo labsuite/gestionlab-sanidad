@@ -175,7 +175,7 @@ const PERMISOS = {
   Profesor: {
     // Páginas visibles
     nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias',
-          'mantenimiento', 'verif-pipetas', 'material', 'solicitudes', 'proveedores', 'proveedor-detalle',
+          'mantenimiento', 'verif-pipetas', 'material', 'solicitudes', 'reparto-stock', 'proveedores', 'proveedor-detalle',
           'ubicaciones', 'usuarios', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda'],
     // Equipos: ve todos, pero solo edita e interviene en los suyos (comprobado en render)
     editarEquipos: false,       // controla el botón "Nuevo equipo"
@@ -196,7 +196,7 @@ const PERMISOS = {
     reservarEquipos: true, gestionarReservas: false, configurarReservas: false,
   },
   Gestor: {
-    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda'],
+    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'reparto-stock', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda'],
     verIntervenciones: true, editarEquipos: true, crearIntervenciones: true, crearIncidencias: true,
     registrarMantenimiento: true,
     gestionarIncidencias: true, configuracion: true, usuarios: true, dashboard: true,
@@ -207,7 +207,7 @@ const PERMISOS = {
     reservarEquipos: true, gestionarReservas: true, configurarReservas: true,
   },
   Administrador: {
-    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda', 'configuracion'],
+    nav: ['dashboard', 'equipos', 'equipo-detalle', 'ubicar-equipos', 'inventariar-material', 'intervenciones', 'incidencias', 'material', 'solicitudes', 'reparto-stock', 'pedidos', 'pedido-detalle', 'proveedores', 'proveedor-detalle', 'ubicaciones', 'usuarios', 'contabilidad', 'mantenimiento', 'verif-pipetas', 'residuos-guia', 'residuos-contenedores', 'reservas', 'registros-uso', 'congelados', 'perfil', 'ayuda', 'configuracion'],
     verIntervenciones: true, editarEquipos: true, crearIntervenciones: true, crearIncidencias: true,
     registrarMantenimiento: true,
     gestionarIncidencias: true, configuracion: true, usuarios: true, dashboard: true,
@@ -341,7 +341,7 @@ function showPage(page, opts) {
     'ubicar-equipos': 'Ubicar equipos', 'inventariar-material': 'Inventariar material nuevo',
     intervenciones: 'Intervenciones',
     incidencias: 'Incidencias', material: 'Material fungible', movimientos: 'Movimientos de material',
-    solicitudes: 'Solicitudes de material', pedidos: 'Pedidos', 'pedido-detalle': 'Detalle del pedido',
+    solicitudes: 'Solicitudes de material', 'reparto-stock': 'Reparto de stock', pedidos: 'Pedidos', 'pedido-detalle': 'Detalle del pedido',
     proveedores: 'Proveedores', 'proveedor-detalle': 'Ficha de proveedor', ubicaciones: 'Ubicaciones', usuarios: 'Usuarios',
     contabilidad: 'Contabilidad', mantenimiento: 'Mantenimiento preventivo', 'verif-pipetas': 'Mantenimiento › Verificación de micropipetas',
     'residuos-guia': 'Guía de residuos', 'residuos-contenedores': 'Contenedores de residuos',
@@ -355,6 +355,7 @@ function showPage(page, opts) {
   if (page === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
   if (page === 'perfil' && typeof renderPerfil === 'function') renderPerfil();
   if (page === 'configuracion' && typeof renderConfiguracion === 'function') renderConfiguracion();
+  if (page === 'reparto-stock' && typeof renderRepartoStock === 'function') renderRepartoStock();
   if (page === 'verif-pipetas' && typeof renderVerifPipetas === 'function') renderVerifPipetas();
   if (page === 'ayuda' && typeof renderAyuda === 'function') {
     if (!opts?.desdeBotonAyuda) _ayudaAlEntrarPorMenu();
@@ -515,6 +516,7 @@ function renderAll() {
   renderMaterial();
   renderMovimientos();
   renderSolicitudes();
+  if (typeof renderRepartoStock === 'function') renderRepartoStock();
   renderPedidos();
   renderContabilidad();
   poblarSelects();
