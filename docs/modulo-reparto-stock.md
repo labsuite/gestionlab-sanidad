@@ -14,9 +14,13 @@ generaba ningún aviso. Ese hueco es el que cubre este módulo.
 
 - **Destino:** un bote con mínimo local y stock ≤ mínimo, **fuera de la zona común**. El
   almacén se repone comprando, no vaciando laboratorios.
-- **Origen:** mismo formato (unidad), otro sitio, que no esté él mismo bajo mínimo. Lo que
-  «sobra» es lo que pasa de su óptimo local (o de su mínimo si no tiene óptimo; sin ninguno
-  de los dos, todo su stock). Primero la zona común, luego el que más sobra.
+- **Origen:** mismo formato (unidad), otro sitio. La **zona común da todo lo que tenga**,
+  aunque se quede bajo su mínimo: está para surtir a los laboratorios, y su reposición la
+  cubre la compra. Un laboratorio solo da lo que le sobra (lo que pasa de su óptimo local, o
+  de su mínimo si no tiene óptimo; sin ninguno de los dos, todo su stock) y si no está él
+  mismo bajo mínimo. Primero la zona común, luego el que más sobra.
+- **Si en la zona común hay de ese formato, no se sugiere sacarlo de otro laboratorio**
+  (Paloma, 2026-12-01): se va al almacén. Dentro del mismo laboratorio, sí.
 - **Cantidad:** hasta el óptimo del destino (o lo justo para superar su mínimo), sin pasar
   de lo que sobra en el origen. Un mismo origen no se reparte dos veces.
 - **🔀 Trasladar N** abre el traslado de siempre (`openModalTrasladoLote`) con destino y

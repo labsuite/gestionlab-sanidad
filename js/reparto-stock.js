@@ -27,9 +27,14 @@ function _labDeUbicacion(idUbicacion) {
  * Traslados que cubren un sitio bajo su mínimo con lo que sobra en otro.
  * - Destino: un bote con mínimo local y stock ≤ mínimo, que NO esté en la zona
  *   común (el almacén se repone comprando, no vaciando laboratorios).
- * - Origen: mismo formato (unidad), otro sitio, que no esté él mismo bajo
- *   mínimo; «sobra» = lo que pasa de su óptimo local (o de su mínimo si no
- *   tiene óptimo; sin ninguno de los dos, todo su stock). Primero la zona común.
+ * - Origen: mismo formato (unidad), otro sitio. La ZONA COMÚN da todo lo que
+ *   tenga, aunque se quede bajo su mínimo: está para surtir a los laboratorios,
+ *   y su reposición la cubre la compra. Un laboratorio solo da lo que le sobra
+ *   (lo que pasa de su óptimo local, o de su mínimo si no tiene óptimo; sin
+ *   ninguno de los dos, todo su stock) y si no está él mismo bajo mínimo.
+ * - Si en la zona común hay de ese formato, NO se sugiere sacarlo de otro
+ *   laboratorio (decisión de Paloma, 2026-12-01): se va al almacén. Dentro del
+ *   mismo laboratorio sí, después de la zona común.
  * - Cantidad: hasta el óptimo del destino (o lo justo para superar su mínimo),
  *   sin pasar de lo que sobra en el origen.
  * La zona común solo envía a laboratorios, como exige el servidor.
@@ -46,7 +51,8 @@ function trasladosSugeridos() {
     const formato = l => (l.Unidad_Lote || mat.Unidad || '').trim();
     const sobra = {};
     lotes.forEach(l => {
-      const umbral = num(l.Stock_Optimo_Local) > 0 ? num(l.Stock_Optimo_Local) : num(l.Stock_Minimo_Local);
+      const umbral = esZonaComun(l.ID_Ubicacion) ? 0
+        : (num(l.Stock_Optimo_Local) > 0 ? num(l.Stock_Optimo_Local) : num(l.Stock_Minimo_Local));
       sobra[l.ID] = num(l.Stock_Local) - umbral;
     });
     lotes.filter(l => bajo(l) && !esZonaComun(l.ID_Ubicacion)).forEach(dest => {
@@ -54,8 +60,13 @@ function trasladosSugeridos() {
       const objetivo = num(dest.Stock_Optimo_Local) > num(dest.Stock_Minimo_Local)
         ? num(dest.Stock_Optimo_Local) : num(dest.Stock_Minimo_Local) + 1;
       let falta = Math.ceil(objetivo - num(dest.Stock_Local));
+      const labDest = _labDeUbicacion(dest.ID_Ubicacion);
+      const hayEnAlmacen = lotes.some(o => esZonaComun(o.ID_Ubicacion) && formato(o) === formato(dest) && num(o.Stock_Local) > 0);
       const donantes = lotes
-        .filter(o => o.ID_Ubicacion !== dest.ID_Ubicacion && formato(o) === formato(dest) && !bajo(o) && sobra[o.ID] >= 1)
+        .filter(o => o.ID_Ubicacion !== dest.ID_Ubicacion && formato(o) === formato(dest) && sobra[o.ID] >= 1)
+        .filter(o => esZonaComun(o.ID_Ubicacion) || !bajo(o))
+        // Con material en la zona común, nada de otro laboratorio.
+        .filter(o => !hayEnAlmacen || esZonaComun(o.ID_Ubicacion) || _labDeUbicacion(o.ID_Ubicacion) === labDest)
         // El profesorado: desde la zona común o dentro del mismo laboratorio (suyo).
         .filter(o => gestion || esZonaComun(o.ID_Ubicacion) || _labDeUbicacion(o.ID_Ubicacion) === _labDeUbicacion(dest.ID_Ubicacion))
         .sort((a, b) => (esZonaComun(b.ID_Ubicacion) - esZonaComun(a.ID_Ubicacion)) || (sobra[b.ID] - sobra[a.ID]));
