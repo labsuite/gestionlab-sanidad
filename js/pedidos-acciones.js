@@ -151,6 +151,13 @@ function _avisoPedidoPresupuestoSolicitado(p) {
   return '';
 }
 
+function _confirmarPedidoAprobado(pedido, material) {
+  return confirm(
+    `El pedido "${pedido.Nombre_Lista}" ya tiene el presupuesto aprobado.\n\n` +
+    `"${material}" no va en ese presupuesto: quedará en el apartado «Pendientes de pedir presupuesto» del pedido ` +
+    `y tendrás que pedírselo aparte a la casa comercial.\n\n¿Añadirlo igualmente?`);
+}
+
 async function solicitudAPedido(solId) {
   const pedidosAbiertos = _pedidosQueAdmitenLineas(true);
   if (!pedidosAbiertos.length) {
@@ -173,10 +180,7 @@ async function confirmarSolicitudAPedido(pedidoId) {
   const pedido = DATA.pedidos.find(p => p.ID_Pedido === pedidoId);
   const sol    = DATA.solicitudes.find(s => s.ID_Solicitud === solId);
   if (!pedido || !sol) { showToast('Error al añadir al pedido', 'error'); return; }
-  if (pedido.Estado === 'Presupuesto aprobado' && !confirm(
-    `El pedido "${pedido.Nombre_Lista}" ya tiene el presupuesto aprobado.\n\n` +
-    `"${sol.Material}" no va en ese presupuesto: quedará en el apartado «Pendientes de pedir presupuesto» del pedido ` +
-    `y tendrás que pedírselo aparte a la casa comercial.\n\n¿Añadirlo igualmente?`)) return;
+  if (pedido.Estado === 'Presupuesto aprobado' && !_confirmarPedidoAprobado(pedido, sol.Material)) return;
   showLoading('Añadiendo al pedido...');
   try {
     const { linea } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'crear', pedido: pedidoId, id_solicitud: solId });
@@ -201,7 +205,8 @@ function solicitudStockAPedido(matId, cantidadPreset) {
     cantidad = prompt(`¿Cuántas unidades (${mat.Unidad||'uds'}) de "${mat.Nombre}" quieres pedir?`, mat.Stock_Optimo||'');
     if (!cantidad || parseFloat(cantidad) <= 0) return;
   }
-  const pedidosAbiertos = _pedidosQueAdmitenLineas();
+  // Lo que está bajo mínimo suele ser urgente: también a un pedido ya aprobado.
+  const pedidosAbiertos = _pedidosQueAdmitenLineas(true);
   if (!pedidosAbiertos.length) { _pendingSolicitudParaPedido = { tipo: 'stock', matNombre: mat.Nombre, cantidad }; openModalNuevoPedido(); return; }
   document.getElementById('sel-ped-sol-id').value = '__stock__' + matId + '__' + cantidad;
   const lista = document.getElementById('sel-ped-lista');
@@ -214,9 +219,12 @@ function solicitudStockAPedido(matId, cantidadPreset) {
 
 async function confirmarStockAPedido(pedidoId, matNombre, cantidad) {
   closeModal('modal-seleccionar-pedido');
+  const pedido = DATA.pedidos.find(p => p.ID_Pedido === pedidoId);
+  const aprobado = pedido?.Estado === 'Presupuesto aprobado';
+  if (aprobado && !_confirmarPedidoAprobado(pedido, matNombre)) return;
   showLoading('Añadiendo...');
   try {
-    const { linea } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'crear', pedido: pedidoId, material: matNombre, cantidad_pedida: cantidad, observaciones: 'Stock bajo mínimo' });
+    const { linea } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'crear', pedido: pedidoId, material: matNombre, cantidad_pedida: cantidad, observaciones: 'Stock bajo mínimo', fuera_de_presupuesto: aprobado });
     DATA.lineasPedido.push(_lineaPedidoSbToObj(linea));
     showToast(`"${matNombre}" añadido al pedido`, 'success'); renderAll();
   }

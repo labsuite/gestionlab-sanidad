@@ -221,12 +221,13 @@ Deno.serve(async (req) => {
     // ese estado: en "Abierto" todavía no se ha pedido nada, y de
     // "Presupuesto aprobado" en adelante solo se añaden líneas por la
     // excepción de la factura (anadirLineaDesdeSinMatch), que ya han llegado.
-    // Salvo (2026-12-01) una SOLICITUD metida en un pedido ya aprobado (la app
-    // pide confirmación): tampoco va en el presupuesto aprobado, así que se
-    // marca igual para que se le pida aparte a la casa comercial.
+    // Salvo (2026-12-01) una SOLICITUD o algo bajo mínimo (`fuera_de_presupuesto`)
+    // metidos en un pedido ya aprobado (la app pide confirmación): tampoco van
+    // en el presupuesto aprobado, así que se marcan igual para que se le pidan
+    // aparte a la casa comercial.
     const { data: pedidoDestino } = await supabaseAdmin.from("pedidos").select("estado").eq("id_pedido", pedidoId).maybeSingle();
     const presupuestoPendiente = pedidoDestino?.estado === "Presupuesto solicitado"
-      || (pedidoDestino?.estado === "Presupuesto aprobado" && !!idSolicitud);
+      || (pedidoDestino?.estado === "Presupuesto aprobado" && (!!idSolicitud || body.fuera_de_presupuesto === true));
 
     const datos = {
       id_linea: genId("LIN"), pedido: pedidoId, material,

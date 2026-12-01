@@ -114,16 +114,18 @@ se pidió** — hay que solicitarlo por separado. La app lo refleja así:
 
 Migración: `scripts/migrar_presupuesto_pendiente.py` (ya ejecutada).
 
-### Solicitudes en un pedido con el presupuesto ya aprobado (2026-12-01)
+### Solicitudes y stock bajo mínimo en un pedido ya aprobado (2026-12-01)
 
-Desde **Solicitudes** (solo ahí; no desde stock bajo mínimo ni con «+ Añadir línea»)
-también se ofrecen los pedidos en `Presupuesto aprobado`: `solicitudAPedido` llama a
-`_pedidosQueAdmitenLineas(true)`, la opción avisa en rojo "presupuesto ya aprobado —
-irá aparte" y `confirmarSolicitudAPedido` pide confirmación antes de añadirla.
+Desde **Solicitudes** y desde **stock bajo mínimo** (lo bajo mínimo suele ser urgente)
+también se ofrecen los pedidos en `Presupuesto aprobado`: `solicitudAPedido` y
+`solicitudStockAPedido` llaman a `_pedidosQueAdmitenLineas(true)`, la opción avisa en
+rojo "presupuesto ya aprobado — irá aparte" y `_confirmarPedidoAprobado` pide
+confirmación antes de añadirla.
 
 - La línea entra con `presupuesto_pendiente = true` (`crear` lo pone si el pedido está
-  aprobado **y** la línea viene de una solicitud — así la excepción de la factura sigue
-  sin marcarse) y sale en el bloque ⏳ con su «✉️ Email de ampliación».
+  aprobado **y** la línea viene de una solicitud o trae `fuera_de_presupuesto: true`,
+  que manda el stock bajo mínimo — así la excepción de la factura sigue sin marcarse)
+  y sale en el bloque ⏳ con su «✉️ Email de ampliación».
 - La solicitud queda en "Añadida a pedido". Al pulsar **✅ Ya las he solicitado** en un
   pedido aprobado (o en recepción parcial), `marcar_presupuesto_solicitado` pasa a
   "En espera de recepción" las solicitudes de esas líneas (por el "Desde solicitud
