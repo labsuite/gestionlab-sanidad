@@ -76,11 +76,11 @@ En portrait móvil (`@media (max-width:768px) and (orientation:portrait)`):
 | Incidencias abiertas | ✗ | ✓ (solo sus equipos) | ✓ (todas) |
 | Solicitudes de material pendientes | ✗ | ✗ | ✓ |
 | Consultas de residuos pendientes | ✗ | ✗ | ✓ |
-| Stock = 0 (sin stock) / zona común sin stock | ✗ | ✗ | ✓ |
+| Material bajo mínimo sin pedir / zona común sin stock | ✗ | ✗ | ✓ |
 | Tabla de preventivos pendientes | ✗ | ✓ (solo sus equipos) | ✓ (todos) |
 
-- Alerta de stock **solo cuando `getStockTotal(m) === 0`** (barra roja). Bajo mínimo (barra amarilla) no genera alerta en el dashboard.
-- Un material **no aparece en la alerta si ya tiene gestión activa**: línea en `DATA.lineasPedido` con `Estado_Linea !== 'Recibido'` y pedido no archivado, O solicitud con estado `'Pendiente'`, `'Añadida a pedido'` o `'En espera de recepción'`. Incluir `'Pendiente'` evita que la alerta persista tras crear una solicitud antes de formalizarla en pedido.
+- **📉 Bajo mínimo sin pedir** (desde 2026-12-01; antes solo avisaba con stock 0): todo lo que da `stockBajoMinimo(m)` y **no va ya en un pedido** (línea no recibida en un pedido no archivado, o solicitud `'Añadida a pedido'` / `'En espera de recepción'`). Una solicitud solo `'Pendiente'` no lo quita: es la que se lleva al pedido con el botón «🛒 A pedido» del propio aviso (sin solicitud, «+ Pedido» como antes). En rojo si alguno está a 0, y esos primero. Pulsar el aviso lleva a Solicitudes; «Ver todo lo bajo mínimo →», a Material con el filtro «Bajo mínimo» (`verMaterialBajoMinimo`).
+- El aviso de «solicitudes pendientes de gestión» no cuenta las automáticas de stock (`SOLICITANTE_STOCK_AUTO`), que ya salen en el 📉.
 - Zona común: solo alerta si algún lote de zona común tiene `Stock_Local === 0`.
 - Profesor ve incidencias de sus equipos: `DATA.equipos.find(e => i.Equipo.startsWith(e.ID_Activo))` + `esResponsableDeEquipo()`
 - Preventivos del Profesor filtrados por `misEquipos` (col G de Equipos)

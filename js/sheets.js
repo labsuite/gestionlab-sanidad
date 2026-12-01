@@ -1040,6 +1040,8 @@ async function loadAllData() {
       });
 
     renderAll();
+    // Sin esperar: crea las solicitudes de lo que esté bajo mínimo (js/pedidos-acciones.js).
+    if (typeof sincronizarSolicitudesStockMinimo === 'function') sincronizarSolicitudesStockMinimo();
   } catch(e) {
     showToast('Error cargando datos. Comprueba tu conexión.', 'error');
     console.error(e);

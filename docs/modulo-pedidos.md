@@ -583,3 +583,29 @@ Lo que antes miraba el tipo del pedido ahora mira el de la línea: recepción, m
 (`lineaEsComun` en `js/config.js` y `enviar-a-trebello`: equipo o servicio nunca lo es),
 archivar (solo avisa del material sin recibir) y las solicitudes de servicio (crean línea de
 servicio). El pedido muestra «🔧 Equipo/servicio» si alguna línea lo es.
+
+## Solicitudes automáticas de lo que está bajo mínimo (2026-12-01)
+
+Al cargar la app, quien gestiona pedidos (`gestionarPedidos`, con Material y Solicitudes
+encendidos) llama sin esperar a `sincronizarSolicitudesStockMinimo()` (`js/pedidos-acciones.js`,
+como mucho cada 2 min por pestaña) → `gestionar-solicitud` acción `sincronizar_stock_minimo`
+(solo Admin/Gestor). El cálculo es del **servidor** (`sincronizarStockMinimo`):
+
+- **Bajo mínimo** = mismo criterio que `stockBajoMinimo()`, pero solo el formato con la
+  **unidad del material**: si lo que está bajo mínimo son alícuotas (otra `unidad_lote`), no
+  hay que comprar sino preparar más, y no se crea solicitud.
+- **Cantidad** = óptimo − stock. Si el óptimo no está por encima del mínimo, lo justo para
+  superar el mínimo (mínimo + 1 − stock). El `motivo` dice cuánto queda, el mínimo y el óptimo.
+- **No se crea** si el material ya tiene una solicitud activa (`Pendiente`, `Añadida a pedido`,
+  `En espera de recepción`) o una línea sin recibir en un pedido no archivado (por
+  `id_material` o por nombre).
+- Se crean con `solicitante = 'Automática · stock bajo mínimo'` (`SOLICITANTE_AUTO` /
+  `SOLICITANTE_STOCK_AUTO`): es la marca, no hay columna propia (así no hubo migración).
+- Si una automática sigue **Pendiente** y el material ya no está bajo mínimo, se **cancela**
+  sola.
+- Si Gestión **rechaza o cancela** una automática, no se vuelve a crear hasta que haya un
+  **movimiento de stock** de ese material posterior. Como la tabla no guarda cuándo se rechazó,
+  `rechazar`, `cancelar` y la cancelación automática dejan `[Descartada:<ISO>]` en
+  `observaciones` (`marcarDescartada`).
+- El aviso 📉 del panel principal (ver «Visibilidad de notificaciones» en
+  `docs/patrones-ui.md`) lista lo bajo mínimo sin pedir y lleva cada solicitud a un pedido.

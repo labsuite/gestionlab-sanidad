@@ -76,7 +76,8 @@ function renderDashboard() {
   if (incVisibles.length && moduloActivo('incidencias')) alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('incidencias')"><div class="alert-icon">⚠️</div><div class="alert-content"><div class="alert-title">${incVisibles.length} incidencia(s) pendiente(s) de resolución</div><div class="alert-text">${incVisibles.slice(0,3).map(i => i.ID_Incidencia + ' · ' + i.Equipo).join(' – ')}${incVisibles.length > 3 ? ' y ' + (incVisibles.length-3) + ' más...' : ''}</div></div></div>`;
 
   // Las ocultas (🕐 o fecha de necesidad lejana) no avisan hasta su fecha: mismo criterio que el badge.
-  const solPendientes = solicitudesPendientesVisibles();
+  // Las automáticas de stock bajo mínimo ya salen en su propio aviso (📉), más abajo.
+  const solPendientes = solicitudesPendientesVisibles().filter(s => s.Solicitante !== SOLICITANTE_STOCK_AUTO);
   if (solPendientes.length && puedeHacer('gestionarPedidos') && moduloActivo('solicitudes')) {
     alertas.innerHTML += `<div class="alert-banner" style="cursor:pointer" onclick="showPage('solicitudes')"><div class="alert-icon">📋</div><div class="alert-content"><div class="alert-title">${solPendientes.length} solicitud(es) de material pendiente(s) de gestión</div><div class="alert-text">${solPendientes.slice(0,4).map(s => s.Material + ' · ' + s.Solicitante).join(' – ')}${solPendientes.length > 4 ? ' y ' + (solPendientes.length-4) + ' más...' : ''}</div></div></div>`;
   }
@@ -100,27 +101,37 @@ function renderDashboard() {
   if (!alertasStock) return;
   alertasStock.innerHTML = '';
   alertasStock.style.display = moduloActivo('material') ? '' : 'none';
+  // Bajo mínimo y todavía sin pedir (2026-12-01). Antes solo avisaba con stock 0.
+  // Lo que ya va en un pedido vivo (o su solicitud está en él) no sale: ya está
+  // de camino. Lo que solo tiene una solicitud Pendiente —la automática, casi
+  // siempre— sí sale, y su botón la lleva a un pedido en vez de crear otra línea.
   if (bajominimo.length && esGestorAdmin) {
-    const yaEnPedido = m => {
-      if (DATA.solicitudes.some(s => s.Material === m.Nombre && (s.Estado === 'Pendiente' || s.Estado === 'Añadida a pedido' || s.Estado === 'En espera de recepción'))) return true;
+    const yaPedido = m => {
+      if (DATA.solicitudes.some(s => s.Material === m.Nombre && (s.Estado === 'Añadida a pedido' || s.Estado === 'En espera de recepción'))) return true;
       return DATA.lineasPedido.some(l => {
         if (l.Material !== m.Nombre || l.Estado_Linea === 'Recibido') return false;
         const ped = DATA.pedidos.find(p => p.ID_Pedido === l.Pedido);
         return ped && ped.Estado !== 'Archivado';
       });
     };
-    const criticos = bajominimo.filter(m => getStockTotal(m) === 0 && !yaEnPedido(m));
+    const sinPedir = bajominimo.filter(m => !yaPedido(m))
+      .sort((a, b) => (getStockTotal(a) === 0 ? 0 : 1) - (getStockTotal(b) === 0 ? 0 : 1));
     const puedeGestionar = puedeHacer('gestionarPedidos') && moduloActivo('pedidos');
-    const renderItemsStock = items => items.slice(0,5).map(m => {
+    const itemsStock = sinPedir.slice(0, 8).map(m => {
       const stock = getStockTotal(m);
-      const opt   = parseFloat(m.Stock_Optimo) || 0;
-      const falta = opt > 0 ? Math.max(0, opt - stock) : 0;
-      const btnPedido = puedeGestionar
-        ? `<button class="btn btn-secondary" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation();solicitudStockAPedido('${m.ID_Material}',${falta||''})">+ Pedido${falta ? ' (' + falta + ')' : ''}</button>`
-        : '';
-      return `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:8px">${m.Nombre} (${stock} ${m.Unidad||''}) ${btnPedido}</span>`;
+      const sol = DATA.solicitudes.find(s => s.Material === m.Nombre && s.Estado === 'Pendiente');
+      let btnPedido = '';
+      if (puedeGestionar && sol) {
+        btnPedido = `<button class="btn btn-secondary" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation();solicitudAPedido('${sol.ID_Solicitud}')">🛒 A pedido (${sol.Cantidad_Solicitada})</button>`;
+      } else if (puedeGestionar) {
+        const opt   = parseFloat(m.Stock_Optimo) || 0;
+        const falta = opt > 0 ? Math.max(0, opt - stock) : 0;
+        btnPedido = `<button class="btn btn-secondary" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation();solicitudStockAPedido('${m.ID_Material}',${falta||''})">+ Pedido${falta ? ' (' + falta + ')' : ''}</button>`;
+      }
+      return `<span style="display:inline-flex;align-items:center;gap:6px;margin-right:8px">${stock === 0 ? '🔴 ' : ''}${_escAttr(m.Nombre)} (${_escAttr(getStockLabel(m))}) ${btnPedido}</span>`;
     }).join('');
-    if (criticos.length) alertasStock.innerHTML += `<div class="alert-banner danger"><div class="alert-icon">🔴</div><div class="alert-content"><div class="alert-title">${criticos.length} material(es) sin stock</div><div class="alert-text" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px">${renderItemsStock(criticos)}${criticos.length > 5 ? ' y ' + (criticos.length-5) + ' más...' : ''}</div></div></div>`;
+    const hayCeros = sinPedir.some(m => getStockTotal(m) === 0);
+    if (sinPedir.length) alertasStock.innerHTML += `<div class="alert-banner ${hayCeros ? 'danger' : ''}" style="cursor:pointer" onclick="showPage('solicitudes')"><div class="alert-icon">📉</div><div class="alert-content"><div class="alert-title">${sinPedir.length} material(es) bajo mínimo sin pedir</div><div class="alert-text" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px">${itemsStock}${sinPedir.length > 8 ? ' y ' + (sinPedir.length-8) + ' más...' : ''}<a href="#" style="font-size:12px" onclick="event.preventDefault();event.stopPropagation();verMaterialBajoMinimo()">Ver todo lo bajo mínimo →</a></div></div></div>`;
   }
 
   // Alertas específicas de zona común (almacén central)

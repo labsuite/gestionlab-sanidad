@@ -151,6 +151,37 @@ function _avisoPedidoPresupuestoSolicitado(p) {
   return '';
 }
 
+// ── Solicitudes automáticas de lo que está bajo mínimo (2026-12-01) ──────────
+// Al entrar (y tras cada recarga, como mucho cada 2 min) quien gestiona pedidos
+// le pide al servidor que cree una solicitud por cada material bajo mínimo que
+// no esté ya solicitado ni pedido, con lo que falta hasta el óptimo, y que
+// cancele las automáticas que ya no hagan falta. El cálculo es del servidor
+// (sincronizarStockMinimo en gestionar-solicitud), no de este navegador.
+const SOLICITANTE_STOCK_AUTO = 'Automática · stock bajo mínimo';
+let _ultimaSyncStockMinimo = 0;
+async function sincronizarSolicitudesStockMinimo() {
+  if (!puedeHacer('gestionarPedidos') || !moduloActivo('material') || !moduloActivo('solicitudes')) return;
+  if (Date.now() - _ultimaSyncStockMinimo < 2 * 60 * 1000) return;
+  _ultimaSyncStockMinimo = Date.now();
+  try {
+    const { creadas = [], canceladas = [] } = await callEdgeFunction('gestionar-solicitud', { accion: 'sincronizar_stock_minimo' });
+    if (!creadas.length && !canceladas.length) return;
+    creadas.forEach(s => DATA.solicitudes.push(_solicitudSbToObj(s)));
+    canceladas.forEach(id => { const s = DATA.solicitudes.find(x => x.ID_Solicitud === id); if (s) s.Estado = 'Cancelado'; });
+    renderAll();
+    if (creadas.length) showToast(`📉 ${creadas.length} solicitud(es) nueva(s) de material bajo mínimo`, 'success');
+  } catch (e) { console.warn('No se pudieron revisar las solicitudes de stock bajo mínimo', e); }
+}
+
+// Desde el aviso del panel: la lista de Material filtrada a lo que está bajo mínimo.
+function verMaterialBajoMinimo() {
+  _filtroMaterial = ''; _filtroMaterialCat = ''; _filtroMaterialUbicacion = '';
+  showPage('material');
+  const sel = document.getElementById('filter-material-stock');
+  if (sel) sel.value = 'bajo';
+  filtrarMaterialStock('bajo');
+}
+
 function _confirmarPedidoAprobado(pedido, material) {
   return confirm(
     `El pedido "${pedido.Nombre_Lista}" ya tiene el presupuesto aprobado.\n\n` +

@@ -62,6 +62,117 @@ async function entradaStock(supabaseAdmin: any, mat: any, cant: number, idUbicac
   return null;
 }
 
+// ── Solicitudes automáticas de lo que está bajo mínimo (2026-12-01) ──────────
+// Lo pide la app al entrar quien gestiona pedidos. Por cada material bajo
+// mínimo que no esté ya solicitado ni pedido, crea una solicitud Pendiente con
+// lo que falta hasta el óptimo. Mismo criterio que stockBajoMinimo() de
+// js/config.js: el stock se agrupa por unidad (bote madre y alícuotas son
+// formatos distintos) y cada formato se compara con su propio mínimo. Solo se
+// pide el formato con la unidad del material: si lo que está bajo mínimo son
+// alícuotas (goteros), no hay que comprar, sino preparar más.
+export const SOLICITANTE_AUTO = "Automática · stock bajo mínimo";
+const ESTADOS_SOL_ACTIVOS = ["Pendiente", "Añadida a pedido", "En espera de recepción"];
+
+function formatoAPedir(mat: any, lotes: any[]) {
+  const unidadMat = (mat.unidad || "").trim();
+  const g = { stock: 0, minimo: 0, optimo: 0 };
+  if (!lotes.length) {
+    g.stock = Number(mat.stock_actual) || 0; g.minimo = Number(mat.stock_minimo) || 0; g.optimo = Number(mat.stock_optimo) || 0;
+  } else {
+    for (const l of lotes) {
+      if ((l.unidad_lote || mat.unidad || "").trim() !== unidadMat) continue;
+      g.stock += Number(l.stock_local) || 0;
+      g.minimo += Number(l.stock_minimo_local) || 0;
+      g.optimo += Number(l.stock_optimo_local) || 0;
+    }
+  }
+  if (!(g.minimo > 0 && g.stock <= g.minimo)) return null;
+  // Hasta el óptimo; sin óptimo por encima del mínimo, lo justo para superar el mínimo.
+  const objetivo = g.optimo > g.minimo ? g.optimo : g.minimo + 1;
+  return { ...g, objetivo, cantidad: Math.max(1, Math.ceil(objetivo - g.stock)), sinOptimo: !(g.optimo > g.minimo) };
+}
+
+// La tabla no guarda cuándo se rechazó o canceló una solicitud: en las
+// automáticas se deja en observaciones, como el [Recibido:…] de los pedidos.
+async function marcarDescartada(supabaseAdmin: any, sol: any) {
+  if (sol.solicitante !== SOLICITANTE_AUTO) return;
+  const obs = `${sol.observaciones ? sol.observaciones + " " : ""}[Descartada:${new Date().toISOString()}]`;
+  await supabaseAdmin.from("solicitudes").update({ observaciones: obs }).eq("id_solicitud", sol.id_solicitud);
+}
+const fechaDescartada = (s: any) => ((s.observaciones || "").match(/\[Descartada:([^\]]+)\]/) || [])[1] || s.fecha || "";
+
+async function todas(supabaseAdmin: any, tabla: string, columnas: string) {
+  const filas: any[] = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await supabaseAdmin.from(tabla).select(columnas).range(desde, desde + 999);
+    if (error) throw new Error(`No se pudo leer ${tabla}: ${error.message}`);
+    filas.push(...(data || []));
+    if (!data || data.length < 1000) return filas;
+  }
+}
+
+async function sincronizarStockMinimo(supabaseAdmin: any) {
+  try {
+    const [materiales, lotes, solicitudes, lineas, pedidos] = await Promise.all([
+      todas(supabaseAdmin, "material", "id_material,nombre,unidad,stock_actual,stock_minimo,stock_optimo"),
+      todas(supabaseAdmin, "material_ubicaciones", "id_material,unidad_lote,stock_local,stock_minimo_local,stock_optimo_local"),
+      todas(supabaseAdmin, "solicitudes", "id_solicitud,material,id_material,estado,solicitante,fecha,observaciones"),
+      todas(supabaseAdmin, "lineas_pedido", "material,id_material,estado_linea,pedido"),
+      todas(supabaseAdmin, "pedidos", "id_pedido,estado"),
+    ]);
+    const lotesDe: Record<string, any[]> = {};
+    for (const l of lotes) (lotesDe[l.id_material] ||= []).push(l);
+    const pedidoVivo = new Set(pedidos.filter((p: any) => p.estado !== "Archivado").map((p: any) => p.id_pedido));
+    const norm = (s: string) => (s || "").normalize("NFC").trim().toLowerCase();
+    const esDe = (mat: any, x: any) => (x.id_material && x.id_material === mat.id_material) || norm(x.material) === norm(mat.nombre);
+
+    const creadas: any[] = [];
+    const canceladas: string[] = [];
+    const nuevas: any[] = [];
+    for (const mat of materiales) {
+      const f = formatoAPedir(mat, lotesDe[mat.id_material] || []);
+      const autoPendiente = solicitudes.filter((s: any) => esDe(mat, s) && s.solicitante === SOLICITANTE_AUTO && s.estado === "Pendiente");
+      if (!f) {
+        // Ya no está bajo mínimo (se ha recontado o ha llegado material): la
+        // automática que aún no se ha llevado a un pedido sobra.
+        canceladas.push(...autoPendiente.map((s: any) => s.id_solicitud));
+        continue;
+      }
+      if (solicitudes.some((s: any) => esDe(mat, s) && ESTADOS_SOL_ACTIVOS.includes(s.estado))) continue;
+      if (lineas.some((l: any) => esDe(mat, l) && l.estado_linea !== "Recibido" && pedidoVivo.has(l.pedido))) continue;
+      // Si Gestión rechazó o canceló la automática, no se vuelve a crear hasta
+      // que el stock de ese material se mueva después de aquello.
+      const descartadas = solicitudes.filter((s: any) => esDe(mat, s) && s.solicitante === SOLICITANTE_AUTO && ["Rechazado", "Cancelado"].includes(s.estado));
+      if (descartadas.length) {
+        const ultimaDescartada = descartadas.map(fechaDescartada).sort().pop();
+        const { data: mov } = await supabaseAdmin.from("movimientos").select("fecha")
+          .eq("id_material", mat.id_material).gt("fecha", ultimaDescartada).limit(1);
+        if (!mov || !mov.length) continue;
+      }
+      const u = mat.unidad ? ` ${mat.unidad}` : "";
+      nuevas.push({
+        id_solicitud: genId("SOL"), material: mat.nombre, id_material: mat.id_material, tipo: "Material",
+        cantidad_solicitada: f.cantidad, solicitante: SOLICITANTE_AUTO, estado: "Pendiente",
+        motivo: `Stock bajo mínimo: quedan ${f.stock}${u} (mínimo ${f.minimo}` +
+          (f.sinOptimo ? `; sin óptimo por encima del mínimo: se pide lo justo para superarlo)` : `, óptimo ${f.optimo})`),
+      });
+    }
+    if (nuevas.length) {
+      const { data, error } = await supabaseAdmin.from("solicitudes").insert(nuevas).select();
+      if (error) return jsonError(`No se pudieron crear las solicitudes: ${error.message}`, 400);
+      creadas.push(...(data || []));
+    }
+    for (const id of canceladas) {
+      const { data } = await supabaseAdmin.from("solicitudes").update({ estado: "Cancelado" })
+        .eq("id_solicitud", id).eq("estado", "Pendiente").select().maybeSingle();
+      if (data) await marcarDescartada(supabaseAdmin, data);
+    }
+    return jsonOk({ creadas, canceladas });
+  } catch (e) {
+    return jsonError((e as Error).message || "Error revisando el stock", 500);
+  }
+}
+
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
@@ -83,6 +194,7 @@ Deno.serve(async (req) => {
     if (!idSolicitud) return jsonError("id_solicitud es obligatorio", 400);
     const { data, error } = await supabaseAdmin.from("solicitudes").update({ estado: "Rechazado" }).eq("id_solicitud", idSolicitud).select().single();
     if (error) return jsonError(`No se pudo rechazar: ${error.message}`, 400);
+    if (data) await marcarDescartada(supabaseAdmin, data);
     if (!data) return jsonError(`No se encontró la solicitud "${idSolicitud}"`, 404);
     return jsonOk({ solicitud: data });
   }
@@ -126,6 +238,12 @@ Deno.serve(async (req) => {
     }).eq("id_solicitud", idSolicitud).select().single();
     if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
     return jsonOk({ solicitud: data, stock });
+  }
+
+  if (accion === "sincronizar_stock_minimo") {
+    const { error: authError, supabaseAdmin } = await requireAdminOrGestor(req);
+    if (authError) return authError;
+    return await sincronizarStockMinimo(supabaseAdmin);
   }
 
   const { error: authError, supabaseAdmin } = await requireStaff(req);
@@ -181,6 +299,7 @@ Deno.serve(async (req) => {
     if (!actual) return jsonError("Solicitud no encontrada", 404);
     if (actual.estado !== "Pendiente") return jsonError("Solo se pueden cancelar solicitudes Pendientes", 400);
     const { data, error } = await supabaseAdmin.from("solicitudes").update({ estado: "Cancelado" }).eq("id_solicitud", idSolicitud).select().single();
+    if (data) await marcarDescartada(supabaseAdmin, data);
     if (error) return jsonError(`No se pudo cancelar: ${error.message}`, 400);
     return jsonOk({ solicitud: data });
   }
