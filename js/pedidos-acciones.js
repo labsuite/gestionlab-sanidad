@@ -133,19 +133,26 @@ async function guardarCompraAparte() {
 // después de pedir el presupuesto, y a la casa comercial no le importa. Esas
 // líneas quedan marcadas por gestionar-linea-pedido y salen en un apartado
 // aparte del detalle, porque hay que solicitarlas por separado. A partir de
-// "Presupuesto aprobado" el pedido está cerrado en firme y ya no aparece aquí.
-function _pedidosQueAdmitenLineas() {
-  return DATA.pedidos.filter(p => p.Estado === 'Abierto' || p.Estado === 'Presupuesto solicitado');
+// "Presupuesto aprobado" el pedido está cerrado en firme y en general ya no
+// aparece aquí. Excepción (2026-12-01): una SOLICITUD sí se puede meter en un
+// pedido con el presupuesto aprobado (`conAprobados`), previa confirmación —
+// a veces llega una petición cuando el pedido aún no se ha hecho y conviene
+// juntarla. Entra también como "pendiente de pedir presupuesto".
+function _pedidosQueAdmitenLineas(conAprobados = false) {
+  return DATA.pedidos.filter(p => p.Estado === 'Abierto' || p.Estado === 'Presupuesto solicitado'
+    || (conAprobados && p.Estado === 'Presupuesto aprobado'));
 }
 
 function _avisoPedidoPresupuestoSolicitado(p) {
-  return p.Estado === 'Presupuesto solicitado'
-    ? ` · <span style="color:var(--warning)">presupuesto ya solicitado — irá aparte</span>`
-    : '';
+  if (p.Estado === 'Presupuesto solicitado')
+    return ` · <span style="color:var(--warning)">presupuesto ya solicitado — irá aparte</span>`;
+  if (p.Estado === 'Presupuesto aprobado')
+    return ` · <span style="color:var(--danger,#dc2626)">presupuesto ya aprobado — irá aparte</span>`;
+  return '';
 }
 
 async function solicitudAPedido(solId) {
-  const pedidosAbiertos = _pedidosQueAdmitenLineas();
+  const pedidosAbiertos = _pedidosQueAdmitenLineas(true);
   if (!pedidosAbiertos.length) {
     const sol = DATA.solicitudes.find(s => s.ID_Solicitud === solId);
     if (sol) _pendingSolicitudParaPedido = { tipo: 'sol', solId, matNombre: sol.Material, cantidad: sol.Cantidad_Solicitada };
@@ -166,6 +173,10 @@ async function confirmarSolicitudAPedido(pedidoId) {
   const pedido = DATA.pedidos.find(p => p.ID_Pedido === pedidoId);
   const sol    = DATA.solicitudes.find(s => s.ID_Solicitud === solId);
   if (!pedido || !sol) { showToast('Error al añadir al pedido', 'error'); return; }
+  if (pedido.Estado === 'Presupuesto aprobado' && !confirm(
+    `El pedido "${pedido.Nombre_Lista}" ya tiene el presupuesto aprobado.\n\n` +
+    `"${sol.Material}" no va en ese presupuesto: quedará en el apartado «Pendientes de pedir presupuesto» del pedido ` +
+    `y tendrás que pedírselo aparte a la casa comercial.\n\n¿Añadirlo igualmente?`)) return;
   showLoading('Añadiendo al pedido...');
   try {
     const { linea } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'crear', pedido: pedidoId, id_solicitud: solId });
@@ -343,8 +354,13 @@ async function marcarPresupuestoSolicitado(pedidoId) {
   if (!confirm(`¿Ya le has pedido presupuesto a la casa comercial de ${pendientes.length === 1 ? 'este artículo' : 'estos ' + pendientes.length + ' artículos'}? Se juntarán con el resto del pedido.`)) return;
   showLoading('Actualizando...');
   try {
-    await callEdgeFunction('gestionar-linea-pedido', { accion: 'marcar_presupuesto_solicitado', pedido: pedidoId });
+    const res = await callEdgeFunction('gestionar-linea-pedido', { accion: 'marcar_presupuesto_solicitado', pedido: pedidoId });
     pendientes.forEach(l => { l.Presupuesto_Pendiente = 'No'; });
+    // En un pedido ya aprobado, sus solicitudes pasan a "En espera de recepción".
+    (res?.solicitudes_en_espera || []).forEach(id => {
+      const s = DATA.solicitudes.find(x => x.ID_Solicitud === id);
+      if (s) s.Estado = 'En espera de recepción';
+    });
     showToast('Presupuesto marcado como solicitado', 'success');
     verDetallePedido(pedidoId);
   } catch(e) { showToast(e.message || 'Error', 'error'); console.error(e); }

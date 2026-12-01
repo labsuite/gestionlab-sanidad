@@ -1063,7 +1063,7 @@ function verDetallePedido(pedidoId) {
           <div style="padding:10px 14px;background:var(--warning-light);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div>
               <div style="font-size:13px;font-weight:600;color:var(--warning)">⏳ Pendientes de pedir presupuesto (${lineasPendientes.length})</div>
-              <div style="font-size:11px;color:var(--text-muted);margin-top:3px;max-width:52ch">Se añadieron después de solicitar el presupuesto, así que no van en el que ya pediste: hay que solicitarlas aparte. Cuando lo hagas, márcalas y se juntan con el resto.</div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:3px;max-width:52ch">${p.Estado === 'Presupuesto solicitado' || p.Estado === 'Abierto' ? 'Se añadieron después de solicitar el presupuesto, así que no van en el que ya pediste' : 'Se añadieron con el presupuesto ya aprobado, así que no van en él'}: hay que solicitarlas aparte. Cuando lo hagas, márcalas y se juntan con el resto.</div>
             </div>
             ${puedeEditar ? `<div style="display:flex;gap:6px;flex-wrap:wrap">
               <button data-accion="pedidos.email-proveedor" class="btn btn-secondary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="abrirModalEmailPedido('${pedidoId}','pendientes')">✉️ Email de ampliación</button>

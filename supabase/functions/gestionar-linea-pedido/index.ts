@@ -221,8 +221,12 @@ Deno.serve(async (req) => {
     // ese estado: en "Abierto" todavía no se ha pedido nada, y de
     // "Presupuesto aprobado" en adelante solo se añaden líneas por la
     // excepción de la factura (anadirLineaDesdeSinMatch), que ya han llegado.
+    // Salvo (2026-12-01) una SOLICITUD metida en un pedido ya aprobado (la app
+    // pide confirmación): tampoco va en el presupuesto aprobado, así que se
+    // marca igual para que se le pida aparte a la casa comercial.
     const { data: pedidoDestino } = await supabaseAdmin.from("pedidos").select("estado").eq("id_pedido", pedidoId).maybeSingle();
-    const presupuestoPendiente = pedidoDestino?.estado === "Presupuesto solicitado";
+    const presupuestoPendiente = pedidoDestino?.estado === "Presupuesto solicitado"
+      || (pedidoDestino?.estado === "Presupuesto aprobado" && !!idSolicitud);
 
     const datos = {
       id_linea: genId("LIN"), pedido: pedidoId, material,
@@ -280,15 +284,31 @@ Deno.serve(async (req) => {
   if (accion === "marcar_presupuesto_solicitado") {
     // La usuaria ya le ha pedido a la casa comercial el presupuesto de las
     // líneas que estaban aparte: dejan de estar pendientes y se juntan con el
-    // resto del pedido. No se toca el estado del pedido (sigue en
-    // "Presupuesto solicitado", que es donde estaba).
+    // resto del pedido. No se toca el estado del pedido (sigue donde estaba).
+    // Si el pedido ya tiene el presupuesto aprobado (solicitudes metidas con
+    // confirmación), sus solicitudes pasan a "En espera de recepción", igual
+    // que las que estaban cuando se aprobó (cascadaSolicitudes de gestionar-pedido).
     const pedidoId = String(body.pedido || "").trim();
     if (!pedidoId) return jsonError("pedido es obligatorio", 400);
     const { data, error } = await supabaseAdmin.from("lineas_pedido")
       .update({ presupuesto_pendiente: false })
       .eq("pedido", pedidoId).eq("presupuesto_pendiente", true).select();
     if (error) return jsonError(`No se pudo actualizar: ${error.message}`, 400);
-    return jsonOk({ lineas: data || [] });
+
+    const solicitudesEnEspera: string[] = [];
+    const { data: ped } = await supabaseAdmin.from("pedidos").select("estado").eq("id_pedido", pedidoId).maybeSingle();
+    if (ped?.estado === "Presupuesto aprobado" || ped?.estado === "Recepción parcial") {
+      const ids = (data || [])
+        .map((l: any) => ((l.observaciones || "").match(/Desde solicitud (SOL\S+)/) || [])[1])
+        .filter(Boolean);
+      if (ids.length) {
+        const { data: sols } = await supabaseAdmin.from("solicitudes")
+          .update({ estado: "En espera de recepción" })
+          .in("id_solicitud", ids).eq("estado", "Añadida a pedido").select("id_solicitud");
+        (sols || []).forEach((s: any) => solicitudesEnEspera.push(s.id_solicitud));
+      }
+    }
+    return jsonOk({ lineas: data || [], solicitudes_en_espera: solicitudesEnEspera });
   }
 
   if (accion === "eliminar") {
