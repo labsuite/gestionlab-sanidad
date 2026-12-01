@@ -160,6 +160,7 @@ function _renderFilaSolicitud(s, rol, extraAttrs, snoozeHasta) {
         ${prov ? `<span>${prov}</span>` : ''}
         ${fechaNecesaria}
       </div>
+      ${s.Solicitante === SOLICITANTE_STOCK_AUTO && s.Motivo ? `<div class="sol-card-hint">📉 ${_escAttr(s.Motivo)}</div>` : ''}
       ${hintProv}
       ${s.Estado === 'Comprado aparte' ? _infoCompraAparte(s) : ''}
     </div>
@@ -167,6 +168,7 @@ function _renderFilaSolicitud(s, rol, extraAttrs, snoozeHasta) {
       <span class="badge ${_estadoBadge[s.Estado] || 'badge-gray'}">${s.Estado || 'Pendiente'}</span>
       <div class="row-actions">
         ${puedeGestionar && s.Estado === 'Pendiente' ? `<button class="icon-btn" title="Añadir a pedido" onclick="solicitudAPedido('${s.ID_Solicitud}')">🛒</button>` : ''}
+        ${puedeGestionar && s.Estado === 'Pendiente' && s.Solicitante === SOLICITANTE_STOCK_AUTO ? `<button class="icon-btn" title="Ya está pedido por otra vía: no volverá a salir hasta que entre stock" onclick="marcarSolicitudYaPedida('${s.ID_Solicitud}')">📦</button>` : ''}
         ${mostrarVerPedido ? `<button class="icon-btn" title="Ver pedido" onclick="verDetallePedido('${s.Lista_Pedido}')">📋</button>` : ''}
         ${puedeGestionar && s.Estado === 'Pendiente' ? `<button class="icon-btn" title="Comprado aparte (sin pedido)" onclick="openModalCompraAparte('${s.ID_Solicitud}')">🛍️</button>` : ''}
         ${puedeGestionar && s.Estado === 'Pendiente' ? `<button class="icon-btn" title="Rechazar" onclick="rechazarSolicitud('${s.ID_Solicitud}')">✕</button>` : ''}
@@ -270,9 +272,76 @@ function renderSolicitudes(filtroEstado = '') {
     : `<div style="padding:32px 16px"><div class="empty-state"><div class="empty-state-icon">📋</div><div class="empty-state-title">Sin solicitudes</div></div></div>`;
   _actualizarBadgeSolicitudes();
   _notificarCambiosSolicitudes();
+  renderAlicuotasPorPreparar();
 }
 
 function filtrarSolicitudesEstado(val) { renderSolicitudes(val || ''); }
+
+// ── Pestaña «🧪 Alícuotas por preparar» (2026-12-01) ─────────────────────────
+// Las alícuotas bajo mínimo no son una solicitud de compra: se preparan del
+// bote madre. Por eso no se guardan como solicitudes, se calculan en directo
+// (alicuotasBajoMinimo, js/config.js) y salen solas al registrar la alícuota.
+let _pestanaSolicitudes = 'solicitudes';
+function cambiarPestanaSolicitudes(p) {
+  _pestanaSolicitudes = p;
+  renderAlicuotasPorPreparar();
+}
+function verAlicuotasPorPreparar() {
+  _pestanaSolicitudes = 'alicuotas';
+  showPage('solicitudes');
+  renderAlicuotasPorPreparar();
+}
+
+function renderAlicuotasPorPreparar() {
+  const lista = document.getElementById('lista-alicuotas');
+  if (!lista) return;
+  if (!moduloActivo('material')) _pestanaSolicitudes = 'solicitudes';
+  const items = moduloActivo('material') ? alicuotasBajoMinimo() : [];
+  const badge = document.getElementById('badge-alicuotas');
+  if (badge) badge.innerHTML = items.length ? `<span class="badge badge-orange" style="font-size:10px;margin-left:4px">${items.length}</span>` : '';
+  document.querySelectorAll('#solicitudes-tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.pestana === _pestanaSolicitudes));
+  const enAlicuotas = _pestanaSolicitudes === 'alicuotas';
+  document.getElementById('alicuotas-card').style.display = enAlicuotas ? '' : 'none';
+  document.getElementById('solicitudes-card').style.display = enAlicuotas ? 'none' : '';
+  if (!items.length) {
+    lista.innerHTML = `<div style="padding:32px 16px"><div class="empty-state"><div class="empty-state-icon">🧪</div><div class="empty-state-title">Ninguna alícuota bajo mínimo</div></div></div>`;
+    return;
+  }
+  const puedePreparar = puedeHacer('editarMaterial');
+  lista.innerHTML = items.map(({ mat, grupo: g, falta, alicuotas, madres }) => {
+    const u = _escAttr(g.unidad);
+    const sitios = [...new Set(alicuotas.map(l => getNombreUbicacion(l.ID_Ubicacion)))].map(_escAttr).join(' · ');
+    const madre = madres[0];
+    const solMadre = DATA.solicitudes.find(sx => sx.Material === mat.Nombre && ['Pendiente', 'Añadida a pedido', 'En espera de recepción'].includes(sx.Estado));
+    const origen = madre
+      ? `De: ${_escAttr(getNombreUbicacion(madre.ID_Ubicacion))} (${parseFloat(madre.Stock_Local) || 0} ${_escAttr(madre.Unidad_Lote || mat.Unidad || '')})`
+      : `<span style="color:var(--danger,#dc2626)">⚠️ No queda bote madre${solMadre ? ` · ya solicitado (${_escAttr(solMadre.Estado)})` : ': hay que pedirlo'}</span>`;
+    const btn = puedePreparar && madre
+      ? `<button class="btn btn-primary" style="font-size:12px;padding:4px 12px;white-space:nowrap" onclick="prepararAlicuota('${mat.ID_Material}','${encodeURIComponent(g.unidad)}',${falta})">✂️ Preparar ${falta} ${u}</button>`
+      : '';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--border)">
+      <div style="min-width:0">
+        <div style="font-weight:600;font-size:13px">${g.stock === 0 ? '🔴 ' : ''}${_escAttr(mat.Nombre)} · ${u}</div>
+        <div style="font-size:12px;color:var(--text-soft);margin-top:2px">Quedan ${g.stock} ${u} (mínimo ${g.minimo}${g.optimo > g.minimo ? ', óptimo ' + g.optimo : ''}) · faltan <strong>${falta}</strong>${sitios ? ' · 📍 ' + sitios : ''}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${origen}</div>
+      </div>
+      ${btn}
+    </div>`;
+  }).join('');
+}
+
+// Abre el ✂️ de siempre sobre el bote madre, ya relleno con el sitio de las
+// alícuotas, la cantidad que falta y su unidad. Mínimo y óptimo, vacíos: los
+// del formato ya están en el bote existente, y se suman por formato.
+function prepararAlicuota(matId, unidadCod, falta) {
+  const unidad = decodeURIComponent(unidadCod);
+  const item = alicuotasBajoMinimo().find(x => x.mat.ID_Material === matId && x.grupo.unidad === unidad);
+  if (!item || !item.madres.length) { showToast('No queda bote madre del que prepararla', 'error'); return; }
+  openModalSubdividirLote(item.madres[0].ID);
+  const destino = item.alicuotas.find(l => l.ID_Lote_Padre === item.madres[0].ID) || item.alicuotas[0];
+  _subdivTemp = [{ idUbicacion: destino ? destino.ID_Ubicacion : '', cantidad: String(falta), unidad, stockMin: '', stockOpt: '', esteril: !!(destino && destino.Requiere_Esteril === true) }];
+  renderSubdivModal();
+}
 
 function _nCambiosSolicitudProfesor() {
   const usuario = getEffectiveUser().email || getEffectiveUser().name || '';
@@ -495,12 +564,25 @@ function generarTextoEmailPedido(pedidoId, modo) {
     const unidad = _unidadLineaPedido(l);
     return `- ${l.Material}: ${l.Cantidad_Pedida}${unidad ? ' ' + unidad : ''}`;
   }).join('\n');
-  const intro = soloPendientes
-    ? 'Os escribo para ampliar el pedido que ya os había solicitado (CIFP Manuel Antonio, departamento de Sanidade) con estos artículos adicionales:'
-    : 'Os escribo para solicitar el siguiente pedido para el CIFP Manuel Antonio (departamento de Sanidade):';
-  const cierre = soloPendientes
-    ? 'Quedo a la espera de presupuesto/confirmación de estos artículos, que podéis sumar al pedido anterior.'
-    : 'Quedo a la espera de presupuesto/confirmación.';
+  // Ampliar un pedido con el presupuesto ya aprobado es casi pedir un favor
+  // (2026-12-01): el texto lo reconoce, asume que les complica la gestión y
+  // deja que la casa comercial decida cómo tramitarlo, sin dar nada por hecho.
+  const yaAprobado = soloPendientes && ['Presupuesto aprobado', 'Recepción parcial'].includes(p.Estado);
+  const refPresupuesto = p.Numero_Presupuesto ? ` (presupuesto ${p.Numero_Presupuesto})` : '';
+  let intro, cierre;
+  if (yaAprobado) {
+    intro = `Sé que el pedido${refPresupuesto} ya tiene el presupuesto aprobado y está en marcha, así que esto es más un favor que otra cosa. ` +
+      'Nos han surgido unos artículos más y he pensado que quizá podríais sumarlos a ese mismo pedido:';
+    cierre = 'Soy consciente de que a estas alturas puede complicaros la gestión. Si no encaja, o si es mejor tramitarlo aparte ' +
+      '(con su propio presupuesto, otro envío o un plazo distinto), avisadme sin ningún problema y lo hacemos como mejor os venga. ' +
+      'Y si podéis incluirlos, nos haríais un gran favor.';
+  } else if (soloPendientes) {
+    intro = 'Os escribo para ampliar el pedido que ya os había solicitado (CIFP Manuel Antonio, departamento de Sanidade) con estos artículos adicionales:';
+    cierre = 'Quedo a la espera de presupuesto/confirmación de estos artículos, que podéis sumar al pedido anterior.';
+  } else {
+    intro = 'Os escribo para solicitar el siguiente pedido para el CIFP Manuel Antonio (departamento de Sanidade):';
+    cierre = 'Quedo a la espera de presupuesto/confirmación.';
+  }
   return `${saludo}\n\n${intro}\n\n${cuerpoLineas}\n\n${cierre}\n\nMuchas gracias.`;
 }
 
@@ -936,7 +1018,7 @@ function verDetallePedido(pedidoId) {
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
   const docsProv = DATA.documentosProveedor.filter(d => d.Pedido === pedidoId);
   const puedeEditar  = getUserRole() === 'Administrador' || getUserRole() === 'Gestor';
-  const puedeAddLinea = ['Abierto','Presupuesto solicitado'].includes(p.Estado) && puedeEditar;
+  const puedeAddLinea = ['Abierto','Presupuesto solicitado','Presupuesto aprobado'].includes(p.Estado) && puedeEditar;
   // Líneas metidas cuando el presupuesto ya estaba solicitado: van en su propio
   // apartado hasta que se les pide presupuesto aparte (ver el bloque
   // "Pendientes de pedir presupuesto" más abajo y marcarPresupuestoSolicitado).
@@ -1053,7 +1135,7 @@ function verDetallePedido(pedidoId) {
         <div style="display:flex;gap:8px">
           ${puedeEditar && lineasSolicitadas.length ? `<button data-accion="pedidos.email-proveedor" class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="abrirModalEmailPedido('${pedidoId}')">✉️ Email al proveedor</button>` : ''}
           ${puedeEditar && ['Presupuesto aprobado','Recepción parcial'].includes(p.Estado) && lineas.some(l => l.Estado_Linea !== 'Recibido') ? `<button class="btn btn-primary" style="font-size:12px;padding:4px 12px" onclick="openModalRecepcionMasiva('${pedidoId}')">📥 Recibir albarán</button>` : ''}
-          ${puedeAddLinea ? `<button class="btn btn-secondary" onclick="openModalNuevaLinea('${pedidoId}')">+ Añadir línea</button>` : ''}
+          ${puedeAddLinea ? `<button class="btn btn-secondary" onclick="anadirLineaPedido('${pedidoId}')">+ Añadir línea</button>` : ''}
         </div>
       </div>
       <div style="padding:12px 16px">
@@ -1354,7 +1436,24 @@ function openModalNuevoPedido() {
 
 // El tipo (material fungible / servicio-equipo) se elige en cada línea, no en
 // el pedido: un equipo y sus fungibles suelen venir juntos (2026-11-19).
+// «+ Añadir línea» en un pedido con el presupuesto ya aprobado (2026-12-01):
+// con confirmación, y la línea entra como «pendiente de pedir presupuesto»
+// (fuera_de_presupuesto). La excepción de la factura (anadirLineaDesdeSinMatch)
+// abre openModalNuevaLinea directamente: sus líneas ya llegaron y no se marcan.
+let _lineaFueraDePresupuesto = false;
+function anadirLineaPedido(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const aprobado = p?.Estado === 'Presupuesto aprobado';
+  if (aprobado && !confirm(
+    `El pedido "${p.Nombre_Lista}" ya tiene el presupuesto aprobado.\n\n` +
+    `Lo que añadas no va en ese presupuesto: quedará en el apartado «Pendientes de pedir presupuesto» ` +
+    `y tendrás que pedírselo aparte a la casa comercial.\n\n¿Añadir una línea igualmente?`)) return;
+  openModalNuevaLinea(pedidoId);
+  _lineaFueraDePresupuesto = aprobado;
+}
+
 function openModalNuevaLinea(pedidoId) {
+  _lineaFueraDePresupuesto = false;
   sv('linea-pedido-id', pedidoId);
   // Se dejan limpias las dos secciones, por si se cambia de tipo a medias.
   sv('linea-servicio-desc', '');

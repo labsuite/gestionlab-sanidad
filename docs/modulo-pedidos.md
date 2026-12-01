@@ -76,7 +76,7 @@ En «🤖 Factura y datos leídos», los precios de las líneas emparejadas sale
 `Abierto` → `Presupuesto solicitado` → `Presupuesto aprobado` → `Recepción parcial` → `Recepción completa` → `Archivado`
 - "Recepción parcial" y "Recepción completa": solo automáticos, nunca manuales
 - Archivado: al tramitar el pedido (enviado a Trebello o hoja enviada a secretaría), en cualquier estado — ver "Tramitar = terminar" más abajo
-- "+ Añadir línea" (`puedeAddLinea` en `pedidos-render.js`): permitido en `Abierto` y `Presupuesto solicitado` — en la práctica se pueden seguir añadiendo artículos mientras se espera el presupuesto. A partir de `Presupuesto aprobado` el pedido se considera cerrado en firme.
+- "+ Añadir línea" (`puedeAddLinea` en `pedidos-render.js`): permitido en `Abierto`, `Presupuesto solicitado` y, desde 2026-12-01, `Presupuesto aprobado` con confirmación (`anadirLineaPedido`; la línea entra como pendiente de pedir presupuesto, ver más abajo). De `Recepción parcial` en adelante, no.
 
 ## Añadir artículos con el presupuesto ya solicitado (2026-09-21)
 
@@ -114,13 +114,19 @@ se pidió** — hay que solicitarlo por separado. La app lo refleja así:
 
 Migración: `scripts/migrar_presupuesto_pendiente.py` (ya ejecutada).
 
-### Solicitudes y stock bajo mínimo en un pedido ya aprobado (2026-12-01)
+### Solicitudes, stock bajo mínimo y «+ Añadir línea» en un pedido ya aprobado (2026-12-01)
 
 Desde **Solicitudes** y desde **stock bajo mínimo** (lo bajo mínimo suele ser urgente)
 también se ofrecen los pedidos en `Presupuesto aprobado`: `solicitudAPedido` y
 `solicitudStockAPedido` llaman a `_pedidosQueAdmitenLineas(true)`, la opción avisa en
 rojo "presupuesto ya aprobado — irá aparte" y `_confirmarPedidoAprobado` pide
-confirmación antes de añadirla.
+confirmación antes de añadirla. El **✉️ Email de ampliación** de un pedido ya aprobado
+(o en recepción parcial) cambia de texto: reconoce que es casi un favor, que entendemos que
+les complica la gestión, y ofrece tramitarlo aparte si no encaja (`generarTextoEmailPedido`,
+`yaAprobado`). El botón **+ Añadir línea** del detalle sale también
+en ese estado: `anadirLineaPedido` confirma y manda `fuera_de_presupuesto`
+(`_lineaFueraDePresupuesto`); la excepción de la factura abre el modal directamente
+y sus líneas no se marcan.
 
 - La línea entra con `presupuesto_pendiente = true` (`crear` lo pone si el pedido está
   aprobado **y** la línea viene de una solicitud o trae `fuera_de_presupuesto: true`,
@@ -597,15 +603,26 @@ como mucho cada 2 min por pestaña) → `gestionar-solicitud` acción `sincroniz
 - **Cantidad** = óptimo − stock. Si el óptimo no está por encima del mínimo, lo justo para
   superar el mínimo (mínimo + 1 − stock). El `motivo` dice cuánto queda, el mínimo y el óptimo.
 - **No se crea** si el material ya tiene una solicitud activa (`Pendiente`, `Añadida a pedido`,
-  `En espera de recepción`) o una línea sin recibir en un pedido no archivado (por
-  `id_material` o por nombre).
+  `En espera de recepción`) o una línea sin recibir en **cualquier** pedido, también uno
+  «Archivado» (= tramitado, no recibido), por `id_material` o por nombre.
 - Se crean con `solicitante = 'Automática · stock bajo mínimo'` (`SOLICITANTE_AUTO` /
   `SOLICITANTE_STOCK_AUTO`): es la marca, no hay columna propia (así no hubo migración).
 - Si una automática sigue **Pendiente** y el material ya no está bajo mínimo, se **cancela**
   sola.
-- Si Gestión **rechaza o cancela** una automática, no se vuelve a crear hasta que haya un
-  **movimiento de stock** de ese material posterior. Como la tabla no guarda cuándo se rechazó,
-  `rechazar`, `cancelar` y la cancelación automática dejan `[Descartada:<ISO>]` en
-  `observaciones` (`marcarDescartada`).
+- **📦 Ya está pedido** (botón de la fila, solo en automáticas pendientes; acción `ya_pedido`):
+  para lo pedido por otra vía (Trebello directo, por teléfono, una línea con otro nombre). La
+  cancela y **no vuelve a salir hasta que entre stock** de ese material (movimiento `Entrada`:
+  recepción, compra aparte…), aunque siga bajando mientras llega. Sin eso, se repediría y
+  sobraría stock. Lo mismo al **rechazarla o cancelarla** a mano.
+- Como la tabla no guarda cuándo se descartó, se deja en `observaciones`
+  (`marcarDescartada`): `[Descartada:<ISO>]` para lo anterior (bloquea hasta una Entrada) y
+  `[Sobraba:<ISO>]` cuando la cancela la app porque el material se recuperó (no bloquea).
+- **Alícuotas** (formatos con otra `unidad_lote`): no generan solicitud. Salen en la pestaña
+  **🧪 Alícuotas por preparar** de Solicitudes, calculada en directo
+  (`alicuotasBajoMinimo()` en `js/config.js`, `renderAlicuotasPorPreparar()` en
+  `js/pedidos-render.js`): cuánto queda, cuánto falta y de qué bote madre sale. **✂️ Preparar**
+  (con `editarMaterial`) abre la subdivisión de siempre sobre el bote madre, ya rellena con el
+  sitio, la cantidad y la unidad, y **sin mínimo ni óptimo** (los del formato ya están en el
+  bote existente; si se repitieran, se sumarían). Al registrarla, sale sola de la lista.
 - El aviso 📉 del panel principal (ver «Visibilidad de notificaciones» en
   `docs/patrones-ui.md`) lista lo bajo mínimo sin pedir y lleva cada solicitud a un pedido.

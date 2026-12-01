@@ -57,6 +57,20 @@ async function rechazarSolicitud(solId) {
   hideLoading();
 }
 
+// Automática de algo que ya está pedido por otra vía: no vuelve hasta que entre stock.
+async function marcarSolicitudYaPedida(solId) {
+  const idx = DATA.solicitudes.findIndex(s => s.ID_Solicitud === solId);
+  if (idx === -1) return;
+  if (!confirm(`¿"${DATA.solicitudes[idx].Material}" ya está pedido por otra vía?\n\nSe quita esta solicitud y no volverá a salir hasta que entre stock de este material.`)) return;
+  showLoading('Actualizando...');
+  try {
+    const { solicitud } = await callEdgeFunction('gestionar-solicitud', { accion: 'ya_pedido', id_solicitud: solId });
+    DATA.solicitudes[idx] = { ...DATA.solicitudes[idx], ..._solicitudSbToObj(solicitud) };
+    showToast('Marcada como ya pedida', 'success'); renderSolicitudes(); _refrescarAvisosSolicitudes();
+  } catch(e) { showToast(e.message || 'Error', 'error'); }
+  hideLoading();
+}
+
 async function cancelarSolicitud(solId) {
   if (!confirm('¿Cancelar esta solicitud? Se marcará como Cancelada.')) return;
   const idx = DATA.solicitudes.findIndex(s => s.ID_Solicitud === solId);
@@ -369,6 +383,7 @@ async function guardarLineaPedido() {
       observaciones: obs, precio_unitario: precio, id_equipo: equipoId, unidad: unidadLinea,
       sin_inventario: !esServicio && document.getElementById('linea-sin-inventario').checked,
       tipo_linea: tipoLinea, id_intervencion: idIntervencion,
+      fuera_de_presupuesto: _lineaFueraDePresupuesto,
     });
     DATA.lineasPedido.push(_lineaPedidoSbToObj(linea));
     if (idIntervencion) await _refrescarIntervencion(idIntervencion); // coste y estado sincronizados

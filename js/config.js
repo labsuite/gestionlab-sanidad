@@ -303,6 +303,43 @@ function gruposStockMaterial(mat) {
   return orden.map(u => grupos[u]);
 }
 
+/**
+ * Formato "de compra" bajo mínimo: el grupo con la unidad del propio material.
+ * Es lo único que se pide a la casa comercial (solicitudes automáticas). Los
+ * demás formatos son alícuotas (goteros sacados de una botella): no se compran,
+ * se preparan — ver alicuotasBajoMinimo(). Devuelve el grupo o null.
+ */
+function formatoCompraBajoMinimo(mat) {
+  const u0 = (mat.Unidad || '').trim();
+  return gruposStockMaterial(mat).find(g => g.unidad === u0 && g.minimo > 0 && g.stock <= g.minimo) || null;
+}
+
+/**
+ * Alícuotas bajo mínimo, para la pestaña «🧪 Alícuotas por preparar» de
+ * Solicitudes (2026-12-01). Se calcula en directo: al registrar la alícuota
+ * (✂️ subdividir) sube el stock y sale sola de la lista. `falta` = hasta el
+ * óptimo del formato (o lo justo para superar el mínimo si no hay óptimo útil).
+ * `madres`: botes con stock de otro formato, primero el bote del que salieron.
+ */
+function alicuotasBajoMinimo() {
+  const res = [];
+  DATA.material.forEach(mat => {
+    const u0 = (mat.Unidad || '').trim();
+    gruposStockMaterial(mat).forEach(g => {
+      if (g.unidad === u0 || !(g.minimo > 0 && g.stock <= g.minimo)) return;
+      const lotes = getMatUbics(mat.ID_Material);
+      const formato = l => (l.Unidad_Lote || mat.Unidad || '').trim();
+      const alicuotas = lotes.filter(l => formato(l) === g.unidad);
+      const padres = new Set(alicuotas.map(l => l.ID_Lote_Padre).filter(Boolean));
+      const madres = lotes.filter(l => formato(l) !== g.unidad && (parseFloat(l.Stock_Local) || 0) > 0)
+        .sort((a, b) => (padres.has(b.ID) ? 1 : 0) - (padres.has(a.ID) ? 1 : 0));
+      const objetivo = g.optimo > g.minimo ? g.optimo : g.minimo + 1;
+      res.push({ mat, grupo: g, falta: Math.max(1, Math.ceil(objetivo - g.stock)), alicuotas, madres });
+    });
+  });
+  return res;
+}
+
 /** True si ALGÚN formato del material (grupo por unidad) está por debajo de su propio mínimo */
 function stockBajoMinimo(mat) {
   return gruposStockMaterial(mat).some(g => g.minimo > 0 && g.stock <= g.minimo);

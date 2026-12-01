@@ -94,12 +94,16 @@ function formatoAPedir(mat: any, lotes: any[]) {
 
 // La tabla no guarda cuándo se rechazó o canceló una solicitud: en las
 // automáticas se deja en observaciones, como el [Recibido:…] de los pedidos.
-async function marcarDescartada(supabaseAdmin: any, sol: any) {
+// [Descartada:…] = la descartó Gestión (rechazar, cancelar, «📦 Ya está
+// pedido»): no vuelve hasta que ENTRE stock de ese material, porque lo normal
+// es que ya esté pedido por otra vía y repedirlo dejaría demasiado stock.
+// [Sobraba:…] = la canceló la app porque el material se recuperó: no bloquea.
+async function marcarDescartada(supabaseAdmin: any, sol: any, marca = "Descartada", nota = "") {
   if (sol.solicitante !== SOLICITANTE_AUTO) return;
-  const obs = `${sol.observaciones ? sol.observaciones + " " : ""}[Descartada:${new Date().toISOString()}]`;
+  const obs = `${sol.observaciones ? sol.observaciones + " " : ""}${nota ? nota + " " : ""}[${marca}:${new Date().toISOString()}]`;
   await supabaseAdmin.from("solicitudes").update({ observaciones: obs }).eq("id_solicitud", sol.id_solicitud);
 }
-const fechaDescartada = (s: any) => ((s.observaciones || "").match(/\[Descartada:([^\]]+)\]/) || [])[1] || s.fecha || "";
+const fechaDescartada = (s: any) => ((s.observaciones || "").match(/\[Descartada:([^\]]+)\]/) || [])[1] || "";
 
 async function todas(supabaseAdmin: any, tabla: string, columnas: string) {
   const filas: any[] = [];
@@ -113,16 +117,14 @@ async function todas(supabaseAdmin: any, tabla: string, columnas: string) {
 
 async function sincronizarStockMinimo(supabaseAdmin: any) {
   try {
-    const [materiales, lotes, solicitudes, lineas, pedidos] = await Promise.all([
+    const [materiales, lotes, solicitudes, lineas] = await Promise.all([
       todas(supabaseAdmin, "material", "id_material,nombre,unidad,stock_actual,stock_minimo,stock_optimo"),
       todas(supabaseAdmin, "material_ubicaciones", "id_material,unidad_lote,stock_local,stock_minimo_local,stock_optimo_local"),
       todas(supabaseAdmin, "solicitudes", "id_solicitud,material,id_material,estado,solicitante,fecha,observaciones"),
       todas(supabaseAdmin, "lineas_pedido", "material,id_material,estado_linea,pedido"),
-      todas(supabaseAdmin, "pedidos", "id_pedido,estado"),
     ]);
     const lotesDe: Record<string, any[]> = {};
     for (const l of lotes) (lotesDe[l.id_material] ||= []).push(l);
-    const pedidoVivo = new Set(pedidos.filter((p: any) => p.estado !== "Archivado").map((p: any) => p.id_pedido));
     const norm = (s: string) => (s || "").normalize("NFC").trim().toLowerCase();
     const esDe = (mat: any, x: any) => (x.id_material && x.id_material === mat.id_material) || norm(x.material) === norm(mat.nombre);
 
@@ -139,14 +141,17 @@ async function sincronizarStockMinimo(supabaseAdmin: any) {
         continue;
       }
       if (solicitudes.some((s: any) => esDe(mat, s) && ESTADOS_SOL_ACTIVOS.includes(s.estado))) continue;
-      if (lineas.some((l: any) => esDe(mat, l) && l.estado_linea !== "Recibido" && pedidoVivo.has(l.pedido))) continue;
-      // Si Gestión rechazó o canceló la automática, no se vuelve a crear hasta
-      // que el stock de ese material se mueva después de aquello.
-      const descartadas = solicitudes.filter((s: any) => esDe(mat, s) && s.solicitante === SOLICITANTE_AUTO && ["Rechazado", "Cancelado"].includes(s.estado));
-      if (descartadas.length) {
-        const ultimaDescartada = descartadas.map(fechaDescartada).sort().pop();
+      // Línea sin recibir en CUALQUIER pedido: también en uno «Archivado», que
+      // es uno ya tramitado (Trebello o secretaría), no uno recibido.
+      if (lineas.some((l: any) => esDe(mat, l) && l.estado_linea !== "Recibido")) continue;
+      // Si Gestión descartó la automática, no se vuelve a crear hasta que entre
+      // stock de ese material (movimiento «Entrada»: recepción, compra aparte…).
+      const ultimaDescartada = solicitudes
+        .filter((s: any) => esDe(mat, s) && s.solicitante === SOLICITANTE_AUTO && ["Rechazado", "Cancelado"].includes(s.estado))
+        .map(fechaDescartada).filter(Boolean).sort().pop();
+      if (ultimaDescartada) {
         const { data: mov } = await supabaseAdmin.from("movimientos").select("fecha")
-          .eq("id_material", mat.id_material).gt("fecha", ultimaDescartada).limit(1);
+          .eq("id_material", mat.id_material).eq("tipo", "Entrada").gt("fecha", ultimaDescartada).limit(1);
         if (!mov || !mov.length) continue;
       }
       const u = mat.unidad ? ` ${mat.unidad}` : "";
@@ -165,7 +170,7 @@ async function sincronizarStockMinimo(supabaseAdmin: any) {
     for (const id of canceladas) {
       const { data } = await supabaseAdmin.from("solicitudes").update({ estado: "Cancelado" })
         .eq("id_solicitud", id).eq("estado", "Pendiente").select().maybeSingle();
-      if (data) await marcarDescartada(supabaseAdmin, data);
+      if (data) await marcarDescartada(supabaseAdmin, data, "Sobraba");
     }
     return jsonOk({ creadas, canceladas });
   } catch (e) {
@@ -238,6 +243,23 @@ Deno.serve(async (req) => {
     }).eq("id_solicitud", idSolicitud).select().single();
     if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
     return jsonOk({ solicitud: data, stock });
+  }
+
+  if (accion === "ya_pedido") {
+    // Una automática de algo que ya está pedido por otra vía (Trebello, por
+    // teléfono, en un pedido con otro nombre…): se cancela y no vuelve a salir
+    // hasta que entre stock de ese material.
+    const { error: authError, supabaseAdmin } = await requireAdminOrGestor(req);
+    if (authError) return authError;
+    const idSolicitud = String(body.id_solicitud || "").trim();
+    const { data: actual } = await supabaseAdmin.from("solicitudes").select("*").eq("id_solicitud", idSolicitud).maybeSingle();
+    if (!actual) return jsonError(`No se encontró la solicitud "${idSolicitud}"`, 404);
+    if (actual.solicitante !== SOLICITANTE_AUTO || actual.estado !== "Pendiente") return jsonError("Solo para solicitudes automáticas pendientes", 400);
+    const { data, error } = await supabaseAdmin.from("solicitudes").update({ estado: "Cancelado" }).eq("id_solicitud", idSolicitud).select().single();
+    if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+    await marcarDescartada(supabaseAdmin, data, "Descartada", "Ya estaba pedido.");
+    const { data: final } = await supabaseAdmin.from("solicitudes").select("*").eq("id_solicitud", idSolicitud).single();
+    return jsonOk({ solicitud: final || data });
   }
 
   if (accion === "sincronizar_stock_minimo") {
