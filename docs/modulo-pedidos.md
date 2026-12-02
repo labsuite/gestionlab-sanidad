@@ -148,6 +148,30 @@ y sus líneas no se marcan.
 
 Búsqueda de solicitud origen: 2 intentos — por ID en Observaciones ("Desde solicitud SOL-xxx"), luego por pedidoId+nombre normalizado. **No hay intento 3** (eliminado por riesgo de vincular la solicitud equivocada).
 
+### «Recibir albarán»: material escrito de otra forma, buscador y líneas repetidas (2026-12-01)
+
+- **El mismo material escrito de otra forma.** Una línea sin `id_material` solo se reconocía
+  con el nombre **exacto** del catálogo: «Puntas de micropipeta, 1000 uL» frente a «Puntas
+  micropipeta, 1000uL» salía como «no está en el catálogo». Ahora se compara además una
+  clave sin mayúsculas, tildes, signos ni espacios, µ = u y sin palabras vacías
+  (`claveNombreMaterial`, en `js/pedidos-render.js` y en `_shared/material.ts`: **misma lista
+  de palabras en los dos**). Solo enlaza si **un** material tiene esa clave: con duplicados en
+  el catálogo (había dos «puntas de 200 µL») no se adivina. Lo usan `_materialDeLinea`,
+  `buscarMaterialPorNombre` (recepción) y `resolverIdMaterial` (al crear líneas y solicitudes).
+- **🔗 Ya está en el catálogo.** Lo que sigue sin reconocerse ofrece en el modal sugerencias
+  (`sugerenciasMaterialPorNombre`: comparten la mitad o más de las palabras, sin plurales)
+  y un buscador para elegir su material (`_recmasVincular`). Se manda `id_material` con la
+  línea y el servidor la deja enlazada. Solo si es de verdad nuevo se pide la ficha.
+- **El cliente manda siempre `id_material`** en `recepcion_masiva` (el elegido o el
+  reconocido), y el servidor lo usa en vez de volver a buscarlo por nombre.
+- **Buscador** arriba del modal (`_recmasFiltrar`): oculta lo que no coincide; lo marcado
+  sigue marcado.
+- **Líneas repetidas** (lo pedido y lo añadido después, mismo material y unidad) salen como
+  **un artículo** con la suma: «Pedido 6 (4 + 2, pedidas por separado)» (`_recmasGrupos`).
+  Al confirmar, `_repartirEntreLineas` reparte lo recibido y sus sitios: cada línea se llena
+  hasta lo que le falta, por orden, y la última se lleva lo que sobre. En la ficha del pedido
+  siguen siendo dos líneas.
+
 ## Documentación de pedido — checkboxes
 - `Doc_Hoja_Generada` (col N) — hoja de pedido generada
 - ~~`Doc_Hoja_Completada`~~ — eliminado (sobraba)

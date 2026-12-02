@@ -462,7 +462,41 @@ function _materialDeLinea(l) {
     const porId = DATA.material.find(m => m.ID_Material === l.ID_Material);
     if (porId) return porId;
   }
-  return DATA.material.find(m => m.Nombre === l.Material || l.Material.startsWith(m.Nombre));
+  return DATA.material.find(m => m.Nombre === l.Material || l.Material.startsWith(m.Nombre))
+    || materialPorClaveNombre(l.Material);
+}
+
+// ── Mismo material escrito de otra forma (2026-12-01) ────────────────────────
+// «Puntas de micropipeta, 1000 uL» y «Puntas micropipeta, 1000uL» son lo mismo,
+// pero la comparación exacta no lo veía y «Recibir albarán» las daba por «no
+// están en el catálogo». La clave ignora mayúsculas, tildes, µ/u, signos,
+// espacios y palabras vacías. Solo vale si UN material tiene esa clave: si hay
+// dos (duplicados en el catálogo), no se adivina. Espejo en el servidor:
+// claveNombreMaterial() en supabase/functions/_shared/material.ts — misma lista.
+const _PALABRAS_VACIAS_MAT = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'para', 'con', 'y', 'en']);
+function _palabrasNombreMaterial(s) {
+  return String(s || '').toLowerCase().replace(/[µμ]/g, 'u').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .split(/[^a-z0-9]+/).filter(w => w && !_PALABRAS_VACIAS_MAT.has(w));
+}
+function claveNombreMaterial(s) { return _palabrasNombreMaterial(s).join(''); }
+function materialPorClaveNombre(nombre) {
+  const k = claveNombreMaterial(nombre);
+  if (!k) return null;
+  const iguales = DATA.material.filter(m => claveNombreMaterial(m.Nombre) === k);
+  return iguales.length === 1 ? iguales[0] : null;
+}
+// Materiales del catálogo que se parecen (comparten la mitad o más de las palabras,
+// sin plurales). Para proponer «¿es este?», nunca para enlazar solo.
+function sugerenciasMaterialPorNombre(nombre, n = 3) {
+  const raiz = w => w.length > 3 ? w.replace(/(es|s)$/, '') : w;
+  const toks = s => new Set(_palabrasNombreMaterial(s).filter(w => w.length > 1).map(raiz));
+  const tl = toks(nombre);
+  if (!tl.size) return [];
+  return DATA.material.map(m => {
+    const tm = toks(m.Nombre);
+    let c = 0; tl.forEach(t => { if (tm.has(t)) c++; });
+    return { m, s: c / tl.size };
+  }).filter(x => x.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, n).map(x => x.m);
 }
 
 // Unidad de una línea: la elegida al pedirla (si el material tenía varios
@@ -1446,7 +1480,88 @@ function openModalEstadoPedido(pedidoId) {
 // tocando de uno en uno los que figuran en el papel. Es una confirmación activa:
 // nada se da por recibido porque sí (antes venían todos con la cantidad
 // pendiente puesta y había que acordarse de poner 0 en lo que no venía).
+// Líneas sin enlazar al catálogo a las que, en «Recibir albarán», se les ha dicho
+// cuál es su material («🔗 Ya está en el catálogo»): ID_Linea → ID_Material. Se
+// manda con la recepción y el servidor deja la línea enlazada.
+let _recmasVinculos = {};
+// Líneas del mismo material (y unidad) que se pidieron por separado —lo pedido y
+// lo añadido después— salen en «Recibir albarán» como UN artículo, porque llegan
+// juntas (2026-12-01). ID de la primera línea → IDs de todas las del grupo. Al
+// guardar, lo recibido se reparte entre ellas (_repartirEntreLineas).
+let _recmasGrupos = {};
+
+function _recmasClaveGrupo(l) {
+  if ((l.Tipo_Linea || 'Material') !== 'Material') return 'L:' + l.ID_Linea;
+  const mat = _materialDeLinea(l);
+  return (mat ? 'M:' + mat.ID_Material : 'N:' + claveNombreMaterial(l.Material)) + '|' + claveNombreMaterial(_unidadLineaPedido(l));
+}
+
+// Buscador del albarán: oculta los artículos que no coinciden (los marcados siguen marcados).
+function _recmasFiltrar(q) {
+  const palabras = _palabrasNombreMaterial(q);
+  let visibles = 0;
+  document.querySelectorAll('#recmas-tabla-contenedor .recmas-item').forEach(item => {
+    const k = claveNombreMaterial(item.querySelector('.recmas-item-nombre')?.textContent || '');
+    const ver = !palabras.length || palabras.every(w => k.includes(w));
+    item.style.display = ver ? '' : 'none';
+    if (ver) visibles++;
+  });
+  const nada = document.getElementById('recmas-sin-resultados');
+  if (nada) nada.style.display = visibles ? 'none' : '';
+}
+
+function _recmasHtmlVincular(l) {
+  const id = l.ID_Linea;
+  const sug = sugerenciasMaterialPorNombre(l.Material);
+  return `<div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">⚠ No está enlazado al catálogo. <strong>Si ya lo tienes inventariado</strong> (quizá con otro nombre), elígelo aquí; si es nuevo, al confirmar se te pedirá su ficha (o márcalo 🚫 Sin inventario).</div>
+    ${sug.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">${sug.map(m =>
+      `<button type="button" class="btn btn-secondary" style="font-size:11px;padding:3px 8px" onclick="_recmasVincular('${id}','${m.ID_Material}')">🔗 ${_escAttr(m.Nombre)}</button>`).join('')}</div>` : ''}
+    <div class="search-material-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" placeholder="Ya está en el catálogo: buscarlo…" autocomplete="off" oninput="_recmasBuscarVinculo('${id}', this.value)">
+      <div class="autocomplete-list" id="recmas-vinc-lista-${id}"></div>
+    </div>`;
+}
+
+function _recmasBuscarVinculo(lineaId, q) {
+  const list = document.getElementById('recmas-vinc-lista-' + lineaId);
+  if (!list) return;
+  const palabras = _palabrasNombreMaterial(q);
+  if (!palabras.length) { list.classList.remove('open'); return; }
+  const res = DATA.material.filter(m => {
+    const k = claveNombreMaterial(m.Nombre);
+    return palabras.every(w => k.includes(w));
+  }).slice(0, 8);
+  if (!res.length) { list.classList.remove('open'); return; }
+  list.innerHTML = res.map(m => `<div class="autocomplete-item" onclick="_recmasVincular('${lineaId}','${m.ID_Material}')">
+      <div><div class="autocomplete-item-name">${_escAttr(m.Nombre)}</div><div class="autocomplete-item-meta">${_escAttr(m.ID_Material)} · ${_escAttr(getStockLabel(m))}</div></div>
+    </div>`).join('');
+  list.classList.add('open');
+}
+
+function _recmasVincular(lineaId, matId) {
+  const l = DATA.lineasPedido.find(x => x.ID_Linea === lineaId);
+  const mat = DATA.material.find(m => m.ID_Material === matId);
+  const wrap = document.getElementById('recmas-ubicwrap-' + lineaId);
+  if (!l || !mat || !wrap) return;
+  _recmasVinculos[lineaId] = matId;
+  const lotes = getMatUbics(mat.ID_Material);
+  const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
+  wrap.innerHTML = `<div style="font-size:12px;margin-bottom:6px;color:var(--accent)">🔗 Es «<strong>${_escAttr(mat.Nombre)}</strong>» del catálogo · <a href="#" onclick="event.preventDefault();_recmasDesvincular('${lineaId}')">cambiar</a></div>
+    <div class="recmas-fila" style="margin-bottom:4px"><label>📍 ¿Dónde se guarda?</label></div>
+    ${repartoHTML('recmas-' + lineaId, { totalId: 'recmas-cant-' + lineaId, matId: mat.ID_Material, unidad: _unidadLineaPedido(l), valor: ini })}`;
+}
+
+function _recmasDesvincular(lineaId) {
+  const l = DATA.lineasPedido.find(x => x.ID_Linea === lineaId);
+  const wrap = document.getElementById('recmas-ubicwrap-' + lineaId);
+  delete _recmasVinculos[lineaId];
+  if (l && wrap) wrap.innerHTML = _recmasHtmlVincular(l);
+}
+
 function openModalRecepcionMasiva(pedidoId) {
+  _recmasVinculos = {};
+  _recmasGrupos = {};
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   // Los servicios unidos a una intervención se dan por realizados al cerrarla, y
   // un equipo sin ficha se recibe con 📥 en su línea (ahí se da de alta).
@@ -1464,10 +1579,25 @@ function openModalRecepcionMasiva(pedidoId) {
     openModal('modal-recepcion-masiva');
     return;
   }
-  cont.innerHTML = `<div class="recmas-resumen" id="recmas-resumen"></div>` + lineas.map(l => {
-    const yaRec = parseFloat(l.Cantidad_Recibida) || 0;
-    const pedida = parseFloat(l.Cantidad_Pedida) || 0;
-    const pendiente = Math.max(0, pedida - yaRec);
+  const grupos = [];
+  lineas.forEach(l => {
+    const k = _recmasClaveGrupo(l);
+    let g = grupos.find(x => x.k === k);
+    if (!g) { g = { k, lineas: [] }; grupos.push(g); }
+    g.lineas.push(l);
+  });
+  grupos.forEach(g => { _recmasGrupos[g.lineas[0].ID_Linea] = g.lineas.map(x => x.ID_Linea); });
+  const num = x => parseFloat(x) || 0;
+  cont.innerHTML = `<div class="search-input" style="margin-bottom:8px;width:100%"><span>🔍</span>
+      <input type="search" id="recmas-buscar" placeholder="Buscar en el albarán…" autocomplete="off" oninput="_recmasFiltrar(this.value)" style="width:100%"></div>
+    <div class="recmas-resumen" id="recmas-resumen"></div>
+    <div id="recmas-sin-resultados" style="display:none;text-align:center;padding:16px;color:var(--text-muted);font-size:13px">Ningún artículo pendiente coincide con la búsqueda</div>` + grupos.map(g => {
+    const l = g.lineas[0];
+    const yaRec = g.lineas.reduce((t, x) => t + num(x.Cantidad_Recibida), 0);
+    const pedida = g.lineas.reduce((t, x) => t + num(x.Cantidad_Pedida), 0);
+    const pendiente = g.lineas.reduce((t, x) => t + Math.max(0, num(x.Cantidad_Pedida) - num(x.Cantidad_Recibida)), 0);
+    const variasLineas = g.lineas.length > 1
+      ? ` (${g.lineas.map(x => num(x.Cantidad_Pedida)).join(' + ')}, pedidas por separado)` : '';
     const unidad = _unidadLineaPedido(l);
     const mat = _materialDeLinea(l);
     const esServ = l.Tipo_Linea !== 'Material';
@@ -1478,10 +1608,10 @@ function openModalRecepcionMasiva(pedidoId) {
       const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
       ubic = `<div id="recmas-ubicwrap-${id}" style="margin-top:4px"><div class="recmas-fila" style="margin-bottom:4px"><label>📍 ¿Dónde se guarda?</label></div>${repartoHTML('recmas-' + id, { totalId: 'recmas-cant-' + id, matId: mat.ID_Material, unidad, valor: ini })}</div>`;
     } else if (!esServ) {
-      ubic = `<div style="font-size:11px;color:var(--text-muted)">⚠ No está en el catálogo: al confirmar se te pedirá su ficha para que entre en el inventario (o márcalo 🚫 Sin inventario).</div>`;
+      ubic = `<div id="recmas-ubicwrap-${id}" style="margin-top:4px">${_recmasHtmlVincular(l)}</div>`;
     }
     const cantTxt = esServ ? (l.Tipo_Linea === 'Equipo' ? '🖥️ equipo' : '🔧 servicio')
-      : `Pedido ${pedida} ${unidad}${yaRec > 0 ? ` · ya llegaron ${yaRec} · faltan ${pendiente}` : ''}`;
+      : `Pedido ${pedida} ${unidad}${variasLineas}${yaRec > 0 ? ` · ya llegaron ${yaRec} · faltan ${pendiente}` : ''}`;
     return `<div class="recmas-item" id="recmas-item-${id}" data-linea="${id}">
       <div class="recmas-item-cab" onclick="_recmasToggle('${id}')" role="checkbox" aria-checked="false" tabindex="0"
         onkeydown="if(event.key===' '||event.key==='Enter'){event.preventDefault();_recmasToggle('${id}')}">
@@ -1499,7 +1629,7 @@ function openModalRecepcionMasiva(pedidoId) {
       </div>
     </div>`;
   }).join('');
-  lineas.forEach(l => _toggleRecmasSinInventario(l.ID_Linea));
+  grupos.forEach(g => _toggleRecmasSinInventario(g.lineas[0].ID_Linea));
   _recmasActualizarResumen();
   openModal('modal-recepcion-masiva');
 }

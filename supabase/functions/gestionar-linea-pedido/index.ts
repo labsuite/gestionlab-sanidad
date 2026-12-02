@@ -5,7 +5,7 @@
 // js/pedidos-acciones.js (stock, movimiento, estado del pedido y de la
 // solicitud origen) como una sola operación atómica.
 import { requireAdminOrGestor, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
-import { resolverIdMaterial } from "../_shared/material.ts";
+import { resolverIdMaterial, claveNombreMaterial } from "../_shared/material.ts";
 import { actualizarEstadoPedidoPostRecepcion, actualizarSolicitudOrigen, sincronizarLineasDeIntervencion, sincronizarCosteIntervencion } from "../_shared/pedidos.ts";
 
 // Tipos de línea (2026-11-19): el tipo es de cada línea, no del pedido.
@@ -27,7 +27,13 @@ async function buscarMaterialPorNombre(supabaseAdmin: any, nombreLinea: string) 
   const { data: exacto } = await supabaseAdmin.from("material").select("*").eq("nombre", nombreLinea).maybeSingle();
   if (exacto) return exacto;
   const { data: todos } = await supabaseAdmin.from("material").select("*");
-  return (todos || []).find((m: any) => nombreLinea.startsWith(m.nombre)) || null;
+  const porPrefijo = (todos || []).find((m: any) => nombreLinea.startsWith(m.nombre));
+  if (porPrefijo) return porPrefijo;
+  // El mismo nombre escrito de otra forma («Puntas de micropipeta, 1000 uL» = «Puntas
+  // micropipeta, 1000uL»), solo si es UN material (2026-12-01).
+  const k = claveNombreMaterial(nombreLinea);
+  const iguales = k ? (todos || []).filter((m: any) => claveNombreMaterial(m.nombre) === k) : [];
+  return iguales.length === 1 ? iguales[0] : null;
 }
 
 async function actualizarStockMaterial(supabaseAdmin: any, mat: any, cantRec: number, pedidoId: string, usuario: string, unidadLinea: string | null, idUbicacion: string | null) {
@@ -489,7 +495,9 @@ Deno.serve(async (req) => {
       const repartos = leerRepartos(l.repartos);
       const cantRec = repartos.length ? repartos.reduce((t, r) => t + r.cantidad, 0) : Number(l.cantidad);
       if (!cantRec || cantRec <= 0) continue;
-      const r = await completarRecepcion(supabaseAdmin, String(l.id_linea), cantRec, strField(l.observaciones), usuarioNombre, strField(l.id_ubicacion), null, _bool(l.sin_inventario), null, albaran, repartos);
+      // id_material: el que se eligió en «🔗 Ya está en el catálogo» para una línea sin enlazar
+      // (completarRecepcion deja la línea enlazada a él).
+      const r = await completarRecepcion(supabaseAdmin, String(l.id_linea), cantRec, strField(l.observaciones), usuarioNombre, strField(l.id_ubicacion), strField(l.id_material), _bool(l.sin_inventario), null, albaran, repartos);
       if (r.error) { errores++; resultados.push({ id_linea: l.id_linea, ok: false }); }
       else { procesadas++; resultados.push({ id_linea: l.id_linea, ok: true }); }
     }

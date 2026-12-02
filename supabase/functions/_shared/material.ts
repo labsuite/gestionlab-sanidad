@@ -26,7 +26,23 @@ export async function resolverIdMaterial(
   if (!n) return null;
   const { data } = await supabaseAdmin
     .from("material").select("id_material").eq("nombre", n).limit(1);
-  return (data && data[0]?.id_material) || null;
+  if (data && data[0]?.id_material) return data[0].id_material;
+  // El mismo nombre escrito de otra forma, solo si es UN material (2026-12-01).
+  const k = claveNombreMaterial(n);
+  if (!k) return null;
+  const { data: todos } = await supabaseAdmin.from("material").select("id_material,nombre");
+  const iguales = (todos || []).filter((m: any) => claveNombreMaterial(m.nombre) === k);
+  return iguales.length === 1 ? iguales[0].id_material : null;
+}
+
+// Clave para reconocer el mismo material escrito de otra forma: sin mayúsculas,
+// tildes, signos ni espacios, µ = u, y sin palabras vacías. «Puntas de micropipeta,
+// 1000 uL» y «Puntas micropipeta, 1000uL» dan la misma. Espejo en el cliente:
+// claveNombreMaterial() en js/pedidos-render.js — misma lista de palabras.
+const PALABRAS_VACIAS_MAT = new Set(["de", "del", "la", "el", "los", "las", "para", "con", "y", "en"]);
+export function claveNombreMaterial(s: string | null | undefined): string {
+  return String(s || "").toLowerCase().replace(/[µμ]/g, "u").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z0-9]+/).filter((w) => w && !PALABRAS_VACIAS_MAT.has(w)).join("");
 }
 
 // ============================================================

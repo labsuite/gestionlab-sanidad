@@ -451,11 +451,16 @@ async function guardarRecepcionMasiva() {
   const pedidoId = v('recmas-pedido-id');
   const albaran = v('recmas-albaran').trim();
   // Solo lo que se ha tocado (confirmación activa): lo no marcado no viene en este albarán.
-  const marcadas = new Set(_recmasMarcadas());
-  const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && marcadas.has(l.ID_Linea));
-  if (!lineas.length) { showToast('Toca los artículos que vienen en el albarán', 'error'); return; }
+  // Cada artículo marcado es un grupo de líneas (ver _recmasGrupos): lo recibido se
+  // reparte entre ellas al final del bucle.
+  const marcadas = _recmasMarcadas();
+  if (!marcadas.length) { showToast('Toca los artículos que vienen en el albarán', 'error'); return; }
   const aRecibir = [], sinFicha = [];
-  for (const l of lineas) {
+  for (const idPrimera of marcadas) {
+    const grupo = (_recmasGrupos[idPrimera] || [idPrimera])
+      .map(id => DATA.lineasPedido.find(x => x.ID_Linea === id)).filter(Boolean);
+    const l = grupo[0];
+    if (!l) continue;
     const esMaterial = (l.Tipo_Linea || 'Material') === 'Material';
     const yaRec = parseFloat(l.Cantidad_Recibida) || 0;
     // Equipos/servicios: llega lo que faltaba (no hay cantidad que contar).
@@ -473,11 +478,19 @@ async function guardarRecepcionMasiva() {
     const obs = document.getElementById('recmas-obs-' + l.ID_Linea)?.value || '';
     // Material que no está en el catálogo: no puede entrar en el inventario sin
     // ficha. Se aparta y, tras registrar el resto, se pide su ficha (una a una).
-    if (esMaterial && !sinInv && !_materialDeLinea(l)) {
-      sinFicha.push({ modo: 'recibir', lineaId: l.ID_Linea, pedidoId, cantRec: cantidad, obs, idUbicacion: '', albaran });
+    // «🔗 Ya está en el catálogo»: material elegido a mano para una línea sin enlazar.
+    const matVinculado = !sinInv ? (_recmasVinculos[l.ID_Linea] || '') : '';
+    const partes = esMaterial ? _repartirEntreLineas(grupo, cantidad, repartos) : [{ linea: l, cantidad, repartos }];
+    if (esMaterial && !sinInv && !matVinculado && !_materialDeLinea(l)) {
+      sinFicha.push({ modo: 'recibir', lineaId: l.ID_Linea, pedidoId, cantRec: partes[0].cantidad, obs, idUbicacion: '', albaran,
+        extra: partes.slice(1).map(p => ({ lineaId: p.linea.ID_Linea, cantRec: p.cantidad })) });
       continue;
     }
-    aRecibir.push({ id_linea: l.ID_Linea, cantidad, sin_inventario: sinInv, repartos, observaciones: obs });
+    // El material va siempre explícito (el elegido a mano o el que la app reconoce por el
+    // nombre): así el servidor no tiene que volver a adivinarlo y la línea queda enlazada.
+    const idMat = matVinculado || (esMaterial && !sinInv ? (_materialDeLinea(l)?.ID_Material || '') : '');
+    partes.forEach(p => aRecibir.push({ id_linea: p.linea.ID_Linea, cantidad: p.cantidad, sin_inventario: sinInv, repartos: p.repartos, observaciones: obs,
+      ...(idMat ? { id_material: idMat } : {}) }));
   }
   closeModal('modal-recepcion-masiva');
   if (aRecibir.length) {
@@ -501,6 +514,35 @@ async function guardarRecepcionMasiva() {
       : `${sinFicha.length} artículos no están en el catálogo: dales ficha uno a uno para recibirlos (el que canceles se queda pendiente).`, '', 6000);
     _abrirFichaParaRecepcion({ ...sinFicha[0], cola: sinFicha.slice(1) });
   }
+}
+
+// Reparte lo recibido de un artículo entre sus líneas (lo pedido y lo añadido después):
+// cada una se llena hasta lo que le falta, por orden, y la última se lleva lo que sobre.
+// Los sitios donde se guarda (repartos) se reparten igual, para que cada línea mande
+// sus cantidades por sitio.
+function _repartirEntreLineas(grupo, total, repartos) {
+  if (grupo.length === 1) return [{ linea: grupo[0], cantidad: total, repartos }];
+  const r3 = x => Math.round(x * 1000) / 1000;
+  const cupos = grupo.map((l, i) => i === grupo.length - 1 ? Infinity
+    : Math.max(0, (parseFloat(l.Cantidad_Pedida) || 0) - (parseFloat(l.Cantidad_Recibida) || 0)));
+  const partes = grupo.map(l => ({ linea: l, cantidad: 0, repartos: [] }));
+  const fuentes = repartos.length ? repartos.map(r => ({ ...r })) : [{ id_ubicacion: null, cantidad: total }];
+  let i = 0;
+  for (const f of fuentes) {
+    let resto = f.cantidad;
+    while (resto > 1e-9 && i < partes.length) {
+      const libre = cupos[i] - partes[i].cantidad;
+      if (libre <= 1e-9) { i++; continue; }
+      const q = Math.min(libre, resto);
+      partes[i].cantidad += q; resto -= q;
+      if (f.id_ubicacion) {
+        const ya = partes[i].repartos.find(r => r.id_ubicacion === f.id_ubicacion);
+        if (ya) ya.cantidad += q; else partes[i].repartos.push({ id_ubicacion: f.id_ubicacion, cantidad: q });
+      }
+    }
+  }
+  return partes.filter(p => p.cantidad > 1e-9).map(p => ({ ...p, cantidad: r3(p.cantidad),
+    repartos: p.repartos.map(r => ({ ...r, cantidad: r3(r.cantidad) })) }));
 }
 
 async function guardarRecepcionLinea() {
@@ -605,6 +647,10 @@ async function _recepcionTrasCatalogar(pend, idMaterial) {
   } else {
     showToast('Material catalogado. Registrando recepción...', 'success');
     await _completarRecepcionLinea(pend.lineaId, pend.pedidoId, pend.cantRec, pend.obs, pend.idUbicacion, idMaterial, undefined, undefined, undefined, pend.albaran);
+    // Otras líneas del mismo artículo en el albarán (pedido + ampliación): misma ficha.
+    for (const ex of pend.extra || []) {
+      await _completarRecepcionLinea(ex.lineaId, pend.pedidoId, ex.cantRec, pend.obs, pend.idUbicacion, idMaterial, undefined, undefined, undefined, pend.albaran);
+    }
   }
   if (pend.cola?.length) _abrirFichaParaRecepcion({ ...pend.cola[0], cola: pend.cola.slice(1) });
 }
