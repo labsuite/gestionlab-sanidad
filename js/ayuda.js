@@ -694,7 +694,7 @@ const AYUDA_TAREAS = {
 
   // ── INV-2 · versión alumnado (guion «INV-2_contar-stock.md», 25/11/2026) ──
   'INV-2': {
-    pantallas: ['material'],
+    pantallas: ['ubicaciones', 'material'],
     versiones: {
       Alumno: {
         titulo: 'Contar el stock de un sitio',
@@ -716,33 +716,37 @@ const AYUDA_TAREAS = {
         ],
         pasos: [
           {
-            texto: '**Ponerse delante del sitio y buscar el material** en «Material fungible › Inventario» (→ [[STO-1|Encontrar un material]]). Pulsarlo para desplegar sus botes.',
-          },
-          {
-            texto: '**Pulsar 🔢 en la línea del bote de ese sitio.** Si la app no lo tiene ahí pero lo hay, pulsar 🔢 en la línea del material y elegir el sitio en «¿Dónde lo has contado?»: está entre «Ahí no consta todavía» (los que ya tienen ese material, en «Donde ya consta»).',
+            texto: '**Ponerse delante del sitio y buscarlo en «Ubicaciones»**: escribir su código o algo que haya dentro («puntas», «205-1.7»). **Pulsar «🔢 Contar»**, debajo del código del sitio.',
             img: 'INV-2/01-boton-contar.png',
-            alt: 'Material desplegado con el botón de contar de la línea de un bote señalado',
+            alt: 'Lista de Ubicaciones con el botón Contar bajo el código de un sitio señalado',
           },
           {
-            texto: '**Contar lo que se ve, no lo que dice la app.** «En la app, ahí hay» enseña cuánto cree la app que hay; en «Cantidad real que ves», lo que hay de verdad, aunque no coincida. La ventana lo recuerda: «Cuenta solo los envases cerrados».',
+            texto: '**Contar lo que se ve, no lo que dice la app.** Sale todo lo que la app cree que hay en ese sitio, con «En la app» al lado. En cada línea, escribir lo que hay de verdad, aunque no coincida; si es lo mismo, pulsar el botón **«=»**, que copia lo de la app. Lo que no se haya contado, en blanco. La ventana lo recuerda: «Cuenta solo los envases cerrados».',
             img: 'INV-2/02-ventana-de-recuento.png',
-            alt: 'Ventana Contar stock con lo que dice la app, la cantidad real y el recordatorio de contar solo los envases cerrados',
+            alt: 'Ventana Contar un sitio con la lista del material del sitio, lo que dice la app y la cantidad real de cada línea',
           },
           {
-            texto: '**En «Observaciones», lo que ayude a entender la diferencia**, con hechos: «2 cajas caducadas», «1 frasco roto». Sin nombres de personas.',
+            texto: '**En 💬, lo que ayude a entender una diferencia**, con hechos: «2 cajas caducadas», «1 frasco roto». Sin nombres de personas.',
           },
           {
-            texto: '**Pulsar «Enviar revisión».** Sale «Revisión enviada. El profesor la revisará pronto.» **No mover material mientras se cuenta**: si algo está fuera de sitio, se dice en observaciones.',
+            texto: '**Si hay algo que no sale en la lista**, pulsar «➕ Hay algo más aquí», buscarlo por su nombre y contarlo en la línea nueva.',
+          },
+          {
+            texto: '**Pulsar «Enviar recuento».** Solo se envía lo que no coincide con la app (lo que coincide no hay que corregirlo), y el aviso dice cuántas líneas han ido al profesorado. **No mover material mientras se cuenta**: si algo está fuera de sitio, se dice en observaciones. El sitio queda marcado «✓ Contado».',
             img: 'INV-2/03-enviado.png',
-            alt: 'Aviso Revisión enviada. El profesor la revisará pronto',
+            alt: 'Aviso Recuento enviado y el sitio marcado como contado en la lista de Ubicaciones',
           },
           {
-            texto: 'Si hay material que no está en la app, eso no se cuenta aquí: se inventaría (→ [[INV-3|Inventariar material que no está en la app]]).',
+            texto: 'Para contar **un solo material**, también vale el 🔢 de la línea de su bote en «Material fungible › Inventario» (→ [[STO-1|Encontrar un material]]).',
+          },
+          {
+            texto: 'Si hay material que no está en la app, eso no se cuenta aquí: se inventaría (→ [[INV-3|Inventariar material que no está en la app]]). En «➕ Hay algo más aquí», el botón «📸 No está en la app: inventariarlo» lleva ahí con el sitio ya elegido.',
           },
         ],
         comprobacion: ['El recuento queda enviado y pendiente de que lo aplique un docente. Cuando lo aplica, el stock de ese sitio pasa a ser lo contado.'],
         problemas: [
-          ['No sale el botón 🔢', 'el grupo no tiene permiso para contar, o ese sitio no es de vuestros laboratorios ni del almacén.'],
+          ['No sale el botón «🔢 Contar»', 'el grupo no tiene permiso para contar, o ese sitio no es de vuestros laboratorios ni del almacén.'],
+          ['Algo ya pone «ya enviado, sin revisar»', 'ya se contó y el profesorado aún no lo ha aplicado. No hace falta volver a contarlo.'],
           ['Se ha enviado un número mal', 'avisar al profesorado antes de que lo aplique.'],
           ['Hay envases caducados o deteriorados', 'contarlos, decirlo en observaciones y avisar al profesorado. No tirarlos por vuestra cuenta (→ [[RES-1|Saber a qué contenedor va un residuo]]).'],
         ],

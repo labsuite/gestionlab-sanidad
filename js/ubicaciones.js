@@ -373,6 +373,9 @@ function renderUbicaciones() {
     .filter(coincide)
     .forEach(u => { const lab = u.Laboratorio_Aula||'Sin asignar'; if (!grupos[lab]) grupos[lab] = []; grupos[lab].push(u); });
 
+  const avisoContar = document.getElementById('ubi-aviso-contar');
+  if (avisoContar) avisoContar.style.display = _puedeRevisarInventario() ? '' : 'none';
+
   const resumen = document.getElementById('ubi-buscar-resumen');
   const total = Object.values(grupos).reduce((t, g) => t + g.length, 0);
   if (resumen) resumen.textContent = palabras.length ? `${total} ${total === 1 ? 'ubicación' : 'ubicaciones'}` : '';
@@ -400,8 +403,12 @@ function renderUbicaciones() {
       // Localización | Uso / contenido (+ observaciones en pequeño). Ver config.js.
       const sub = usoUbicacion(u);
       const desc = u.Descripcion_Completa && u.Descripcion_Completa !== sub ? u.Descripcion_Completa : '';
+      // Recuento del sitio entero (alumnado con permiso de contar): va bajo el código,
+      // que es la única columna que se ve sin desplazar en el móvil.
+      const btnContar = puedeContarSitio(u.ID_Ubicacion)
+        ? `<button type="button" class="ubi-contar${_ubiContadosSesion.has(u.ID_Ubicacion) ? ' hecho' : ''}" onclick="openModalContarArmario('${idJs}')" title="Contar lo que hay en este sitio">${_ubiContadosSesion.has(u.ID_Ubicacion) ? '✓ Contado' : '🔢 Contar'}</button>` : '';
       return `<div class="ubi-row${u.ID_Ubicacion === _ubiResaltar ? ' ubi-row-resaltada' : ''}" id="ubi-row-${_escAttr(u.ID_Ubicacion)}">
-        <strong style="font-size:12px">${_escAttr(u.ID_Ubicacion)}</strong>
+        <div><strong style="font-size:12px">${_escAttr(u.ID_Ubicacion)}</strong>${btnContar}</div>
         <span style="color:var(--text-soft);font-size:13px">${_escAttr(u.Zona) || '—'}</span>
         <span style="font-size:12px;color:var(--text-soft)">${_escAttr(sub) || (desc ? '' : '—')}${desc ? `<span style="display:block;color:var(--text-muted);font-size:11px">${_escAttr(desc)}</span>` : ''}</span>
         <div>${matCell}</div>

@@ -1955,6 +1955,32 @@ mark.proto-hl { background: #ffe58a; color: inherit; padding: 0 1px; border-radi
 .ubi-item-stock.agotado { color: var(--danger); }
 .ubi-item-tag { font-size: 10px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; }
 @media (max-width: 700px) { .ubi-items { padding-left: 20px; } }
+
+/* Contar un sitio entero (alumnado con permiso de contar): botón bajo el código y su ventana */
+.ubi-contar { display: block; margin-top: 4px; border: 1px solid var(--accent); background: var(--accent-light); color: var(--accent); border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.ubi-contar:hover { background: var(--accent); color: #fff; }
+.ubi-contar.hecho { border-color: var(--success); background: transparent; color: var(--success); }
+.ubi-aviso-contar { display: flex; gap: 8px; margin: 8px 20px 0; padding: 8px 12px; background: var(--accent-light); border-radius: var(--radius-sm); font-size: 12px; line-height: 1.5; color: var(--text-soft); }
+.carm-lista { border: 1px solid var(--border); border-radius: var(--radius-sm); max-height: 55vh; overflow-y: auto; }
+.carm-vacio { padding: 18px 14px; font-size: 13px; color: var(--text-muted); text-align: center; }
+.carm-fila { padding: 8px 10px; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
+.carm-fila:last-child { border-bottom: none; }
+.carm-fila.carm-ok { border-left-color: var(--success); }
+.carm-fila.carm-dif { border-left-color: var(--warning); background: #fff8ec; }
+.carm-linea { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.carm-nombre { flex: 1; min-width: 150px; font-size: 13px; font-weight: 500; line-height: 1.3; }
+.carm-sub { font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 2px; }
+.carm-pend { color: var(--warning); }
+.carm-ctrl { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.carm-igual { min-width: 44px; min-height: 36px; border: 1px solid var(--border); background: var(--surface2); border-radius: var(--radius-sm); font-size: 12px; font-family: inherit; cursor: pointer; color: var(--text-soft); }
+.carm-igual:hover { border-color: var(--success); color: var(--success); }
+.carm-real { width: 76px; min-height: 36px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-family: inherit; }
+.carm-obs { width: 100%; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12px; font-family: inherit; }
+.carm-anadir { margin-top: 8px; padding: 10px; background: var(--surface2); border-radius: var(--radius-sm); }
+.carm-anadir input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; font-family: inherit; }
+.carm-hit { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); font-size: 13px; font-family: inherit; text-align: left; cursor: pointer; }
+.carm-hit:hover { border-color: var(--accent); }
+.carm-hit span { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .ubi-item { align-items: center; }
 .ubi-item-bloque { border-bottom: 1px dashed var(--border); }
 .ubi-item-bloque:last-child { border-bottom: none; }

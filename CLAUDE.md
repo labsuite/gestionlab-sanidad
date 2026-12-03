@@ -708,6 +708,15 @@ guarda `id_lote` (bote contado) o solo `id_ubicacion` (ahí no constaba). Al **A
 si no existía (materializando antes el stock legacy). Las revisiones sin ubicación son
 antiguas y siguen el comportamiento viejo (diferencia sobre el primer bote).
 
+**Contar un sitio entero (2026-12-03).** Para ir armario a armario, el mismo grupo tiene
+**«🔢 Contar» bajo el código de cada sitio en Ubicaciones** (solo en los suyos + zona común:
+`puedeContarSitio()` en `js/material.js`). Abre la lista de lo que la app cree que hay ahí
+(`_ubiContenido`), se escribe lo real en cada línea («=» copia lo de la app), con nota
+opcional por línea y «➕ Hay algo más aquí» para material del catálogo que no consta en ese
+sitio. Al enviar, **cada línea que no coincide es una `revision_crear` normal** (no hay acción
+nueva en el servidor): el profesorado las aplica desde el panel de siempre. **Lo que coincide no
+se envía.** Tarea INV-2 de la Ayuda.
+
 ---
 
 ## Pendiente de hacer – CÓDIGO

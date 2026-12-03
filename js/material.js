@@ -163,6 +163,219 @@ async function guardarConteo() {
   hideLoading();
 }
 
+// ============================================================
+// CONTAR UN SITIO ENTERO (desde Ubicaciones)
+// ============================================================
+// El alumnado hace inventario armario por armario, no material por material: en
+// Ubicaciones, «🔢 Contar» abre la lista de lo que la app cree que hay en ese sitio
+// y se escribe lo que hay de verdad en cada línea. Cada línea que no coincide se
+// envía como una revisión normal (revision_crear, la misma que el 🔢 de Material),
+// así que el profesorado la aplica o la descarta desde el panel de siempre.
+// Lo que coincide con la app no se envía: no hay nada que corregir.
+let _cArm = null;   // { idUbicacion, filas: [{ idMat, nombre, valor, stock, unidad, alicuota, reutilizable, nuevo, real, obs, verObs }] }
+const _ubiContadosSesion = new Set();  // sitios ya contados en esta sesión (marca en Ubicaciones)
+
+/** ¿Puede este grupo contar en este sitio? Mismas reglas que el 🔢 de Material. */
+function puedeContarSitio(idUbicacion) {
+  if (!_puedeRevisarInventario()) return false;
+  const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === idUbicacion);
+  if (!u || u.Activa === 'FALSE') return false;
+  return getUbicacionesAlumno().includes(idUbicacion);
+}
+
+function openModalContarArmario(idUbicacion) {
+  if (!puedeContarSitio(idUbicacion)) {
+    showToast('Ese sitio no es de vuestros laboratorios ni del almacén, o tu grupo no tiene permiso para contar', 'error');
+    return;
+  }
+  const { mats } = _ubiContenido(idUbicacion);
+  _cArm = {
+    idUbicacion,
+    filas: mats.map(x => {
+      const m = DATA.material.find(mm => mm.ID_Material === x.idMat);
+      return { idMat: x.idMat, nombre: x.nombre, valor: x.loteId ? 'lote:' + x.loteId : 'ubic:' + idUbicacion,
+        stock: x.stock, unidad: x.unidad, alicuota: x.alicuota, reutilizable: !!m?.Reutilizable,
+        nuevo: false, real: '', obs: '', verObs: false };
+    }),
+  };
+  document.getElementById('carm-ubic-nombre').textContent = getNombreUbicacion(idUbicacion);
+  document.getElementById('carm-buscar').value = '';
+  document.getElementById('carm-resultados').innerHTML = '';
+  document.getElementById('carm-anadir').style.display = 'none';
+  _cArmPintar();
+  openModal('modal-contar-armario');
+}
+
+/** Revisión ya enviada y sin aplicar para esa línea (para no contar dos veces). */
+function _cArmPendiente(f) {
+  const idU = _cArm.idUbicacion;
+  return DATA.revisionesInventario.find(r => r.ID_Material === f.idMat && (f.valor.startsWith('lote:')
+    ? r.ID_Lote === f.valor.slice(5)
+    : !r.ID_Lote && r.ID_Ubicacion === idU));
+}
+
+function _cArmPintar() {
+  const cont = document.getElementById('carm-lista');
+  if (!_cArm.filas.length) {
+    cont.innerHTML = `<div class="carm-vacio">La app no tiene nada apuntado en este sitio. Si hay material, añádelo con «➕ Hay algo más aquí».</div>`;
+  } else {
+    cont.innerHTML = _cArm.filas.map((f, i) => {
+      const pend = _cArmPendiente(f);
+      const real = f.real === '' ? null : parseFloat(f.real);
+      const estado = real === null || isNaN(real) ? '' : real === f.stock ? ' carm-ok' : ' carm-dif';
+      const unidad = _esc(f.unidad);
+      return `<div class="carm-fila${estado}" id="carm-fila-${i}">
+        <div class="carm-linea">
+          <div class="carm-nombre">
+            <div>${_esc(f.nombre)}${f.alicuota ? ' <span class="ubi-item-tag">alícuota</span>' : ''}${f.reutilizable ? ' <span title="Reutilizable: se cuenta entero">♻️</span>' : ''}${f.nuevo ? ' <span class="ubi-item-tag">añadido</span>' : ''}</div>
+            <div class="carm-sub">En la app: <b>${f.stock}</b> ${unidad}${pend ? ` · <span class="carm-pend" title="Ya se envió un recuento de esto y el profesorado aún no lo ha revisado">ya enviado: ${_esc(pend.Stock_Real)}, sin revisar</span>` : ''}</div>
+          </div>
+          <div class="carm-ctrl">
+            <button type="button" class="carm-igual" onclick="_cArmCoincide(${i})" title="Hay lo mismo que dice la app">= ${f.stock}</button>
+            <input type="number" class="carm-real" inputmode="decimal" min="0" step="any" placeholder="Hay…" aria-label="Cantidad real de ${_escAttr(f.nombre)}"
+                   value="${_escAttr(f.real)}" oninput="_cArmValor(${i}, this.value)">
+            <button type="button" class="icon-btn" onclick="_cArmVerObs(${i})" title="Añadir una observación">💬</button>
+            ${f.nuevo ? `<button type="button" class="icon-btn" onclick="_cArmQuitar(${i})" title="Quitar de la lista">✕</button>` : ''}
+          </div>
+        </div>
+        <input type="text" class="carm-obs" placeholder="Ej.: 2 cajas caducadas, 1 frasco roto…" value="${_escAttr(f.obs)}"
+               oninput="_cArm.filas[${i}].obs = this.value" style="${f.verObs || f.obs ? '' : 'display:none'}">
+      </div>`;
+    }).join('');
+  }
+  _cArmResumen();
+}
+
+function _cArmValor(i, v) {
+  _cArm.filas[i].real = v;
+  const f = _cArm.filas[i], fila = document.getElementById('carm-fila-' + i);
+  const real = v === '' ? null : parseFloat(v);
+  if (fila) {
+    fila.classList.toggle('carm-ok', real !== null && !isNaN(real) && real === f.stock);
+    fila.classList.toggle('carm-dif', real !== null && !isNaN(real) && real !== f.stock);
+  }
+  _cArmResumen();
+}
+
+function _cArmCoincide(i) {
+  _cArmValor(i, String(_cArm.filas[i].stock));
+  const inp = document.querySelector(`#carm-fila-${i} .carm-real`);
+  if (inp) inp.value = _cArm.filas[i].stock;
+}
+
+function _cArmVerObs(i) {
+  _cArm.filas[i].verObs = true;
+  const inp = document.querySelector(`#carm-fila-${i} .carm-obs`);
+  if (inp) { inp.style.display = ''; inp.focus(); }
+}
+
+function _cArmQuitar(i) { _cArm.filas.splice(i, 1); _cArmPintar(); }
+
+function _cArmResumen() {
+  const contadas = _cArm.filas.filter(f => f.real !== '' && !isNaN(parseFloat(f.real)));
+  const dif = contadas.filter(f => parseFloat(f.real) !== f.stock).length;
+  const el = document.getElementById('carm-resumen');
+  if (el) el.textContent = `${contadas.length} de ${_cArm.filas.length} contado${_cArm.filas.length === 1 ? '' : 's'}` +
+    (contadas.length ? ` · ${dif} no coincide${dif === 1 ? '' : 'n'}` : '');
+}
+
+// ── «Hay algo más aquí»: material del catálogo que la app no tiene en este sitio ──
+function _cArmAbrirAnadir() {
+  const box = document.getElementById('carm-anadir');
+  box.style.display = box.style.display === 'none' ? '' : 'none';
+  if (box.style.display === '') document.getElementById('carm-buscar').focus();
+}
+
+function _cArmBuscar(txt) {
+  const res = document.getElementById('carm-resultados');
+  const palabras = _ubiNorm(txt).trim().split(/\s+/).filter(Boolean);
+  if (!palabras.length) { res.innerHTML = ''; return; }
+  const ya = new Set(_cArm.filas.map(f => f.idMat));
+  const hits = DATA.material
+    .filter(m => !ya.has(m.ID_Material) && palabras.every(p => _ubiNorm(m.Nombre).includes(p)))
+    .sort((a, b) => a.Nombre.localeCompare(b.Nombre, 'es')).slice(0, 8);
+  res.innerHTML = hits.length
+    ? hits.map(m => `<button type="button" class="carm-hit" onclick="_cArmAnadir('${_escAttr(m.ID_Material)}')">🧪 ${_esc(m.Nombre)} <span>${_esc(m.Unidad || '')}</span></button>`).join('')
+    : `<div class="carm-sub" style="padding:6px 2px">No está en la app con ese nombre. Si no lo encuentras de otra forma, hay que inventariarlo (botón de abajo).</div>`;
+}
+
+function _cArmAnadir(idMat) {
+  const m = DATA.material.find(x => x.ID_Material === idMat);
+  if (!m) return;
+  // Un ítem legacy (sin botes) que tiene este sitio en su ficha: su stock vive en el material
+  const legacyAqui = !getMatUbics(idMat).length && m.Ubicacion === _cArm.idUbicacion;
+  _cArm.filas.push({ idMat, nombre: m.Nombre, valor: 'ubic:' + _cArm.idUbicacion,
+    stock: legacyAqui ? (parseFloat(m.Stock_Actual) || 0) : 0, unidad: m.Unidad || '', alicuota: false,
+    reutilizable: !!m.Reutilizable, nuevo: true, real: '', obs: '', verObs: false });
+  document.getElementById('carm-buscar').value = '';
+  document.getElementById('carm-resultados').innerHTML = '';
+  document.getElementById('carm-anadir').style.display = 'none';
+  _cArmPintar();
+  const i = _cArm.filas.length - 1;
+  document.querySelector(`#carm-fila-${i} .carm-real`)?.focus();
+}
+
+/** Lo que no está en la app no se cuenta: se inventaría, con este sitio ya elegido. */
+function _cArmIrAInventariar() {
+  const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === _cArm.idUbicacion);
+  closeModal('modal-contar-armario');
+  if (typeof _invMatFijarSitio === 'function' && u) _invMatFijarSitio({ lab: u.Laboratorio_Aula || 'Otros', idUbicacion: u.ID_Ubicacion });
+  showPage('inventariar-material');
+}
+
+async function guardarConteoArmario() {
+  const contadas = _cArm.filas.map((f, i) => ({ f, i })).filter(({ f }) => f.real !== '');
+  for (const { f } of contadas) {
+    const n = parseFloat(f.real);
+    if (isNaN(n) || n < 0) { showToast(`Revisa la cantidad de «${f.nombre}»`, 'error'); return; }
+  }
+  if (!contadas.length) { showToast('No has contado nada todavía: escribe lo que hay en cada línea', 'error'); return; }
+  const aEnviar = contadas.filter(({ f }) => parseFloat(f.real) !== f.stock);
+  const coinciden = contadas.length - aEnviar.length;
+  if (!aEnviar.length) {
+    _ubiContadosSesion.add(_cArm.idUbicacion);
+    closeModal('modal-contar-armario');
+    showToast(`Todo lo contado (${coinciden}) coincide con la app: no hay nada que corregir.`, 'success', 4500);
+    if (typeof renderUbicaciones === 'function') renderUbicaciones();
+    return;
+  }
+  showLoading(`Enviando ${aEnviar.length} recuento${aEnviar.length === 1 ? '' : 's'}…`);
+  const enviados = new Set();
+  let primerError = null;
+  // De tres en tres: cada envío es una llamada al servidor
+  const cola = [...aEnviar];
+  const trabajador = async () => {
+    while (cola.length) {
+      const { f, i } = cola.shift();
+      try {
+        const { revision } = await callEdgeFunction('gestionar-material', {
+          accion: 'revision_crear', id_material: f.idMat, stock_real: parseFloat(f.real),
+          observaciones: f.obs || '', usuario: currentUser?.name || '',
+          lote_id: f.valor.startsWith('lote:') ? f.valor.slice(5) : undefined,
+          id_ubicacion: f.valor.startsWith('ubic:') ? f.valor.slice(5) : undefined,
+        });
+        DATA.revisionesInventario.push(_revisionInventarioSbToObj(revision));
+        enviados.add(i);
+      } catch (e) { primerError = primerError || e; console.error(e); }
+    }
+  };
+  await Promise.all([trabajador(), trabajador(), trabajador()]);
+  hideLoading();
+  const fallidos = aEnviar.length - enviados.size;
+  if (!fallidos) {
+    _ubiContadosSesion.add(_cArm.idUbicacion);
+    closeModal('modal-contar-armario');
+    showToast(`Recuento enviado: ${enviados.size} línea${enviados.size === 1 ? '' : 's'} que no coincide${enviados.size === 1 ? '' : 'n'}, para que la revise el profesorado.` +
+      (coinciden ? ` ${coinciden} coincide${coinciden === 1 ? '' : 'n'} con la app.` : ''), 'success', 5000);
+    if (typeof renderUbicaciones === 'function') renderUbicaciones();
+    return;
+  }
+  // Se quitan de la lista las ya enviadas y las que coincidían; se quedan las que fallaron
+  _cArm.filas = _cArm.filas.filter((f, i) => !enviados.has(i) && !(f.real !== '' && parseFloat(f.real) === f.stock));
+  _cArmPintar();
+  showToast(`${enviados.size ? `Enviadas ${enviados.size}. ` : ''}No se ${fallidos === 1 ? 'pudo enviar 1 línea' : `pudieron enviar ${fallidos} líneas`}: ${primerError?.message || 'error al enviar'}. Siguen en la lista para volver a intentarlo.`, 'error', 6000);
+}
+
 async function aplicarRevisionInventario(revId) {
   const revIdx = DATA.revisionesInventario.findIndex(r => r.ID_Revision === revId);
   if (revIdx === -1) return;

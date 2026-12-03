@@ -362,6 +362,39 @@
   </div>
 </div>
 
+<!-- Modal Contar un sitio entero (desde Ubicaciones; alumnos con permiso de revisión de inventario) -->
+<div class="modal-overlay" id="modal-contar-armario">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <div class="modal-title">🔢 Contar un sitio</div>
+      <button class="modal-close" onclick="closeModal('modal-contar-armario')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="carm-ubic-nombre" style="font-weight:600;font-size:14px;margin-bottom:6px"></div>
+      <!-- Normas de material (Paloma, 25/11/2026): los abiertos ya se apuntaron como gasto al abrirlos -->
+      <div style="font-size:12px;color:var(--text-soft);line-height:1.5;margin-bottom:10px">
+        Escribe lo que hay de verdad en cada línea; si es lo mismo que la app, pulsa <strong>«=»</strong>.
+        <strong>Cuenta solo los envases cerrados</strong>; el material reutilizable (♻️), entero.
+        Lo que no cuentes, déjalo en blanco.
+      </div>
+      <div id="carm-lista" class="carm-lista"></div>
+      <div style="margin-top:10px">
+        <button type="button" class="btn btn-secondary" style="font-size:12px" onclick="_cArmAbrirAnadir()">➕ Hay algo más aquí</button>
+        <div id="carm-anadir" class="carm-anadir" style="display:none">
+          <input type="search" id="carm-buscar" placeholder="🔎 Busca el material por su nombre…" oninput="_cArmBuscar(this.value)" autocomplete="off">
+          <div id="carm-resultados"></div>
+          <button type="button" class="btn btn-secondary" style="font-size:12px;margin-top:6px" onclick="_cArmIrAInventariar()">📸 No está en la app: inventariarlo</button>
+        </div>
+      </div>
+      <div class="form-footer" style="align-items:center">
+        <span id="carm-resumen" style="font-size:12px;color:var(--text-muted);margin-right:auto"></span>
+        <button class="btn btn-secondary" onclick="closeModal('modal-contar-armario')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarConteoArmario()">Enviar recuento</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal Contar Stock (alumnos con permiso de revisión de inventario) -->
 <div class="modal-overlay" id="modal-contar-stock">
   <div class="modal" style="max-width:440px">
