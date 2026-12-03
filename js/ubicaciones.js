@@ -78,11 +78,22 @@ function _ubiContenido(idUbicacion) {
   return { mats, equipos };
 }
 
+// Quién corrige el stock desde Ubicaciones («+ Añadir aquí» y «📍 Mover»): Gestión en
+// cualquier sitio; el profesorado (desde 2026-12-03), solo el material de la zona común y de
+// sus laboratorios (puedoSacarDe, la misma regla que el reparto de stock; el servidor la
+// exige en anadir_en_ubicacion y corregir_ubicacion). Los equipos y las altas nuevas
+// siguen siendo de Gestión.
+function _ubiEsGestion() { const r = getUserRole(); return r === 'Administrador' || r === 'Gestor'; }
+function puedeCorregirStockUbi(idUbicacion) {
+  if (_ubiEsGestion()) return true;
+  return getUserRole() === 'Profesor' && puedoSacarDe(idUbicacion);
+}
+
 function _ubiPanelItems(idUbicacion, abierto) {
   const { mats, equipos } = _ubiContenido(idUbicacion);
-  const rol = getUserRole();
-  const puedeMover = rol === 'Administrador' || rol === 'Gestor';
-  const btnMover = clave => puedeMover
+  const puedeMover = puedeCorregirStockUbi(idUbicacion);
+  const puedeMoverEq = _ubiEsGestion();
+  const btnMover = (clave, ok = puedeMover) => ok
     ? `<button type="button" class="ubi-item-mover" onclick="abrirMoverUbi('${clave}')" title="Está mal ubicado: cambiarlo de sitio">📍 Mover</button>` : '';
   const filasMat = mats.map(x => {
     const clave = x.loteId ? 'lote:' + x.loteId : 'mat:' + x.idMat;
@@ -97,7 +108,7 @@ function _ubiPanelItems(idUbicacion, abierto) {
     return `<div class="ubi-item-bloque"><div class="ubi-item">
       <span class="ubi-item-nombre">🖥️ ${_escAttr([e.Tipo_Equipo, e.Marca, e.Modelo].filter(Boolean).join(' '))}</span>
       <span class="ubi-item-stock">${_escAttr(e.ID_Activo)}</span>
-      ${btnMover(clave)}
+      ${btnMover(clave, puedeMoverEq)}
     </div><div class="ubi-mover" id="ubimov-${_ubiClaveId(clave)}" style="display:none"></div></div>`;
   }).join('');
   const k = _ubiClaveId(idUbicacion);
@@ -146,7 +157,8 @@ function _ubiAnadirBuscar(idUbicacion, txt) {
   const idJs = idUbicacion.replace(/'/g, "\\'");
   const mats = DATA.material.filter(m => ok([m.Nombre, m.Categoria, m.Referencia_Proveedor].join(' ')))
     .sort((a, b) => a.Nombre.localeCompare(b.Nombre, 'es')).slice(0, 12);
-  const eqs = DATA.equipos.filter(e => ok([e.ID_Activo, e.Tipo_Equipo, e.Marca, e.Modelo, e.Numero_Serie].join(' '))).slice(0, 8);
+  const gestion = _ubiEsGestion();
+  const eqs = gestion ? DATA.equipos.filter(e => ok([e.ID_Activo, e.Tipo_Equipo, e.Marca, e.Modelo, e.Numero_Serie].join(' '))).slice(0, 8) : [];
   const txtJs = String(txt).replace(/\\/g, '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
   const filas = [
     ...mats.map(m => {
@@ -162,10 +174,12 @@ function _ubiAnadirBuscar(idUbicacion, txt) {
         <span class="ubp-stock">${e.Ubicacion === idUbicacion ? 'ya está aquí' : e.Ubicacion ? 'está en ' + _escAttr(e.Ubicacion) : 'sin ubicar'}</span></button>`),
   ].join('');
   res.innerHTML = `${filas ? `<div class="ubp-lista" style="margin-top:6px">${filas}</div>` : `<div class="ubp-vacio">No está en el catálogo.</div>`}
-    <div class="ubi-anadir-nuevo">¿No sale? Dalo de alta aquí:
+    ${gestion ? `<div class="ubi-anadir-nuevo">¿No sale? Dalo de alta aquí:
       <button type="button" class="ubi-item-mover" onclick="_ubiNuevoMaterial('${idJs}', '${txtJs}')">🧪 Material nuevo</button>
       <button type="button" class="ubi-item-mover" onclick="_ubiNuevoEquipo('${idJs}')">🖥️ Equipo nuevo</button>
-    </div>`;
+    </div>` : `<div class="ubi-anadir-nuevo">¿No está en la app?
+      <button type="button" class="ubi-item-mover" onclick="_ubiInventariarAqui('${idJs}')">📸 Inventariarlo</button>
+    </div>`}`;
 }
 
 function _ubiAnadirMaterial(idUbicacion, idMat) {
@@ -235,6 +249,13 @@ function _ubiNuevoMaterial(idUbicacion, nombre) {
   openModalMaterial();
   if (nombre) sv('mat-nombre', nombre);
   seleccionarUbicacionMatLote(idUbicacion, '');
+}
+
+/** Profesorado: lo que no está en la app se inventaría (propuesta), con este sitio ya elegido. */
+function _ubiInventariarAqui(idUbicacion) {
+  const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === idUbicacion);
+  if (typeof _invMatFijarSitio === 'function' && u) _invMatFijarSitio({ lab: u.Laboratorio_Aula || 'Otros', idUbicacion });
+  showPage('inventariar-material');
 }
 
 function _ubiNuevoEquipo(idUbicacion) {
@@ -397,7 +418,7 @@ function renderUbicaciones() {
       const idJs = u.ID_Ubicacion.replace(/'/g, "\\'");
       const matCell = (nMat || nEq)
         ? `<button type="button" class="ubi-itbtn${itemsAbiertos ? ' abierto' : ''}" id="ubi-itbtn-${_escAttr(u.ID_Ubicacion)}" onclick="toggleUbiItems('${idJs}')" title="Ver qué hay aquí">${[nMat ? `${nMat} ítem${nMat === 1 ? '' : 's'}` : '', nEq ? `${nEq} equipo${nEq === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ')} <span class="ubi-itbtn-flecha">▾</span></button>`
-        : puedeEditar
+        : puedeCorregirStockUbi(u.ID_Ubicacion)
           ? `<button type="button" class="ubi-itbtn ubi-itbtn-vacio${itemsAbiertos ? ' abierto' : ''}" id="ubi-itbtn-${_escAttr(u.ID_Ubicacion)}" onclick="toggleUbiItems('${idJs}')" title="Apuntar lo que hay aquí">＋ Añadir</button>`
           : `<span style="font-size:12px;color:var(--text-muted)">—</span>`;
       // Localización | Uso / contenido (+ observaciones en pequeño). Ver config.js.
@@ -419,7 +440,7 @@ function renderUbicaciones() {
           ${puedeEditar && u.Activa === 'FALSE' ? `<button class="icon-btn" onclick="cambiarEstadoUbicacion(${DATA.ubicaciones.indexOf(u)}, true)" title="Reactivar">♻️</button>` : ''}
           ${puedeEditar ? `<button class="icon-btn danger" onclick="borrarUbicacion(${DATA.ubicaciones.indexOf(u)})" title="Eliminar">🗑️</button>` : ''}
         </div>
-      </div>${(nMat || nEq || puedeEditar) ? _ubiPanelItems(u.ID_Ubicacion, itemsAbiertos) : ''}`;
+      </div>${(nMat || nEq || puedeCorregirStockUbi(u.ID_Ubicacion)) ? _ubiPanelItems(u.ID_Ubicacion, itemsAbiertos) : ''}`;
     }).join('');
     return `<div class="ubi-grupo">
       <div class="ubi-grupo-header" onclick="toggleUbiGrupo('${grupoId}')" data-lab="${_escAttr(lab)}">

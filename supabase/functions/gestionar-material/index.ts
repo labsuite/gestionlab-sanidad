@@ -106,6 +106,8 @@ async function esUbicacionZonaComun(supabaseAdmin: any, idUbicacion: string | nu
 const MSG_DESDE_ALMACEN = "La zona común es un almacén: desde allí no se apunta gasto. " +
   "Lleva antes el envase al laboratorio donde trabajas (🔀 Trasladar) y apúntalo allí al abrirlo.";
 const MSG_ALMACEN_A_ALMACEN = "Desde la zona común (el almacén) solo se puede llevar a un laboratorio";
+const MSG_SITIO_AJENO = "Ese sitio es de otro laboratorio: solo puedes corregir el stock de la zona común " +
+  "y de tus laboratorios. Si hay que cambiar algo de otro laboratorio, pídeselo a Gestión.";
 const MSG_REUTILIZABLE = "Es material reutilizable: no se gasta, así que no se apunta consumo. " +
   "Si se rompe o se pierde, avisa al profesorado.";
 
@@ -408,8 +410,10 @@ Deno.serve(async (req) => {
   // criterio que Inventariar → "ya existía", ver CLAUDE.md); si no, se crea el
   // bote. Un material "legacy" (sin botes, con stock en la ficha) se materializa
   // antes como bote en su sitio, o sincronizarStockMaterial borraría ese stock.
+  // Desde 2026-12-03 también el profesorado, pero solo en la zona común y en sus laboratorios
+  // (misma regla que «traslado»: nadie toca el stock de laboratorios ajenos; Gestión, todos).
   if (accion === "anadir_en_ubicacion") {
-    const { error: authError, supabaseAdmin, user } = await requireAdminOrGestor(req);
+    const { error: authError, supabaseAdmin, user } = await requireStaff(req);
     if (authError) return authError;
     const { autor: usuario } = await autorRegistro(supabaseAdmin, user?.email || "", body.usuario);
     const idMaterial = String(body.id_material || "").trim();
@@ -421,6 +425,9 @@ Deno.serve(async (req) => {
     if (!mat) return jsonError(`No se encontró el material "${idMaterial}"`, 404);
     const { data: ub } = await supabaseAdmin.from("ubicaciones").select("id_ubicacion").eq("id_ubicacion", idUbic).maybeSingle();
     if (!ub) return jsonError(`No existe la ubicación "${idUbic}"`, 404);
+    if (user?.rol === "Profesor" && !(await ubicacionAlAlcanceDeGrupo(supabaseAdmin, user.email, idUbic))) {
+      return jsonError(MSG_SITIO_AJENO, 403);
+    }
     const unidadPedida = String(body.unidad || "").trim();
     const unidadLote = unidadPedida && unidadPedida !== (mat.unidad || "") ? unidadPedida : null;
 
@@ -451,9 +458,12 @@ Deno.serve(async (req) => {
     return jsonOk({ sustituido: !!existente, antes: existente ? Number(existente.stock_local) || 0 : null });
   }
 
+  // Profesorado (2026-12-03): solo mueve lo que está en la zona común o en sus laboratorios
+  // (el origen); el destino puede ser cualquiera, porque es corregir dónde está de verdad.
   if (accion === "corregir_ubicacion") {
-    const { error: authError, supabaseAdmin, user } = await requireAdminOrGestor(req);
+    const { error: authError, supabaseAdmin, user } = await requireStaff(req);
     if (authError) return authError;
+    const esProfesor = user?.rol === "Profesor";
     const { autor: usuario } = await autorRegistro(supabaseAdmin, user?.email || "", body.usuario);
     const idMaterial = String(body.id_material || "").trim();
     const destino = String(body.id_destino_ubicacion || "").trim();
@@ -468,6 +478,9 @@ Deno.serve(async (req) => {
     if (!loteId) {
       if (lotes.length) return jsonError("Indica qué bote se mueve", 400);
       if (mat.ubicacion === destino) return jsonError("Ya está en ese sitio", 400);
+      if (esProfesor && !(await ubicacionAlAlcanceDeGrupo(supabaseAdmin, user.email, mat.ubicacion))) {
+        return jsonError(MSG_SITIO_AJENO, 403);
+      }
       await supabaseAdmin.from("material").update({ ubicacion: destino }).eq("id_material", idMaterial);
       await registrarMovimiento(supabaseAdmin, mat, "Traslado", Number(mat.stock_actual) || 0, usuario, `Corrección de ubicación: ${mat.ubicacion || "—"} → ${destino}`);
       return jsonOk({ ok: true });
@@ -477,6 +490,9 @@ Deno.serve(async (req) => {
     if (!lote) return jsonError("Ese bote ya no existe. Recarga la página.", 404);
     const origen = lote.id_ubicacion;
     if (origen === destino) return jsonError("Ya está en ese sitio", 400);
+    if (esProfesor && !(await ubicacionAlAlcanceDeGrupo(supabaseAdmin, user.email, origen))) {
+      return jsonError(MSG_SITIO_AJENO, 403);
+    }
     const stock = Number(lote.stock_local) || 0;
     const cant = body.cantidad === undefined || body.cantidad === "" ? stock : Number(body.cantidad);
     if (!(cant >= 0) || cant > stock) return jsonError(`Cantidad no válida (en ese bote hay ${stock})`, 400);

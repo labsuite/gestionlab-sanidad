@@ -47,6 +47,13 @@ otra persona en vez de ir a la zona común.
   no (403 «pídeselo a Gestión»). Gestor y Administrador, sin límite. Espejo en la pantalla:
   `puedoSacarDe()` en `js/config.js`, que quita el 🔀 de los botes de laboratorios ajenos.
   **Cualquier sitio nuevo que ofrezca trasladar, que lo condicione a `puedoSacarDe()`.**
+- **Ubicaciones (2026-12-03):** el profesorado tiene, como Gestión, «+ Añadir aquí» (recuento
+  directo: lo contado sustituye al stock del sitio) y «📍 Mover» (corregir dónde está) en el
+  **material** de la zona común y de sus laboratorios (`puedeCorregirStockUbi()` en
+  `js/ubicaciones.js`). El servidor lo exige en `anadir_en_ubicacion` (el sitio) y
+  `corregir_ubicacion` (el origen; el destino, cualquiera, porque es una corrección). Mover
+  equipos y dar de alta material o equipos nuevos sigue siendo de Gestión: al profesorado le
+  sale «📸 Inventariarlo», que lleva a Inventariar material con el sitio ya elegido.
 - **Página:** la ven Profesor, Gestor y Administrador (no el alumnado). El profesorado solo
   ve traslados hacia **sus** laboratorios, y solo **desde la zona común o desde otro sitio del
   mismo laboratorio**. Los traslados de un laboratorio a otro solo los ve Gestión, que decide
