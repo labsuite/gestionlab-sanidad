@@ -14,6 +14,14 @@
 // romper lo que ya apunta a ella.
 import { requireAdminOrGestor, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 import { leerExtra } from "../_shared/campos_propios.ts";
+import { MARCA_ALMACEN } from "../_shared/almacen.ts";
+
+// La marca de almacén va en `extra` de cada sitio de ese laboratorio (_shared/almacen.ts).
+function conMarca(extra: Record<string, unknown> | null | undefined, almacen: boolean) {
+  const e = { ...(extra || {}) };
+  if (almacen) e[MARCA_ALMACEN] = true; else delete e[MARCA_ALMACEN];
+  return e;
+}
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -34,7 +42,7 @@ Deno.serve(async (req) => {
   const idUbicacion = String(body.id_ubicacion || "").trim();
   const laboratorioAula = String(body.laboratorio_aula || "").trim();
 
-  const ACCIONES = ["crear", "actualizar", "eliminar", "cambiar_estado"];
+  const ACCIONES = ["crear", "actualizar", "eliminar", "cambiar_estado", "marcar_almacen"];
   if (!ACCIONES.includes(accion)) {
     return jsonError(`accion debe ser una de: ${ACCIONES.join(", ")}`, 400);
   }
@@ -98,15 +106,47 @@ Deno.serve(async (req) => {
     return jsonOk({ ubicacion: data });
   }
 
+  // ----------------------------------------------------------
+  // MARCAR_ALMACEN (2026-12-03) — «🏬 Almacén» en la cabecera de un laboratorio:
+  // marca (o desmarca) todos sus sitios. El almacén es la zona común: de allí no
+  // se apunta gasto, se traslada a los laboratorios, y es donde se propone
+  // guardar lo que llega en un pedido.
+  // ----------------------------------------------------------
+  if (accion === "marcar_almacen") {
+    if (!laboratorioAula) return jsonError("Falta laboratorio_aula", 400);
+    const almacen = body.almacen === true;
+    const { data: filas, error } = await supabaseAdmin.from("ubicaciones")
+      .select("id_ubicacion, extra").eq("laboratorio_aula", laboratorioAula);
+    if (error) return jsonError(`No se pudo leer el laboratorio: ${error.message}`, 400);
+    if (!filas?.length) return jsonError(`No hay sitios en «${laboratorioAula}»`, 404);
+    for (const f of filas) {
+      const { error: e2 } = await supabaseAdmin.from("ubicaciones")
+        .update({ extra: conMarca(f.extra, almacen) }).eq("id_ubicacion", f.id_ubicacion);
+      if (e2) return jsonError(`No se pudo marcar ${f.id_ubicacion}: ${e2.message}`, 400);
+    }
+    return jsonOk({ laboratorio_aula: laboratorioAula, almacen, sitios: filas.length });
+  }
+
   if (!idUbicacion || !laboratorioAula) {
     return jsonError("id_ubicacion y laboratorio_aula son obligatorios", 400);
   }
+
+  // ¿El laboratorio de destino es el almacén? Lo es si alguno de sus OTROS sitios
+  // lleva la marca, o si este mismo la llevaba y sigue en el mismo laboratorio.
+  const idPrevio = String(body.id_original || idUbicacion).trim();
+  const [{ data: hermanos }, { data: previo }] = await Promise.all([
+    supabaseAdmin.from("ubicaciones").select("id_ubicacion, extra").eq("laboratorio_aula", laboratorioAula),
+    supabaseAdmin.from("ubicaciones").select("laboratorio_aula, extra").eq("id_ubicacion", idPrevio).maybeSingle(),
+  ]);
+  const esAlmacenDestino = (hermanos || []).some((h: any) => h.id_ubicacion !== idPrevio && h.extra?.[MARCA_ALMACEN] === true)
+    || (previo?.laboratorio_aula === laboratorioAula && previo?.extra?.[MARCA_ALMACEN] === true);
 
   // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
   const extra = leerExtra(body.extra);
   if (extra && "error" in extra) return jsonError(extra.error, 400);
   const datos = {
-    ...(extra ? { extra: extra.valor } : {}),
+    // La marca de almacén la pone el servidor según el laboratorio, venga o no `extra`.
+    extra: conMarca(extra ? extra.valor : (previo?.extra || {}), esAlmacenDestino),
     id_ubicacion: idUbicacion,
     laboratorio_aula: laboratorioAula,
     zona: body.zona ? String(body.zona) : null,

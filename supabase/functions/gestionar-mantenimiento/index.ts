@@ -8,6 +8,7 @@
 // equipo, Profesor solo los suyos. "evaluaciones_curso" (fechas de las tres
 // evaluaciones de un curso): solo Admin/Gestor. Desde 2026-10-26 la temporada de un
 // equipo sale de ahí, no de mes_inicio/fin_temporada.
+import { esTextoUbicacionAlmacen } from "../_shared/almacen.ts";
 import { requireStaff, requireAdminOrGestor, requireValidSession, identificarUsuario, ES_STAFF, firmaAlumnado, nombreCorto, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 import * as VP from "../_shared/verif_pipetas.js";
 import { calcularVerificacionRegistro, limpiarVerificacion, calculoParaGuardar, parametrosParaGuardar, textoIncidenciaRetirada } from "../_shared/verif_pipetas_srv.ts";
@@ -35,11 +36,8 @@ async function equipoAlAlcanceDeGrupo(supabaseAdmin: any, email: string, idEquip
     supabaseAdmin.from("usuarios").select("ubicaciones_asignadas").ilike("email", email).maybeSingle(),
   ]);
   const ub = String(eq?.ubicacion || "");
-  if (/(^|[-\s])ZC([-\s.]|$)/i.test(ub) || /zona com[uú]n/i.test(ub)) return true;
-  if (ub) {
-    const { data: ubCat } = await supabaseAdmin.from("ubicaciones").select("laboratorio_aula").eq("id_ubicacion", ub).maybeSingle();
-    if (/zona com[uú]n/i.test(String(ubCat?.laboratorio_aula || ""))) return true;
-  }
+  // El almacén (zona común): el laboratorio marcado en Ubicaciones (_shared/almacen.ts).
+  if (await esTextoUbicacionAlmacen(supabaseAdmin, ub)) return true;
   const lab = (ub.match(/(\d{3})/) || [])[1];   // el primer grupo de tres cifras es el laboratorio
   const labs = String(usu?.ubicaciones_asignadas || "").split(",")
     .map((x) => (x.trim().match(/(\d{3})/) || [])[1]).filter(Boolean);

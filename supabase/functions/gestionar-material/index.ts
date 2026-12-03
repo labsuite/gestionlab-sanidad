@@ -12,6 +12,7 @@
 // - revisión de inventario: cualquiera puede *proponerla* (revision_crear,
 //   gated client-side por Puede_Revisar_Inventario, un flag de datos no de
 //   rol); aplicarla/descartarla es Admin/Gestor/Profesor (requireStaff).
+import { esUbicacionAlmacen } from "../_shared/almacen.ts";
 import { requireAdminOrGestor, requireAdmin, requireStaff, requireValidSession, autorRegistro, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 import { unidadValida, MSG_UNIDAD_NUMERICA } from "../_shared/material.ts";
 import { leerExtra } from "../_shared/campos_propios.ts";
@@ -83,7 +84,7 @@ async function ubicacionAlAlcanceDeGrupo(supabaseAdmin: any, email: string, idUb
     supabaseAdmin.from("usuarios").select("ubicaciones_asignadas").ilike("email", email).maybeSingle(),
   ]);
   const aula = String(ub?.laboratorio_aula || "");
-  if (/zona com[uú]n/i.test(aula) || /(^|[-\s])ZC([-\s.]|$)/i.test(idUbicacion)) return true;
+  if (await esUbicacionAlmacen(supabaseAdmin, idUbicacion)) return true;   // el almacén (_shared/almacen.ts)
   const lab = (aula.match(/(\d{3})/) || String(idUbicacion).match(/(\d{3})/) || [])[1];
   const labs = String(usu?.ubicaciones_asignadas || "").split(",")
     .map((x: string) => (x.trim().match(/(\d{3})/) || [])[1]).filter(Boolean);
@@ -95,12 +96,8 @@ async function ubicacionAlAlcanceDeGrupo(supabaseAdmin: any, email: string, idUb
  * esZonaComun() de js/config.js: el código o las palabras del catálogo de ubicaciones.
  */
 async function esUbicacionZonaComun(supabaseAdmin: any, idUbicacion: string | null): Promise<boolean> {
-  if (!idUbicacion) return false;
-  if (/(^|[-\s])ZC([-\s.]|$)/i.test(idUbicacion)) return true;
-  const { data: ub } = await supabaseAdmin.from("ubicaciones")
-    .select("laboratorio_aula, zona, subzona, descripcion_completa").eq("id_ubicacion", idUbicacion).maybeSingle();
-  const texto = [ub?.laboratorio_aula, ub?.zona, ub?.subzona, ub?.descripcion_completa].join(" ").toLowerCase();
-  return /(común|comun|almacén|almacen)/.test(texto);
+  // Desde 2026-12-03, el laboratorio marcado como almacén en Ubicaciones (_shared/almacen.ts).
+  return esUbicacionAlmacen(supabaseAdmin, idUbicacion);
 }
 
 const MSG_DESDE_ALMACEN = "La zona común es un almacén: desde allí no se apunta gasto. " +

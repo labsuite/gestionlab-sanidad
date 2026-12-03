@@ -160,7 +160,8 @@ Deno.serve(async (req) => {
     // crear: el identificador sale del nombre y ya no cambia aunque se renombre
     const base = etiqueta.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
       .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 36) || "campo";
-    const raiz = /^[a-z]/.test(base) ? base : "c_" + base.slice(0, 34);
+    // «sistema_…» está reservado para marcas de la app en `extra` (p. ej. sistema_almacen).
+    const raiz = /^[a-z]/.test(base) && !base.startsWith("sistema_") ? base : "c_" + base.slice(0, 34);
     const { data: existentes } = await supabaseAdmin.from("campos_propios").select("campo_id").eq("entidad", entidad);
     const usados = new Set((existentes || []).map((c: { campo_id: string }) => c.campo_id));
     let campoId = raiz, n = 2;

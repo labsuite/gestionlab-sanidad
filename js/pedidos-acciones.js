@@ -104,10 +104,9 @@ function openModalCompraAparte(solId) {
   document.getElementById('ca-stock-campos').style.display = 'none';
   if (mat) {
     sv('ca-stock-cantidad', sol.Cantidad_Solicitada || '');
-    const lotes = getMatUbics(mat.ID_Material);
-    const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
+    const sug = sugerenciaUbicacionEntrada(mat);   // lo que entra, al almacén (js/config.js)
     document.getElementById('ca-stock-ubicacion-picker').innerHTML =
-      ubicPickerHTML('ca-stock-ubicacion', { matId: mat.ID_Material, unidad: mat.Unidad, valor: ini });
+      ubicPickerHTML('ca-stock-ubicacion', { matId: mat.ID_Material, unidad: mat.Unidad, valor: sug.valor, lab: sug.lab });
   } else {
     document.getElementById('ca-stock-ubicacion-picker').innerHTML = '';
   }

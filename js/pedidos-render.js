@@ -1545,11 +1545,10 @@ function _recmasVincular(lineaId, matId) {
   const wrap = document.getElementById('recmas-ubicwrap-' + lineaId);
   if (!l || !mat || !wrap) return;
   _recmasVinculos[lineaId] = matId;
-  const lotes = getMatUbics(mat.ID_Material);
-  const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
+  const sug = sugerenciaUbicacionEntrada(mat);   // el almacén (js/config.js)
   wrap.innerHTML = `<div style="font-size:12px;margin-bottom:6px;color:var(--accent)">🔗 Es «<strong>${_escAttr(mat.Nombre)}</strong>» del catálogo · <a href="#" onclick="event.preventDefault();_recmasDesvincular('${lineaId}')">cambiar</a></div>
     <div class="recmas-fila" style="margin-bottom:4px"><label>📍 ¿Dónde se guarda?</label></div>
-    ${repartoHTML('recmas-' + lineaId, { totalId: 'recmas-cant-' + lineaId, matId: mat.ID_Material, unidad: _unidadLineaPedido(l), valor: ini })}`;
+    ${repartoHTML('recmas-' + lineaId, { totalId: 'recmas-cant-' + lineaId, matId: mat.ID_Material, unidad: _unidadLineaPedido(l), valor: sug.valor, lab: sug.lab })}`;
 }
 
 function _recmasDesvincular(lineaId) {
@@ -1604,9 +1603,8 @@ function openModalRecepcionMasiva(pedidoId) {
     const id = l.ID_Linea;
     let ubic = '';
     if (!esServ && mat) {
-      const lotes = getMatUbics(mat.ID_Material);
-      const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
-      ubic = `<div id="recmas-ubicwrap-${id}" style="margin-top:4px"><div class="recmas-fila" style="margin-bottom:4px"><label>📍 ¿Dónde se guarda?</label></div>${repartoHTML('recmas-' + id, { totalId: 'recmas-cant-' + id, matId: mat.ID_Material, unidad, valor: ini })}</div>`;
+      const sug = sugerenciaUbicacionEntrada(mat);   // el almacén (js/config.js)
+      ubic = `<div id="recmas-ubicwrap-${id}" style="margin-top:4px"><div class="recmas-fila" style="margin-bottom:4px"><label>📍 ¿Dónde se guarda?</label></div>${repartoHTML('recmas-' + id, { totalId: 'recmas-cant-' + id, matId: mat.ID_Material, unidad, valor: sug.valor, lab: sug.lab })}</div>`;
     } else if (!esServ) {
       ubic = `<div id="recmas-ubicwrap-${id}" style="margin-top:4px">${_recmasHtmlVincular(l)}</div>`;
     }
@@ -1686,11 +1684,10 @@ function openModalRecepcion(lineaId, pedidoId) {
         document.getElementById('rec-cantidad-ya-recibida').textContent = yaRec + (unidad ? ' ' + unidad : '');
         document.getElementById('rec-ya-recibida-group').style.display = '';
       }
-      const mat = DATA.material.find(m => m.Nombre === l.Material || l.Material.startsWith(m.Nombre));
+      const mat = _materialDeLinea(l);   // enlace, nombre exacto o el mismo nombre escrito de otra forma
       if (mat) {
-        const lotes = getMatUbics(mat.ID_Material);
-        const ini = lotes.length === 1 ? lotes[0].ID_Ubicacion : (mat.Ubicacion || '');
-        pickUbic.innerHTML = repartoHTML('rec', { totalId: 'rec-cantidad', matId: mat.ID_Material, unidad, valor: ini });
+        const sug = sugerenciaUbicacionEntrada(mat);   // el almacén (js/config.js)
+        pickUbic.innerHTML = repartoHTML('rec', { totalId: 'rec-cantidad', matId: mat.ID_Material, unidad, valor: sug.valor, lab: sug.lab });
         grupoUbic.style.display = '';
       }
     }

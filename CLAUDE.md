@@ -682,6 +682,18 @@ de consumo no los ofrece y `consumo` de `gestionar-material` lo rechaza (`esUbic
 Desde la zona común solo se traslada, y **solo a un laboratorio** (lo exige también el servidor
 en `traslado` y `transferencia_masiva`; `corregir_ubicacion` no, porque arregla un error de
 inventario). Tareas STO-1/2/3 de la Ayuda.
+**Qué laboratorio es el almacén lo marca Gestión (2026-12-03)**, en Ubicaciones: interruptor
+«🏬 Es el almacén» en la cabecera de cada laboratorio (`marcarAlmacenLab` → `marcar_almacen` de
+`gestionar-ubicacion`). Cada sitio de ese laboratorio lleva `extra.sistema_almacen = true` (en el
+`extra` de los campos propios; el prefijo `sistema_` está reservado y no hubo migración), y los
+sitios nuevos de ese laboratorio la heredan. **Una sola regla** en la app (`esZonaComun()` en
+`js/config.js`) y en el servidor (`_shared/almacen.ts`, que usan `gestionar-material` y
+`gestionar-mantenimiento`): es almacén lo marcado; **mientras no haya nada marcado**, la regla de
+antes («Zona común»/«almacén» en el catálogo o el código «…-ZC…»). No volver a escribir a mano
+«205 - Zona común» ni la expresión `ZC` en ningún sitio nuevo: usar `esZonaComun()` /
+`esUbicacionAlmacen()`. **Lo que entra** (albarán, 📥, comprado aparte) se propone guardarlo en el
+almacén: `sugerenciaUbicacionEntrada(mat)` (el sitio del almacén donde ya hay, o el selector abierto
+en el almacén con `lab`).
 **Excepción (2026-11-25): el material marcado «🤝 Material común del departamento»**
 (`material.material_comun`) **sí** se gasta desde la zona común, porque de allí se lo llevan
 otros ciclos. Una sola regla en cliente, `gastoBloqueadoEnAlmacen(mat, idUbicacion)` en

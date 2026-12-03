@@ -57,7 +57,8 @@ function ubicPickerHTML(id, opts = {}) {
   const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === valor);
   _ubicPicker[id] = {
     matId: opts.matId || '', unidad: opts.unidad || '', onchange: opts.onchange || '',
-    lab: u ? u.Laboratorio_Aula || '' : null, zona: null, filtro: '', abierto: !valor,
+    // opts.lab: sin sitio elegido, abrir ya en ese laboratorio (p. ej. el almacén al recibir).
+    lab: u ? u.Laboratorio_Aula || '' : (opts.lab || null), zona: null, filtro: '', abierto: !valor,
     permitirVacio: !!opts.permitirVacio, valorInicial: valor,
   };
   // Mientras se monta el HTML el hidden aún no está en el DOM (o queda el de
@@ -212,7 +213,7 @@ function _ubpElegir(id, idUbicacion) {
 const _reparto = {}; // pref → { totalId, matId, unidad, filas: [n…], next }
 
 function repartoHTML(pref, opts = {}) {
-  _reparto[pref] = { totalId: opts.totalId, matId: opts.matId || '', unidad: opts.unidad || '', filas: [0], next: 1 };
+  _reparto[pref] = { totalId: opts.totalId, matId: opts.matId || '', unidad: opts.unidad || '', filas: [0], next: 1, lab: opts.lab || '' };
   return `<div class="rep" id="rep-${pref}">
     <div id="rep-${pref}-filas">${_repFila(pref, 0, opts.valor || '')}</div>
     <button type="button" class="btn btn-secondary rep-mas" onclick="repartoAnadir('${pref}')">➕ Repartir en otro sitio</button>
@@ -229,7 +230,7 @@ function _repFila(pref, n, valor) {
         : `<label>Van aquí <input type="number" id="rep-${pref}-${n}-cant" min="0" step="0.01" value="" oninput="repartoActualizar('${pref}')"> ${_ubpTxt(st.unidad)}</label>
            <button type="button" class="rep-quitar" title="Quitar este sitio" onclick="repartoQuitar('${pref}', ${n})">✕</button>`}
     </div>
-    ${ubicPickerHTML(`rep-${pref}-${n}-ubic`, { matId: st.matId, unidad: st.unidad, valor })}
+    ${ubicPickerHTML(`rep-${pref}-${n}-ubic`, { matId: st.matId, unidad: st.unidad, valor, lab: n === 0 ? st.lab : '' })}
   </div>`;
 }
 

@@ -452,12 +452,44 @@ function descripcionUbicacion(u) {
 /** Palabras clave que identifican la ubicación "zona común" / almacén */
 const ZONA_COMUN_KEYWORDS = ['zona común', 'zona comun', 'almacén', 'almacen', 'común', 'comun'];
 
+// Qué laboratorio es el almacén lo marca Gestión en Ubicaciones (interruptor «🏬 Almacén» de
+// la cabecera de cada laboratorio, 2026-12-03): sus sitios llevan Extra.sistema_almacen.
+// Mientras no haya NINGÚN sitio marcado, vale la regla de antes (palabras «zona común» /
+// «almacén» en el catálogo, o el código «…-ZC…»). Espejo en el servidor: _shared/almacen.ts.
+const MARCA_ALMACEN = 'sistema_almacen';
+function hayAlmacenMarcado() {
+  return DATA.ubicaciones.some(u => u.Extra && u.Extra[MARCA_ALMACEN] === true);
+}
+
 /** True si una ubicación es la zona común / almacén central */
 function esZonaComun(idUbicacion) {
   const u = DATA.ubicaciones.find(u => u.ID_Ubicacion === idUbicacion);
+  if (hayAlmacenMarcado()) return !!(u && u.Extra && u.Extra[MARCA_ALMACEN] === true);
+  if (/(^|[-\s])ZC([-\s.]|$)/i.test(String(idUbicacion || ''))) return true;
   if (!u) return false;
   const texto = [u.Laboratorio_Aula, u.Zona, u.Subzona, u.Descripcion_Completa].join(' ').toLowerCase();
   return ZONA_COMUN_KEYWORDS.some(k => texto.includes(k));
+}
+
+/** El laboratorio que es el almacén (el primero, si hubiera varios), o '' */
+function laboratorioAlmacen() {
+  const u = DATA.ubicaciones.find(x => x.Activa !== 'FALSE' && esZonaComun(x.ID_Ubicacion));
+  return u ? (u.Laboratorio_Aula || '') : '';
+}
+
+/**
+ * Dónde proponer guardar lo que entra (pedido recibido, compra aparte): en el almacén.
+ * El sitio del almacén donde ya hay de ese material (el que más tiene); si allí no hay,
+ * ninguno elegido pero el selector abierto en el almacén (`lab`). Sin almacén, lo de antes.
+ */
+function sugerenciaUbicacionEntrada(mat) {
+  const lotes = mat ? getMatUbics(mat.ID_Material) : [];
+  const enAlmacen = lotes.filter(l => !l.ID_Lote_Padre && esZonaComun(l.ID_Ubicacion))
+    .sort((a, b) => (parseFloat(b.Stock_Local) || 0) - (parseFloat(a.Stock_Local) || 0));
+  if (enAlmacen.length) return { valor: enAlmacen[0].ID_Ubicacion, lab: '' };
+  const lab = laboratorioAlmacen();
+  if (lab) return { valor: '', lab };
+  return { valor: lotes.length === 1 ? lotes[0].ID_Ubicacion : ((mat && mat.Ubicacion) || ''), lab: '' };
 }
 
 /**
@@ -635,7 +667,8 @@ function equipoTieneResponsableActivo(equipo) {
 /** ¿El equipo está en la zona común? (ubicación «205-ZC…», o una ubicación del catálogo de zona común) */
 function equipoEnZonaComun(equipo) {
   const ub = String(equipo?.Ubicacion || '');
-  return /(^|[-\s])ZC([-\s.]|$)/i.test(ub) || /zona com[uú]n/i.test(ub) || esZonaComun(ub);
+  if (DATA.ubicaciones.some(u => u.ID_Ubicacion === ub) || hayAlmacenMarcado()) return esZonaComun(ub);
+  return /(^|[-\s])ZC([-\s.]|$)/i.test(ub) || /zona com[uú]n/i.test(ub);
 }
 
 /**
@@ -655,7 +688,7 @@ function equipoAlAlcanceDelAlumno(equipo) {
 function getUbicacionesAlumno() {
   const emailNorm = getEffectiveUser().email;
   const zonasComun = DATA.ubicaciones
-    .filter(ub => (ub.Laboratorio_Aula || '').trim() === '205 - Zona común')
+    .filter(ub => esZonaComun(ub.ID_Ubicacion))
     .map(ub => ub.ID_Ubicacion);
 
   // Fuente primaria: módulos asignados en Supabase
@@ -695,7 +728,7 @@ function puedoSacarDe(idUbicacion) {
   const r = getUserRole();
   if (r === 'Gestor' || r === 'Administrador') return true;
   if (!idUbicacion) return false;
-  if (esZonaComun(idUbicacion) || /(^|[-\s])ZC([-\s.]|$)/i.test(idUbicacion)) return true;
+  if (esZonaComun(idUbicacion)) return true;
   const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === idUbicacion);
   const lab = ((u?.Laboratorio_Aula || '').match(/\b(\d{3})\b/) || String(idUbicacion).match(/\b(\d{3})\b/) || [])[1];
   return !!lab && labsDelAlumno().includes(lab);
