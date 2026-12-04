@@ -26,7 +26,9 @@ export async function esUbicacionAlmacen(supabaseAdmin: any, idUbicacion: string
   const id = String(idUbicacion || "").trim();
   if (!id) return false;
   const [{ data: ub }, marcado] = await Promise.all([
-    supabaseAdmin.from("ubicaciones").select("laboratorio_aula, zona, subzona, descripcion_completa, extra")
+    // select('*'): sin la columna `extra` (base sin la migración) pedirla por nombre
+    // hace fallar la lectura entera y se perdía la regla de antes.
+    supabaseAdmin.from("ubicaciones").select("*")
       .eq("id_ubicacion", id).maybeSingle(),
     hayAlmacenMarcado(supabaseAdmin),
   ]);

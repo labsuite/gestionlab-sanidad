@@ -115,10 +115,15 @@ Deno.serve(async (req) => {
   if (accion === "marcar_almacen") {
     if (!laboratorioAula) return jsonError("Falta laboratorio_aula", 400);
     const almacen = body.almacen === true;
+    // select('*'): sin la columna `extra` (base sin la migración de campos propios)
+    // la lectura no falla y se puede avisar con claridad.
     const { data: filas, error } = await supabaseAdmin.from("ubicaciones")
-      .select("id_ubicacion, extra").eq("laboratorio_aula", laboratorioAula);
+      .select("*").eq("laboratorio_aula", laboratorioAula);
     if (error) return jsonError(`No se pudo leer el laboratorio: ${error.message}`, 400);
     if (!filas?.length) return jsonError(`No hay sitios en «${laboratorioAula}»`, 404);
+    if (!("extra" in filas[0])) {
+      return jsonError("La base de datos aún no está preparada para marcar el almacén: falta aplicar la migración de campos propios (20261130140000).", 409);
+    }
     for (const f of filas) {
       const { error: e2 } = await supabaseAdmin.from("ubicaciones")
         .update({ extra: conMarca(f.extra, almacen) }).eq("id_ubicacion", f.id_ubicacion);
@@ -133,20 +138,25 @@ Deno.serve(async (req) => {
 
   // ¿El laboratorio de destino es el almacén? Lo es si alguno de sus OTROS sitios
   // lleva la marca, o si este mismo la llevaba y sigue en el mismo laboratorio.
+  // select('*') y no una lista con `extra`: en una base sin la migración de campos
+  // propios no hay columna `extra`, y pedirla por nombre rompía crear y editar sitios.
   const idPrevio = String(body.id_original || idUbicacion).trim();
   const [{ data: hermanos }, { data: previo }] = await Promise.all([
-    supabaseAdmin.from("ubicaciones").select("id_ubicacion, extra").eq("laboratorio_aula", laboratorioAula),
-    supabaseAdmin.from("ubicaciones").select("laboratorio_aula, extra").eq("id_ubicacion", idPrevio).maybeSingle(),
+    supabaseAdmin.from("ubicaciones").select("*").eq("laboratorio_aula", laboratorioAula),
+    supabaseAdmin.from("ubicaciones").select("*").eq("id_ubicacion", idPrevio).maybeSingle(),
   ]);
   const esAlmacenDestino = (hermanos || []).some((h: any) => h.id_ubicacion !== idPrevio && h.extra?.[MARCA_ALMACEN] === true)
     || (previo?.laboratorio_aula === laboratorioAula && previo?.extra?.[MARCA_ALMACEN] === true);
+  const eraAlmacen = previo?.extra?.[MARCA_ALMACEN] === true;
 
   // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
   const extra = leerExtra(body.extra);
   if (extra && "error" in extra) return jsonError(extra.error, 400);
+  // La marca de almacén la pone el servidor según el laboratorio, venga o no `extra`;
+  // pero `extra` solo se escribe si viene o si la marca cambia (sin la columna, nunca).
+  const escribirExtra = !!extra || esAlmacenDestino !== eraAlmacen;
   const datos = {
-    // La marca de almacén la pone el servidor según el laboratorio, venga o no `extra`.
-    extra: conMarca(extra ? extra.valor : (previo?.extra || {}), esAlmacenDestino),
+    ...(escribirExtra ? { extra: conMarca(extra ? extra.valor : (previo?.extra || {}), esAlmacenDestino) } : {}),
     id_ubicacion: idUbicacion,
     laboratorio_aula: laboratorioAula,
     zona: body.zona ? String(body.zona) : null,

@@ -1897,28 +1897,28 @@ async function borrarUbicacion(idx) {
 
 // ── Qué laboratorio es el almacén (2026-12-03) ───────────────────────────────
 // La zona común es el almacén: de allí no se apunta gasto, se traslada a los
-// laboratorios, y es donde se propone guardar lo que llega en un pedido. Antes se
-// deducía del nombre («205-ZC», «Zona común»); ahora lo marca Gestión aquí, en la
-// cabecera de cada laboratorio (gestionar-ubicacion → marcar_almacen). Mientras no
-// haya nada marcado se sigue deduciendo del nombre: «(por el nombre)».
+// laboratorios, y es donde se propone guardar lo que llega en un pedido. Lo marca
+// Gestión aquí, en la cabecera de cada laboratorio (gestionar-ubicacion →
+// marcar_almacen). En pantalla solo cuenta lo marcado (2026-12-04): no se habla de
+// la regla antigua por el nombre, que esZonaComun() conserva callada como respaldo
+// mientras no haya nada marcado.
 function _htmlAlmacenLab(lab, items, puedeEditar) {
   if (!lab || lab === 'Sin asignar') return '';
   const marcado = items.some(u => u.Extra && u.Extra[MARCA_ALMACEN] === true);
-  const esAlm = items.some(u => esZonaComun(u.ID_Ubicacion));
-  const chip = esAlm
-    ? `<span class="badge badge-orange" style="margin-left:6px" title="De aquí no se apunta gasto: se traslada a los laboratorios. Lo que llega en un pedido se propone guardarlo aquí.">🏬 Almacén${marcado ? '' : ' (por el nombre)'}</span>` : '';
+  const chip = marcado
+    ? `<span class="badge badge-orange" style="margin-left:6px" title="De aquí no se apunta gasto: se traslada a los laboratorios. Lo que llega en un pedido se propone guardarlo aquí.">🏬 Almacén</span>` : '';
   const btn = puedeEditar
-    ? `<button class="btn btn-secondary" style="font-size:11px;padding:2px 8px;margin-left:6px" onclick="event.stopPropagation();marcarAlmacenLab('${encodeURIComponent(lab)}', ${!marcado})">${marcado ? 'Quitar almacén' : esAlm ? 'Confirmar como almacén' : '🏬 Es el almacén'}</button>` : '';
+    ? `<button class="btn btn-secondary" style="font-size:11px;padding:2px 8px;margin-left:6px" onclick="event.stopPropagation();marcarAlmacenLab('${encodeURIComponent(lab)}', ${!marcado})">${marcado ? 'Quitar almacén' : '🏬 Es el almacén'}</button>` : '';
   return chip + btn;
 }
 
 async function marcarAlmacenLab(labCod, almacen) {
   const lab = decodeURIComponent(labCod);
   const msg = almacen
-    ? `¿«${lab}» es el almacén?\n\nDe sus sitios no se podrá apuntar gasto (solo trasladar a los laboratorios), y lo que llegue en un pedido se propondrá guardarlo allí.` +
-      (hayAlmacenMarcado() ? '' : '\n\nA partir de ahora, solo será almacén lo que esté marcado así (ya no se deduce del nombre).')
-    : `¿Quitar «${lab}» como almacén?` + (DATA.ubicaciones.filter(u => u.Extra && u.Extra[MARCA_ALMACEN] === true && u.Laboratorio_Aula !== lab).length
-      ? '' : '\n\nNo quedará ningún laboratorio marcado: el almacén se volverá a deducir del nombre («Zona común», «205-ZC»).');
+    ? `¿«${lab}» es el almacén?
+
+De sus sitios no se podrá apuntar gasto (solo trasladar a los laboratorios), y lo que llegue en un pedido se propondrá guardarlo allí.`
+    : `¿Quitar «${lab}» como almacén?`;
   if (!confirm(msg)) return;
   showLoading('Guardando...');
   try {

@@ -689,7 +689,10 @@ inventario). Tareas STO-1/2/3 de la Ayuda.
 sitios nuevos de ese laboratorio la heredan. **Una sola regla** en la app (`esZonaComun()` en
 `js/config.js`) y en el servidor (`_shared/almacen.ts`, que usan `gestionar-material` y
 `gestionar-mantenimiento`): es almacén lo marcado; **mientras no haya nada marcado**, la regla de
-antes («Zona común»/«almacén» en el catálogo o el código «…-ZC…»). No volver a escribir a mano
+antes («Zona común»/«almacén» en el catálogo o el código «…-ZC…»), pero **callada**: en pantalla
+solo se ve y se habla de lo marcado, nunca de «por el nombre» (petición de Paloma, 2026-12-04).
+La marca necesita la columna `ubicaciones.extra` (migración `20261130140000`); sin ella,
+`marcar_almacen` responde 409 explicándolo y crear/editar sitios no escribe `extra`. No volver a escribir a mano
 «205 - Zona común» ni la expresión `ZC` en ningún sitio nuevo: usar `esZonaComun()` /
 `esUbicacionAlmacen()`. **Lo que entra** (albarán, 📥, comprado aparte) se propone guardarlo en el
 almacén: `sugerenciaUbicacionEntrada(mat)` (el sitio del almacén donde ya hay, o el selector abierto
