@@ -625,10 +625,12 @@ function _abrirFichaParaRecepcion(pend) {
   const que = pend.modo === 'catalogar'
     ? 'entrará en el inventario lo que ya se recibió:'
     : 'se registrará la recepción de';
+  const antes = pend.modo === 'recibir' ? _recibidoSinFicha(pend.lineaId) : 0;
+  const yaLlego = antes > 0 ? ` También entrarán los <strong>${antes}</strong> que ya llegaron antes sin ficha.` : '';
   const aviso = document.createElement('div');
   aviso.id = 'aviso-recepcion-pendiente';
   aviso.style.cssText = 'grid-column:1/-1;padding:10px 12px;background:var(--warning-light);border-radius:var(--radius-sm);font-size:12px;color:var(--warning);border:1px solid #e8c98a;margin-bottom:4px';
-  aviso.innerHTML = `⚠️ «${_escAttr(l.Material)}» no está en el catálogo. Al guardar su ficha ${que} <strong>${pend.cantRec} ${_escAttr(unidad || 'uds')}</strong> del pedido «${_escAttr(p?.Nombre_Lista || pend.pedidoId)}». Deja el stock de la ficha en 0: lo recibido se suma solo.${quedan}`;
+  aviso.innerHTML = `⚠️ «${_escAttr(l.Material)}» no está en el catálogo. Al guardar su ficha ${que} <strong>${pend.cantRec} ${_escAttr(unidad || 'uds')}</strong> del pedido «${_escAttr(p?.Nombre_Lista || pend.pedidoId)}». Deja el stock de la ficha en 0: lo recibido se suma solo.${yaLlego}${quedan}`;
   document.querySelector('#modal-material .form-footer')?.before(aviso);
 }
 
@@ -645,6 +647,12 @@ async function _recepcionTrasCatalogar(pend, idMaterial) {
     hideLoading();
   } else {
     showToast('Material catalogado. Registrando recepción...', 'success');
+    // Lo que ya llegó antes sin ficha (recepción parcial anterior) no entró en el
+    // inventario: entra ahora, antes de recibir lo nuevo. Si no, al enlazar la
+    // línea con la ficha nueva el 🏷️ ya no se ofrece y se perdería (2026-12-04).
+    for (const id of [pend.lineaId, ...(pend.extra || []).map(ex => ex.lineaId)]) {
+      if (_recibidoSinFicha(id) > 0) await _catalogarYaRecibido(id, idMaterial, pend.idUbicacion);
+    }
     await _completarRecepcionLinea(pend.lineaId, pend.pedidoId, pend.cantRec, pend.obs, pend.idUbicacion, idMaterial, undefined, undefined, undefined, pend.albaran);
     // Otras líneas del mismo artículo en el albarán (pedido + ampliación): misma ficha.
     for (const ex of pend.extra || []) {
@@ -652,6 +660,22 @@ async function _recepcionTrasCatalogar(pend, idMaterial) {
     }
   }
   if (pend.cola?.length) _abrirFichaParaRecepcion({ ...pend.cola[0], cola: pend.cola.slice(1) });
+}
+
+// Cuánto de una línea de material se recibió ya sin ficha en el catálogo (y por
+// tanto no entró en el inventario). 0 si la línea ya está enlazada a su material.
+function _recibidoSinFicha(lineaId) {
+  const l = DATA.lineasPedido.find(x => x.ID_Linea === lineaId);
+  if (!l || (l.Tipo_Linea || 'Material') !== 'Material' || l.Sin_Inventario || l.ID_Material) return 0;
+  return parseFloat(l.Cantidad_Recibida) || 0;
+}
+
+async function _catalogarYaRecibido(lineaId, idMaterial, idUbicacion) {
+  showLoading('Metiendo en el inventario lo recibido antes...');
+  try {
+    await callEdgeFunction('gestionar-linea-pedido', { accion: 'catalogar_recibida', id_linea: lineaId, id_material: idMaterial, id_ubicacion: idUbicacion || undefined });
+  } catch (e) { showToast(e.message || 'No se pudo meter en el inventario lo recibido antes', 'error'); console.error(e); }
+  hideLoading();
 }
 
 // 🏷️ de una línea ya recibida sin ficha: darle ficha y meter en el inventario lo que llegó.
