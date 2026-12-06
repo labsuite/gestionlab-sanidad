@@ -594,7 +594,7 @@ function lineaEsComun(linea) {
 
 /**
  * Nombre y primer apellido, que es como consta el profesorado en los registros
- * ("Paloma Fernández"). Se quita el último apellido en vez de coger las dos
+ * ("Marta Rial"). Se quita el último apellido en vez de coger las dos
  * primeras palabras, porque hay nombres compuestos: "María José Otero Lema" →
  * "María José Otero", que con las dos primeras se quedaría sin apellido.
  * Espejo de `nombreCorto()` en supabase/functions/_shared/auth.ts.

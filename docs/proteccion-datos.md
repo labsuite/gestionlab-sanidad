@@ -57,7 +57,7 @@ registros que gestionan. Es personal del centro actuando en su puesto de trabajo
 | `intervenciones.realizado_por`, `incidencias.reportado_por` (staff) | nombre y primer apellido | Trazabilidad de la gestión del equipo. |
 | `lab_pendientes_notas.autor`, `lab_pendientes.creado_por` (proyecto `sanidade-cma`) | lo que la persona escriba en «Firmas como»; **opcional** | Página pública de pendientes (`pendientes.html`, sin login): saber quién aportó un dato sobre un equipo para poder preguntarle. Se pide nombre y primer apellido o el nombre del grupo; no hay sesión, así que no se puede imponer `nombreCorto()`. Anonimizable al cerrar el curso (ver `docs/modulo-pendientes.md`). |
 
-El profesorado consta como **nombre y primer apellido** ("Paloma Fernández"),
+El profesorado consta como **nombre y primer apellido** ("Marta Rial"),
 nunca con el nombre completo: lo impone `nombreCorto()` en el servidor. Ver
 `docs/modulo-usuarios.md` («El alumnado entra por cuentas de GRUPO») para la regla exacta y sus excepciones.
 | Supabase Auth | email, contraseña (hash) | Autenticación. |

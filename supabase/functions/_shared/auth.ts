@@ -149,7 +149,7 @@ export const AUTOR_ALUMNADO = "Alumnado";
 
 /**
  * Cómo figura una persona del profesorado en los registros: **nombre y primer
- * apellido** ("Paloma Fernández", no "Paloma Fernández López" ni "Paloma").
+ * apellido** ("Marta Rial", no "Marta Rial Souto" ni "Marta").
  *
  * La regla es quitar el último apellido, no quedarse con las dos primeras
  * palabras: hay nombres compuestos ("María José Otero Lema" → "María José Otero",

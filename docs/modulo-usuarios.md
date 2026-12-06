@@ -328,7 +328,7 @@ ya fue un falso positivo (el origen era UTF-8 correcto).
 ## Cómo figura cada quien en los registros
 
 **Cómo figura el profesorado en los registros: nombre y primer apellido**
-("Paloma Fernández", no "Paloma Fernández López" ni "Paloma"). Lo aplica
+("Marta Rial", no "Marta Rial Souto" ni "Marta"). Lo aplica
 `nombreCorto()` (`_shared/auth.ts`) en el servidor y su espejo `_nombreCorto()`
 (`js/config.js`) en el cliente, para que en pantalla se vea lo que se va a
 guardar. La regla es **quitar el último apellido**, no coger las dos primeras
