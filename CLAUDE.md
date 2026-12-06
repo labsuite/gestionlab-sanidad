@@ -714,7 +714,8 @@ como «Unidades del envase abierto», sin el 1 por defecto (`_prepararCantidadCo
 
 ### Laboratorios con ficha propia (2026-12-06)
 
-Tabla `laboratorios` (migración `20261206120000_laboratorios.sql`): `nombre` (clave; es lo que
+Tabla `laboratorios` (migración `20261206120000_laboratorios.sql`, **aplicada a la base real del CMA
+el 2026-12-06**): `nombre` (clave; es lo que
 llevan sus sitios en `ubicaciones.laboratorio_aula`, que apunta aquí con **ON UPDATE CASCADE**),
 `descripcion`, `es_almacen` y `modulos` (jsonb `[{ciclo, modulo}]`). En Ubicaciones,
 «+ Nuevo laboratorio» y ✏️ en la cabecera de cada laboratorio abren su ventana (Admin/Gestor;
