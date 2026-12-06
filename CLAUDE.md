@@ -456,6 +456,9 @@ Su Edge Function es `gestionar-configuracion`.
   `ubicaciones`, migración `20261130140000`; acciones `crear_/actualizar_/eliminar_campo_propio`,
   solo Administrador): cada centro **añade** campos de tipo texto, número, fecha, sí/no o lista.
   Un campo nuevo **nunca** es un cambio de esquema: su valor va en `extra`.
+  - ⚠ En la base real del CMA esta migración se aplicó **el 2026-12-06** (hacía falta para marcar
+    el almacén); `20261130000000` (módulos) y `20261130120000` (campos y botones) **siguen sin
+    aplicar** a fecha de hoy.
   - El `campo_id` lo saca el servidor del nombre al crearlo y **no cambia**; renombrar solo cambia
     la etiqueta. El tipo tampoco se cambia. Quitar un campo **no borra** sus valores (siguen en
     `extra`, sin verse).
