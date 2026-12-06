@@ -458,7 +458,7 @@ function renderUbicaciones() {
         ${rows ? `<div class="ubi-table-header">
           <span>ID</span><span>Localización</span><span>Uso / contenido</span><span>Material</span><span>Estado</span><span></span>
         </div>
-        ${rows}` : `<div style="padding:10px 16px;font-size:13px;color:var(--text-muted)">Todavía no tiene sitios. Añádelos con «+ Nueva ubicación».</div>`}
+        ${rows}` : `<div style="padding:10px 16px;font-size:13px;color:var(--text-muted)">Todavía no tiene sitios.${puedeEditar ? ' Añádelos con «+ Nueva ubicación».' : ''}</div>`}
       </div>
     </div>`;
   }).join('');
