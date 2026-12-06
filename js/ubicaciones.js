@@ -452,6 +452,7 @@ function renderUbicaciones() {
         <span>🏛️ ${_escAttr(lab)}</span>
         ${_htmlCabeceraLab(lab, puedeEditar)}
         <span class="ubi-grupo-count"><span class="badge badge-gray">${items.length} sitio(s)</span>${totalMat > 0 ? `<span class="badge badge-blue" style="margin-left:4px">${totalMat} ítem(s)</span>` : ''}</span>
+        ${_htmlBotonLab(lab, puedeEditar)}
       </div>
       <div class="ubi-grupo-rows${abierto ? ' open' : ''}" id="${grupoId}">
         ${_htmlInfoLab(lab)}
@@ -1917,9 +1918,13 @@ function _htmlCabeceraLab(lab, puedeEditar) {
   const nMod = f ? f.Modulos.length : 0;
   const chipMod = nMod
     ? `<span class="badge badge-gray" style="margin-left:6px" title="${_escAttr(f.Modulos.map(m => m.modulo + (m.ciclo ? ' (' + m.ciclo + ')' : '')).join('\n'))}">📚 ${nMod} módulo${nMod === 1 ? '' : 's'}</span>` : '';
-  const btn = puedeEditar && DATA.laboratoriosDisponible && f
-    ? `<button class="icon-btn" style="margin-left:4px" onclick="event.stopPropagation();openModalLaboratorio('${encodeURIComponent(lab)}')" title="Editar el laboratorio">✏️</button>` : '';
-  return chip + chipMod + btn;
+  return chip + chipMod;
+}
+
+// ✏️ del laboratorio: a la derecha del todo de la cabecera, tras los recuentos
+function _htmlBotonLab(lab, puedeEditar) {
+  return puedeEditar && DATA.laboratoriosDisponible && _labFicha(lab)
+    ? `<button class="icon-btn" onclick="event.stopPropagation();openModalLaboratorio('${encodeURIComponent(lab)}')" title="Editar el laboratorio">✏️</button>` : '';
 }
 
 // Descripción y módulos del laboratorio, al abrir su grupo
