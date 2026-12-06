@@ -162,3 +162,24 @@ Inventariar; si no, crea el bote; el material legacy se materializa antes); equi
 `cambiar_ubicacion`. Si no existe, «Material nuevo» / «Equipo nuevo» abren el alta con el
 sitio puesto. Tras guardar, el buscador del mismo sitio sigue abierto (`_ubiAnadirAbiertos`)
 para seguir con lo siguiente.
+
+## Tablas dentro de tarjetas `.card`
+
+⚠ **Nunca** poner `display: block` en un `<table>` (ni en el propio `<table>` ni vía un selector tipo `.card > table`) para darle scroll horizontal. Con `display: block` el navegador genera una caja de tabla anónima interna que ignora el `width`/`min-width` del `<table>` y lo encoge a su contenido, dejando una franja vacía en la tarjeta. Además, sin `display: block` los navegadores ignoran directamente `overflow` en un elemento con `display: table`, así que ponerlo en la propia tabla tampoco sirve.
+
+El scroll horizontal de seguridad para tablas anchas está resuelto con `.card:has(table) { overflow-x: auto; overflow-y: hidden }` en `css/styles.css` — se aplica a la tarjeta, no a la tabla. La tabla se queda con su `display: table` normal para que `width: 100%` funcione bien. No reintroducir la variante `display:block` en ningún sitio.
+
+## Etiquetas NFC/QR — la URL sale de `APP_URL`, nunca de `window.location`
+
+⚠ Los cuatro generadores de etiqueta (`mostrarUrlNfc` en `js/ubicaciones.js`,
+`mostrarUrlNfcContenedor` en `js/residuos.js`, `openModalNfcRegistro` en
+`js/registros-uso.js`, `openModalEtiquetaCongelado` en `js/congelados.js`) llaman a `urlEtiqueta(params)` de `js/config.js`, que compone la URL
+sobre la constante `APP_URL` (desde 2026-11-28 sale de `appUrl` en el archivo del centro, ver
+«Configuración del centro»). No volver a usar `window.location.origin + pathname`: la URL se
+graba **físicamente en el chip** y se queda pegada a una puerta durante años, así que basta
+generar la etiqueta desde un host distinto para dejar un tag muerto para siempre.
+
+Ya pasó: las etiquetas escritas antes del traslado del repo a la organización `labsuite`
+(2026-08-23) apuntan a `palomafedez.github.io`, que devuelve 404. **Cambiar `APP_URL` no
+arregla los chips ya escritos** — si algún día se pone dominio propio u otro hosting, hay que
+regrabar todas las etiquetas a mano desde la app (botones 🔗).

@@ -288,4 +288,11 @@ Node) lee el texto del criterio. Formas que entiende:
   Los 74 planes Bianual/Trianual son casi todos revisiones/certificaciones externas
   (autoclaves, cabinas de bioseguridad, congeladores, lupas y microscopios por SAT).
 - Columna "Supervisado por" se rellena automáticamente con gestores/admins activos.
-- Pendiente: actualizar Ubicacion de equipos estacionales (ver pendientes en CLAUDE.md).
+- Pendiente: actualizar Ubicacion de equipos estacionales (ver `docs/pendientes-datos.md`).
+
+## El preventivo verifica (2026-11-25)
+
+Cada paso es comprobar / hacer / sustituir; cambiar una pieza o ajustar es una **intervención**
+que queda a la vez en el paso y en el historial del equipo (`_shared/mant_pasos.ts`), y cada
+mantenimiento lleva resultado apto / apto tras intervención / no apto. No redactar pasos como
+«Cambio de X si procede».

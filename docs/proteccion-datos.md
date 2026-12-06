@@ -59,7 +59,7 @@ registros que gestionan. Es personal del centro actuando en su puesto de trabajo
 
 El profesorado consta como **nombre y primer apellido** ("Paloma Fernández"),
 nunca con el nombre completo: lo impone `nombreCorto()` en el servidor. Ver
-CLAUDE.md para la regla exacta y sus excepciones.
+`docs/modulo-usuarios.md` («El alumnado entra por cuentas de GRUPO») para la regla exacta y sus excepciones.
 | Supabase Auth | email, contraseña (hash) | Autenticación. |
 
 ---

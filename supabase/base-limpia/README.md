@@ -117,7 +117,7 @@ de producción** del proyecto conectado, aplica las migraciones nuevas de
    dirección de Supabase, la clave **publishable** (Project Settings → API Keys) y la dirección
    de su app. Por ejemplo, `config/iesejemplo.github.io_gestionlab-sanidad.js` para
    `https://iesejemplo.github.io/gestionlab-sanidad/`. Si falta, la app avisa de cuál es el
-   nombre que espera. Ver «Configuración del centro» en `CLAUDE.md`.
+   nombre que espera. Ver «Configuración del centro» en `docs/configuracion.md`.
    En ese mismo archivo van el nombre de la app, el del centro, sus siglas y el **icono**:
    una palabra del **catálogo de iconos**, `iconos.html` de la app (se ve sin entrar, con un
    botón para copiar cada palabra), o un **icono propio**: su `.svg` en la carpeta `config/`

@@ -310,3 +310,78 @@ los .srt a .vtt.
   en «Bolsa de autoclave» (explica la alternativa de autoclavar en el laboratorio).
 - El modal del vídeo se cierra con `cerrarVideoResiduo()`, no con `closeModal()`: este borra
   `editingRow`, que «Añadir residuo» necesita si el vídeo se abrió encima.
+
+## Pendiente de hacer – CÓDIGO
+
+### Árbol de decisión en Guía de residuos
+
+**Pendiente:** el gestor ya dio las normas generales (2026-10-01, en `_NORMAS_GESTOR` de `js/residuos.js`, ver `docs/modulo-residuos.md`); catálogo ya recolocado (`scripts/recolocar_residuos_2026_10.py`). **Árbol hecho** como asistente de preguntas (tarjeta "🧭 ¿Dónde lo tiro?", ver `docs/modulo-residuos.md`); el diseño de abajo es el original — falta decidir si el árbol pasa a ser la vista por defecto en lugar de la lista.
+
+Rediseñar `renderResiduosGuia()` para que la página tenga dos modos:
+
+1. **Árbol de decisión** (vista por defecto) — estructura JS estática con nodos de pregunta y nodos hoja. Cada nodo hoja referencia un `Contenedor_Tipo` y opcionalmente IDs de `Tipos_Residuo`. Solo visible con login.
+2. **Lista filtrada** (activada al escribir en el buscador) — el comportamiento actual de `_renderGuia()` agrupado por contenedor.
+
+**Interactividad del árbol:**
+- Clic en un **contenedor** (nodo hoja) → muestra los contenedores activos de ese tipo en `DATA.contenedoresResiduo` + botón "Añadir residuo aquí" que pre-selecciona el contenedor en el modal de adición (`openModalAdicion`).
+- Clic en una **categoría de residuo** en el árbol → despliega inline los `tiposResiduo` de `DATA.tiposResiduo` que corresponden a esa rama.
+
+**Archivos a modificar:** `js/residuos.js` (funciones `renderResiduosGuia`, `_renderGuia`, `filtrarGuia`). El árbol se define como objeto JS estático en el mismo archivo o en un bloque separado al inicio.
+
+
+### Consultorio de residuos (Gemini) — implementado y activo
+
+El antiguo plan de "asistente de IA guiado" genérico (6 temas, botón flotante) se descartó sin
+llegar a implementarse. En su lugar se implementó un **consultorio de residuos** enfocado, dentro
+de `residuos-guia` (`js/residuos.js`, funciones `abrirChatResiduo` / `_chatRes*`) — ver
+`docs/modulo-residuos.md` para el diseño completo (guardarraíles del prompt, mecanismo de
+etiquetas `[RESUELTO]`/`[NO_RESUELTO|...]`, validación de compatibilidad al añadir a un
+contenedor). No hay `js/asistente.js` ni `html/modal-asistente.html` — todo vive en
+`js/residuos.js` y `html/modales-residuos.html`.
+
+**La clave de Gemini nunca vive en el navegador ni en el repo.** El chat (`js/residuos.js`,
+`_llamarGemini()`) llama a `callEdgeFunction('gestionar-residuo', {accion:'consultar_ia', history})`,
+y es la Edge Function (`llamarGeminiChat()` en `supabase/functions/gestionar-residuo/index.ts`)
+quien de verdad habla con Gemini, leyendo la clave de `Deno.env.get("GEMINI_API_KEY")` — el mismo
+secreto de servidor que ya usaba `leer-documento-proveedor` para leer facturas, configurado una
+vez en Supabase (`updated_at` 2026-08-18), nunca en un archivo con `git`.
+
+Se intentó primero un `fetch()` directo desde el navegador con la clave embebida en
+`js/config.js` (como describía este plan originalmente) y GitHub bloqueó el push por
+"push protection": la clave resultó ser de tipo "API Key ligada a una cuenta de servicio" de
+Google Cloud, no una API Key normal restringida por referrer — exponerla en el HTML público
+habría sido un riesgo real, no solo un secreto detectado por error. De ahí el cambio a proxy
+server-side: **cualquier integración futura con Gemini (o cualquier API de terceros) debe pasar
+por una Edge Function**, nunca por una clave incluida en JS/HTML servido desde GitHub Pages.
+
+Modelo usado: `gemini-3.6-flash` (constante `GEMINI_MODELO` en el Edge Function, igual que
+`leer-documento-proveedor` — confirmado vigente el 2026-08-19/21, y de nuevo el 2026-09-02 vía
+`GET /v1beta/models`). Si en el futuro deja de responder, **volver a comprobar el modelo vigente**
+con `GET /v1beta/models?key=...` antes de cambiar el nombre a ciegas — Google puede retirar modelos
+con el tiempo. Ojo: `gemini-3.6-flash` devuelve **503 "high demand"** con cierta frecuencia (visto
+el 2026-09-02, con el modelo perfectamente vigente); no confundir esos picos temporales con un
+modelo retirado. **Cadena de modelos de respaldo (2026-11-19):** ese día todos los "flash" (3.5–3.8,
+`gemini-flash-latest`) se colgaban a la vez y solo contestaban los "lite". Por eso el chat de
+residuos (`TIEMPOS_CHAT`) y el lector de facturas (`INTENTOS_GEMINI`, que da hasta 3 vueltas)
+prueban `gemini-3.6-flash` → `gemini-flash-lite-latest` → `gemini-3.5-flash-lite`, siempre dentro
+de un presupuesto de tiempo (60 s chat, 140 s factura) para no morir con `WORKER_RESOURCE_LIMIT`.
+La factura guarda en `datos_extraidos.modelo_ia` qué modelo la leyó y la revisión avisa si fue un
+"lite". La **comprobación al añadir a un contenedor** usa solo el principal, a propósito: no se
+deja ese veredicto a un modelo más ligero. Los "pro" dan 429 (cuota del plan) y `gemini-2.5-flash`
+da 404 a esta clave.
+
+No enviar datos personales de usuarios a Gemini. Sin historial persistente (se borra al cerrar el modal).
+
+### Comprobación de compatibilidad con IA al añadir a un contenedor (2026-09)
+
+Además del consultorio, `añadir_adicion` en `gestionar-residuo` tiene una **capa IA** (Nivel 3)
+que revisa si un residuo —del catálogo o descrito en texto libre en el modal "Añadir residuo"—
+encaja de verdad en ESE contenedor con lo que ya lleva dentro. Ver `docs/modulo-residuos.md`
+("Validación de compatibilidad al añadir"). Puntos a recordar al tocarlo:
+- La validación determinista de Nivel 1/2 (categoría + matriz GHS) sigue siendo bloqueo duro y va
+  **antes** de la IA; `ia_override` solo salta la IA, nunca Nivel 1/2.
+- El bloqueo de la IA se devuelve como **200** con `{ ia_bloqueo:true, ... }` (no 400) para que
+  `callEdgeFunction` no lo convierta en throw; el cliente inspecciona el objeto.
+- `adiciones_residuo.id_residuo` es nullable + columna `descripcion_libre` (residuos no catalogados).
+- Tabla `excepciones_residuo_ia`: se llena al pulsar "registrar igualmente" tras un `[BLOQUEO]`;
+  es auditoría para Gestión y realimenta el prompt (casos ya aprobados no se vuelven a bloquear).

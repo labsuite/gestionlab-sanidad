@@ -491,3 +491,86 @@ guardado en el Lab 203 sigue siendo de `Análise Bioquímica` aunque el módulo 
 201. Manda lo que el equipo es, no dónde está guardado.
 
 **Historia de esta sesión, por si se repite:** la API de Sanidad CMA (`sanidade-cma-app.vercel.app`) tuvo en algún momento un problema aparente de doble codificación UTF-8 en `nombre`/`ciclo`/`modulo` — resultó ser un falso positivo: los bytes en origen ya eran UTF-8 correcto (verificado con inspección de bytes crudos), el mojibake era solo cómo lo mostraba la terminal local. El equipo de Sanidad CMA añadió igualmente `charset=utf-8` explícito al `Content-Type` como medida defensiva (no hacía falta para Deno `fetch().json()`, que decodifica UTF-8 siempre, pero no está de más).
+
+## El alumnado entra por cuentas de GRUPO — minimización de datos
+
+⚠ Desde 2026-09-19 **no hay cuentas personales de alumnado**. Cada grupo comparte una
+cuenta (`1cslcb@gestionlab.cma` = "1º CS LCB", `nombre` del grupo en `usuarios`,
+`rol = 'Alumno'`). No hay nombres ni emails de menores en ninguna tabla. Los permisos
+no cambiaron: detrás de la fila de `usuarios` hay un grupo en vez de una persona.
+
+- Alta de cuentas: **desde la app**, Usuarios → Alumnos → **➕ Nuevo grupo** (Admin/Gestor;
+  `gestionar-usuario` → `crear_grupo`, desde 2026-11-30): ficha, login, rol y copia cifrada de la
+  contraseña en un paso, y la enseña al terminar. El final de la cuenta (`@…`) lo pone el
+  **servidor** con `DOMINIO_GRUPOS_ALUMNADO`, nunca el navegador. `scripts/crear_grupos_alumnado.py`
+  queda como histórico (así se crearon las del CMA).
+- Contraseña: aleatoria y dictable (`passwordDeGrupo()`). **Nunca** `passwordDesdeEmail()`
+  en una cuenta de grupo — la parte local es el nombre del grupo.
+- El profesorado la consulta y la cambia desde la app (Usuarios → Alumnos → 🔑). Se puede
+  "ver" porque se guarda una copia **cifrada** en `credenciales_grupo`
+  (`_shared/secretos.ts`, clave en el secreto `GRUPO_PASSWORD_KEY` de las Edge Functions,
+  nunca en Postgres ni en el navegador). ⚠ Esto vale **solo** para cuentas de grupo: la
+  contraseña de una persona no se guarda en ningún sitio, ni cifrada.
+- Arriba de esa pestaña, la tarjeta **🎓 Mis grupos** da la cuenta y la contraseña de los
+  grupos de quien mira. Cuáles son los "suyos" sale de `usuarios.grupos_asignados`, que se
+  marca a mano en la ficha del docente (Admin/Gestor); **no** se deduce de los módulos, que
+  da grupos de más y de menos.
+- ⚠ Eso **sí restringe**: un Profesor solo ve y cambia la contraseña de sus grupos. Lo impone
+  el servidor (`requiereGrupoPropio()`) en las tres puertas que tocan una contraseña de grupo:
+  `ver_password_grupo`, `cambiar_password_grupo` y `resetear_password`. Admin y Gestor llegan
+  a todos. Al añadir cualquier acción nueva que toque contraseñas de grupo, pasarla también
+  por ahí. Ver `docs/modulo-usuarios.md`.
+- ⚠ Y restringe una segunda cosa desde 2026-09-29: un Profesor solo valida el **material
+  inventariado por sus grupos** (panel de Inventariar material). Servidor:
+  `requiereAlumnadoPropio()` en `_shared/auth.ts`, en `aceptar`/`fusionar`/`rechazar` de
+  `gestionar-propuesta-material`. Cliente: `esDeMiAlumnado()` / `misCuentasDeGrupo()` en
+  `js/config.js` — usar esos, no volver a leer `Grupos_Asignados` a mano.
+- El import de alumnado está **retirado** (botón quitado, Edge Function en 410, script
+  aborta). El de profesorado sigue vivo.
+
+**Cómo figura el profesorado en los registros: nombre y primer apellido**
+("Paloma Fernández", no "Paloma Fernández López" ni "Paloma"). Lo aplica
+`nombreCorto()` (`_shared/auth.ts`) en el servidor y su espejo `_nombreCorto()`
+(`js/config.js`) en el cliente, para que en pantalla se vea lo que se va a
+guardar. La regla es **quitar el último apellido**, no coger las dos primeras
+palabras: "María José Otero Lema" → "María José Otero" (con las dos primeras se
+quedaría sin apellido) y "Iria Pérez de Castro Vidal" → "Iria Pérez
+de Castro". Con menos de tres palabras se deja igual ("Rosa Lago"). ⚠ Nunca
+aplicarlo a una cuenta de grupo ("1º CS LCB" → "1º CS") ni a un nombre de empresa
+tecleado en "Realizado por" de un mantenimiento externo. Lo registrado antes de
+2026-09-20 se dejó como estaba, a propósito.
+
+⚠ **Este repositorio es público.** En el código, los comentarios y la documentación,
+los ejemplos van siempre con **nombres inventados**: nunca nombres reales de
+profesorado, alumnado ni comerciales de proveedores. Tampoco para contar un caso
+real: se escribe "una docente", no su nombre.
+
+Antes de guardar el nombre o el email de una persona en cualquier tabla, preguntarse si
+la **seguridad del laboratorio** exige saber quién fue. Si no, usar `autorRegistro()` de
+`supabase/functions/_shared/auth.ts`: devuelve el nombre del profesorado y el **nombre del
+grupo** para el alumnado, decidiéndolo en el servidor a partir del rol del email de la
+sesión e **ignorando lo que mande el navegador**.
+
+Los registros de uso (`registros_cabina` / `registros_autoclave` / `registros_vitrina`) y
+`reservas_equipos` guardan el email de la sesión, que ahora identifica **al grupo, no a la
+persona** — decisión consciente, con su coste en trazabilidad. Detalle y justificación de
+cada caso en `docs/proteccion-datos.md`.
+
+## Ciclos y módulos: pestaña de Usuarios (propuesta 3, desde 2026-11-30)
+
+Usuarios → **Ciclos y módulos** (`js/ciclos-modulos.js`). Los ciclos y módulos salen en las
+fichas de usuario, los grupos, los equipos («módulos responsables») y la hoja de pedido.
+
+- **Sin Trebello** (`trebelloSupabase: null` en el archivo del centro): `loadAllData()` los lee
+  de las tablas **propias** (`ciclos`, `modulos`, `modulo_ciclo`; lectura con sesión desde la
+  migración `20261130160000`) y se editan en la pestaña (Admin/Gestor; `gestionar-usuario`:
+  `guardar_ciclo`, `eliminar_ciclo`, `guardar_modulo_ciclo`, `eliminar_modulo_ciclo`).
+- **Con Trebello** (el CMA): siguen viniendo de su base por la lectura provisional
+  (`_fuenteCiclos()` en `js/sheets.js`) y la pestaña **solo los enseña**. Cada dato se edita en un
+  solo sitio. Cuando exista la «puerta pequeña» de Trebello (propuesta 4), el servidor rechaza
+  las ediciones a mano si está el secreto `TREBELLO_PUERTA_URL`, y llegará el botón «Actualizar
+  desde Trebello».
+- Renombrar un ciclo o un módulo **arrastra el nombre** a las fichas que lo guardan como texto
+  (`usuarios.ciclo_principal`, `usuarios.modulo`, `equipos.modulos_responsables`). Borrar algo
+  que alguna ficha usa se rechaza. Un módulo no puede llevar comas (esas columnas son listas
+  separadas por comas).

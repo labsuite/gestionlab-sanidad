@@ -19,7 +19,7 @@ Sustituye al flujo híbrido anterior (modal de intervención con edición libre,
   - `Estado`: `Abierta` → `En gestión` → `Resuelta` | `Descartada`
   - `Intervencion_Generada`: FK a la intervención *activa* del hilo (no el historial completo — para eso, `getChainIntervencion`)
   - `Relacionada_Con`: ID de una incidencia previa (`Resuelta`/`Descartada`) cuando el mismo problema reaparece. No se reabre el hilo original, se enlaza uno nuevo.
-- **Intervenciones** — columnas A-T (sin cambios de esquema, ver `CLAUDE.md`). `Resultado` (K) y `Estado` (R) ya no se editan a mano: se derivan de las tareas asociadas.
+- **Intervenciones** — columnas A-T (sin cambios de esquema, ver `docs/modulo-equipos.md`). `Resultado` (K) y `Estado` (R) ya no se editan a mano: se derivan de las tareas asociadas.
 - **Tareas_Intervencion** — columnas A-F: `ID_Tarea, ID_Intervencion, Descripcion, Resultado, Operativo, Observaciones`
   - `Resultado`: `Resuelto` / `Resuelto parcialmente` / `Pendiente` / `No resuelto` / `Descartado`
   - `Operativo`: estado del equipo tras esa tarea concreta (`Sí`/`No`)
