@@ -358,8 +358,10 @@ function renderUbicaciones() {
   const puedeEditar = rol === 'Administrador' || rol === 'Gestor';
   const btnNuevaUbi = document.getElementById('btn-nueva-ubicacion');
   if (btnNuevaUbi) btnNuevaUbi.style.display = puedeEditar ? '' : 'none';
+  const btnNuevoLab = document.getElementById('btn-nuevo-laboratorio');
+  if (btnNuevoLab) btnNuevoLab.style.display = puedeEditar && DATA.laboratoriosDisponible ? '' : 'none';
   if (!cont) return;
-  if (!DATA.ubicaciones.length) { cont.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📍</div><div class="empty-state-title">Sin ubicaciones registradas</div></div>`; return; }
+  if (!DATA.ubicaciones.length && !DATA.laboratorios.length) { cont.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📍</div><div class="empty-state-title">Sin ubicaciones registradas</div></div>`; return; }
 
   // Material de cada sitio: el de sus botes (material_ubicaciones) y el que
   // solo tiene la ubicación en su ficha (material "legacy" sin botes).
@@ -393,6 +395,8 @@ function renderUbicaciones() {
   [...DATA.ubicaciones].sort((a,b) => (a.ID_Ubicacion||'').localeCompare(b.ID_Ubicacion||'', 'es', {numeric:true}))
     .filter(coincide)
     .forEach(u => { const lab = u.Laboratorio_Aula||'Sin asignar'; if (!grupos[lab]) grupos[lab] = []; grupos[lab].push(u); });
+  // Los laboratorios con ficha salen aunque aún no tengan sitios (sin búsqueda en marcha).
+  if (!palabras.length && DATA.laboratoriosDisponible) listaLaboratorios().forEach(l => { if (!grupos[l]) grupos[l] = []; });
 
   const avisoContar = document.getElementById('ubi-aviso-contar');
   if (avisoContar) avisoContar.style.display = _puedeRevisarInventario() ? '' : 'none';
@@ -400,7 +404,7 @@ function renderUbicaciones() {
   const resumen = document.getElementById('ubi-buscar-resumen');
   const total = Object.values(grupos).reduce((t, g) => t + g.length, 0);
   if (resumen) resumen.textContent = palabras.length ? `${total} ${total === 1 ? 'ubicación' : 'ubicaciones'}` : '';
-  if (!total) {
+  if (!total && palabras.length) {
     cont.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🔎</div><div class="empty-state-title">Ninguna ubicación coincide con «${_escAttr(_ubiFiltro)}»</div></div>`;
     return;
   }
@@ -446,14 +450,15 @@ function renderUbicaciones() {
       <div class="ubi-grupo-header" onclick="toggleUbiGrupo('${grupoId}')" data-lab="${_escAttr(lab)}">
         <span class="ubi-grupo-toggle" id="tog-${grupoId}">${abierto ? '▼' : '▶'}</span>
         <span>🏛️ ${_escAttr(lab)}</span>
-        ${_htmlAlmacenLab(lab, items, puedeEditar)}
+        ${_htmlCabeceraLab(lab, puedeEditar)}
         <span class="ubi-grupo-count"><span class="badge badge-gray">${items.length} sitio(s)</span>${totalMat > 0 ? `<span class="badge badge-blue" style="margin-left:4px">${totalMat} ítem(s)</span>` : ''}</span>
       </div>
       <div class="ubi-grupo-rows${abierto ? ' open' : ''}" id="${grupoId}">
-        <div class="ubi-table-header">
+        ${_htmlInfoLab(lab)}
+        ${rows ? `<div class="ubi-table-header">
           <span>ID</span><span>Localización</span><span>Uso / contenido</span><span>Material</span><span>Estado</span><span></span>
         </div>
-        ${rows}
+        ${rows}` : `<div style="padding:10px 16px;font-size:13px;color:var(--text-muted)">Todavía no tiene sitios. Añádelos con «+ Nueva ubicación».</div>`}
       </div>
     </div>`;
   }).join('');
@@ -1602,7 +1607,7 @@ function _getLabsSeleccionados() {
 // MODALES PROVEEDORES / UBICACIONES / USUARIOS
 // ============================================================
 function openModalProveedor() { editingRow = null; ['prov-nombre','prov-contacto','prov-email','prov-telefono','prov-web','prov-observaciones'].forEach(id => sv(id,'')); clearTiposProveedor(); openModal('modal-proveedor'); }
-function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-lab','ubi-zona','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); pintarCamposPropios('ubicacion', {}); openModal('modal-ubicacion'); }
+function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-zona','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); _rellenarSelectLab(''); pintarCamposPropios('ubicacion', {}); openModal('modal-ubicacion'); }
 function openModalUsuario() {
   editingRow = null;
   ['usr-nombre','usr-email'].forEach(id => sv(id,''));
@@ -1678,7 +1683,7 @@ function editProveedor(idx) {
 function editUbicacion(idx) {
   const u = DATA.ubicaciones[idx];
   editingRow = { sheet: 'Ubicaciones', rowIndex: idx };
-  sv('ubi-id',u.ID_Ubicacion); sv('ubi-lab',u.Laboratorio_Aula); sv('ubi-zona',u.Zona); sv('ubi-subzona',u.Subzona); sv('ubi-desc',u.Descripcion_Completa);
+  sv('ubi-id',u.ID_Ubicacion); _rellenarSelectLab(u.Laboratorio_Aula); sv('ubi-zona',u.Zona); sv('ubi-subzona',u.Subzona); sv('ubi-desc',u.Descripcion_Completa);
   pintarCamposPropios('ubicacion', u.Extra);   // campos propios del centro (js/configuracion.js)
   openModal('modal-ubicacion');
 }
@@ -1895,42 +1900,176 @@ async function borrarUbicacion(idx) {
   await cambiarEstadoUbicacion(idx, false);
 }
 
-// ── Qué laboratorio es el almacén (2026-12-03) ───────────────────────────────
-// La zona común es el almacén: de allí no se apunta gasto, se traslada a los
-// laboratorios, y es donde se propone guardar lo que llega en un pedido. Lo marca
-// Gestión aquí, en la cabecera de cada laboratorio (gestionar-ubicacion →
-// marcar_almacen). En pantalla solo cuenta lo marcado (2026-12-04): no se habla de
-// la regla antigua por el nombre, que esZonaComun() conserva callada como respaldo
-// mientras no haya nada marcado.
-function _htmlAlmacenLab(lab, items, puedeEditar) {
-  if (!lab || lab === 'Sin asignar') return '';
-  const marcado = items.some(u => u.Extra && u.Extra[MARCA_ALMACEN] === true);
-  const chip = marcado
-    ? `<span class="badge badge-orange" style="margin-left:6px" title="De aquí no se apunta gasto: se traslada a los laboratorios. Lo que llega en un pedido se propone guardarlo aquí.">🏬 Almacén</span>` : '';
-  const btn = puedeEditar
-    ? `<button class="btn btn-secondary" style="font-size:11px;padding:2px 8px;margin-left:6px" onclick="event.stopPropagation();marcarAlmacenLab('${encodeURIComponent(lab)}', ${!marcado})">${marcado ? 'Quitar almacén' : '🏬 Es el almacén'}</button>` : '';
-  return chip + btn;
+// ── Laboratorios con ficha propia (2026-12-06) ──────────────────────────────
+// Cada laboratorio es una fila de `laboratorios` (migración 20261206120000): nombre,
+// descripción, si es el almacén y qué módulos —con su ciclo— se imparten en él. Se crea
+// con «+ Nuevo laboratorio» y se edita con ✏️ en su cabecera (Administrador y Gestor;
+// gestionar-ubicacion → guardar_laboratorio / eliminar_laboratorio). Ser almacén es una
+// propiedad del laboratorio: esZonaComun() en js/config.js.
+function _labFicha(nombre) {
+  return (DATA.laboratorios || []).find(l => l.Nombre === nombre) || null;
 }
 
-async function marcarAlmacenLab(labCod, almacen) {
-  const lab = decodeURIComponent(labCod);
-  const msg = almacen
-    ? `¿«${lab}» es el almacén?
+function _htmlCabeceraLab(lab, puedeEditar) {
+  const f = _labFicha(lab);
+  const chip = f && f.Es_Almacen
+    ? `<span class="badge badge-orange" style="margin-left:6px" title="De aquí no se apunta gasto: se traslada a los laboratorios. Lo que llega en un pedido se propone guardarlo aquí.">🏬 Almacén</span>` : '';
+  const nMod = f ? f.Modulos.length : 0;
+  const chipMod = nMod
+    ? `<span class="badge badge-gray" style="margin-left:6px" title="${_escAttr(f.Modulos.map(m => m.modulo + (m.ciclo ? ' (' + m.ciclo + ')' : '')).join('\n'))}">📚 ${nMod} módulo${nMod === 1 ? '' : 's'}</span>` : '';
+  const btn = puedeEditar && DATA.laboratoriosDisponible && f
+    ? `<button class="icon-btn" style="margin-left:4px" onclick="event.stopPropagation();openModalLaboratorio('${encodeURIComponent(lab)}')" title="Editar el laboratorio">✏️</button>` : '';
+  return chip + chipMod + btn;
+}
 
-De sus sitios no se podrá apuntar gasto (solo trasladar a los laboratorios), y lo que llegue en un pedido se propondrá guardarlo allí.`
-    : `¿Quitar «${lab}» como almacén?`;
-  if (!confirm(msg)) return;
+// Descripción y módulos del laboratorio, al abrir su grupo
+function _htmlInfoLab(lab) {
+  const f = _labFicha(lab);
+  if (!f || (!f.Descripcion && !f.Modulos.length)) return '';
+  const porCiclo = {};
+  f.Modulos.forEach(m => { (porCiclo[m.ciclo || 'Sin ciclo'] = porCiclo[m.ciclo || 'Sin ciclo'] || []).push(m.modulo); });
+  const mods = Object.entries(porCiclo).sort(([a], [b]) => a.localeCompare(b, 'es'))
+    .map(([c, ms]) => `<div><span style="color:var(--text-muted)">${_escAttr(c)}:</span> ${ms.map(_escAttr).join(' · ')}</div>`).join('');
+  return `<div style="padding:8px 16px;font-size:12px;border-bottom:1px solid var(--border);background:var(--bg-soft,#fafafa)">
+    ${f.Descripcion ? `<div style="margin-bottom:${mods ? '4px' : '0'}">${_escAttr(f.Descripcion)}</div>` : ''}
+    ${mods ? `<div style="font-weight:600;margin-bottom:2px">📚 Módulos que se imparten aquí</div>${mods}` : ''}
+  </div>`;
+}
+
+let _labEditando = null;     // nombre original del laboratorio que se edita (null = nuevo)
+let _labModulosSelec = [];   // [{ciclo, modulo}]
+
+function openModalLaboratorio(labCod) {
+  const nombre = labCod ? decodeURIComponent(labCod) : '';
+  const f = nombre ? _labFicha(nombre) : null;
+  _labEditando = f ? f.Nombre : null;
+  _labModulosSelec = f ? f.Modulos.map(m => ({ ciclo: m.ciclo || '', modulo: m.modulo })) : [];
+  document.getElementById('lab-modal-titulo').textContent = f ? `✏️ Editar laboratorio ${f.Nombre}` : 'Nuevo laboratorio';
+  sv('lab-nombre', f ? f.Nombre : '');
+  sv('lab-desc', f ? f.Descripcion : '');
+  document.getElementById('lab-almacen').checked = !!(f && f.Es_Almacen);
+  const nSitios = f ? DATA.ubicaciones.filter(u => u.Laboratorio_Aula === f.Nombre).length : 0;
+  const btnDel = document.getElementById('lab-btn-eliminar');
+  if (btnDel) btnDel.style.display = f && !nSitios ? '' : 'none';
+  const aviso = document.getElementById('lab-nombre-aviso');
+  if (aviso) aviso.textContent = nSitios
+    ? `Tiene ${nSitios} sitio(s). Si cambias el nombre, cambia en todos ellos.`
+    : 'Es el nombre que llevarán sus sitios.';
+  sv('lab-modulos-buscar', '');
+  _pintarModulosLab();
+  openModal('modal-laboratorio');
+}
+
+const _labClave = (ciclo, modulo) => (ciclo || '') + '|' + modulo;
+
+// Casillas de módulos agrupadas por ciclo (catálogo de Ciclos y módulos). Los transversales
+// no se ofrecen, salvo que ya estuvieran marcados; lo marcado que ya no está en el
+// catálogo sigue a la vista para poder quitarlo.
+function _pintarModulosLab() {
+  const cont = document.getElementById('lab-modulos-checks');
+  if (!cont) return;
+  const marcados = new Set(_labModulosSelec.map(m => _labClave(m.ciclo, m.modulo)));
+  const porCiclo = new Map();
+  const anotar = (ciclo, modulo) => {
+    if (!porCiclo.has(ciclo)) porCiclo.set(ciclo, new Set());
+    porCiclo.get(ciclo).add(modulo);
+  };
+  (DATA.ciclosModulos || []).forEach(cm => {
+    if (!cm.Ciclo || !cm.Modulo) return;
+    if (_moduloInteresaEnGestionLab(cm.Modulo) || marcados.has(_labClave(cm.Ciclo, cm.Modulo))) anotar(cm.Ciclo, cm.Modulo);
+  });
+  _labModulosSelec.forEach(m => anotar(m.ciclo || '', m.modulo));
+  if (!porCiclo.size) {
+    cont.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">No hay módulos en el catálogo (Usuarios → Ciclos y módulos).</span>';
+    return;
+  }
+  cont.innerHTML = [...porCiclo.entries()].sort(([a], [b]) => (a || '~').localeCompare(b || '~', 'es')).map(([ciclo, mods]) => {
+    const filas = [...mods].sort((a, b) => a.localeCompare(b, 'es')).map(m => {
+      const k = _labClave(ciclo, m);
+      return `<label class="lab-modulo-row" data-buscar="${_escAttr((m + ' ' + ciclo).toLowerCase())}"
+        style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:4px 10px;background:var(--bg-soft,#f5f5f5);border-radius:6px;font-size:12px">
+        <input type="checkbox" data-ciclo="${_escAttr(ciclo)}" data-modulo="${_escAttr(m)}" ${marcados.has(k) ? 'checked' : ''} onchange="_onModuloLabChange(this)"> ${_escAttr(m)}
+      </label>`;
+    }).join('');
+    return `<div class="lab-ciclo-bloque"><div style="font-size:12px;font-weight:600;margin-bottom:4px">${_escAttr(ciclo || 'Sin ciclo')}</div>
+      <div style="display:flex;flex-direction:column;gap:3px">${filas}</div></div>`;
+  }).join('');
+}
+
+function _onModuloLabChange(cb) {
+  const ciclo = cb.dataset.ciclo || '', modulo = cb.dataset.modulo || '';
+  _labModulosSelec = _labModulosSelec.filter(m => _labClave(m.ciclo, m.modulo) !== _labClave(ciclo, modulo));
+  if (cb.checked) _labModulosSelec.push({ ciclo, modulo });
+}
+
+function _filtrarModulosLab(q) {
+  const t = (q || '').toLowerCase().trim();
+  document.querySelectorAll('#lab-modulos-checks .lab-ciclo-bloque').forEach(bloque => {
+    let visibles = 0;
+    bloque.querySelectorAll('.lab-modulo-row').forEach(row => {
+      const ver = !t || (row.getAttribute('data-buscar') || '').includes(t);
+      row.style.display = ver ? '' : 'none';
+      if (ver) visibles++;
+    });
+    bloque.style.display = visibles ? '' : 'none';
+  });
+}
+
+async function guardarLaboratorio() {
+  const nombre = v('lab-nombre').replace(/\s+/g, ' ').trim();
+  if (!nombre) { showToast('El nombre del laboratorio es obligatorio', 'error'); return; }
+  const original = _labEditando;
+  if (original && original !== nombre) {
+    const nSitios = DATA.ubicaciones.filter(u => u.Laboratorio_Aula === original).length;
+    if (nSitios && !confirm(`¿Cambiar el nombre de «${original}» a «${nombre}»?\n\nSus ${nSitios} sitio(s) pasarán a llevar el nombre nuevo.`)) return;
+  }
   showLoading('Guardando...');
   try {
-    await callEdgeFunction('gestionar-ubicacion', { accion: 'marcar_almacen', laboratorio_aula: lab, almacen });
-    DATA.ubicaciones.filter(u => u.Laboratorio_Aula === lab).forEach(u => {
-      u.Extra = { ...(u.Extra || {}) };
-      if (almacen) u.Extra[MARCA_ALMACEN] = true; else delete u.Extra[MARCA_ALMACEN];
+    const { laboratorio } = await callEdgeFunction('gestionar-ubicacion', {
+      accion: 'guardar_laboratorio', nombre, nombre_original: original || '',
+      descripcion: v('lab-desc'), es_almacen: document.getElementById('lab-almacen').checked,
+      modulos: _labModulosSelec,
     });
+    const obj = _laboratorioSbToObj(laboratorio);
+    const i = original ? DATA.laboratorios.findIndex(l => l.Nombre === original) : -1;
+    if (i >= 0) DATA.laboratorios[i] = obj; else DATA.laboratorios.push(obj);
+    if (original && original !== obj.Nombre) {
+      // Espejo de la FK en cascada: sus sitios llevan ya el nombre nuevo en la base
+      DATA.ubicaciones.forEach(u => { if (u.Laboratorio_Aula === original) u.Laboratorio_Aula = obj.Nombre; });
+      if (_ubiAbiertos.delete(original)) _ubiAbiertos.add(obj.Nombre);
+    }
+    closeModal('modal-laboratorio');
     renderAll();
-    showToast(almacen ? `«${lab}» es el almacén` : `«${lab}» ya no es el almacén`, 'success');
-  } catch (e) { showToast(e.message || 'No se pudo guardar', 'error'); console.error(e); }
+    showToast(original ? 'Laboratorio guardado' : `Laboratorio «${obj.Nombre}» creado`, 'success');
+  } catch (e) { showToast(e.message || 'No se pudo guardar el laboratorio', 'error'); console.error(e); }
   hideLoading();
+}
+
+async function eliminarLaboratorio() {
+  const nombre = _labEditando;
+  if (!nombre) return;
+  if (!confirm(`¿Eliminar el laboratorio «${nombre}»? No tiene sitios.`)) return;
+  showLoading('Eliminando...');
+  try {
+    await callEdgeFunction('gestionar-ubicacion', { accion: 'eliminar_laboratorio', nombre });
+    DATA.laboratorios = DATA.laboratorios.filter(l => l.Nombre !== nombre);
+    closeModal('modal-laboratorio');
+    renderAll();
+    showToast(`Laboratorio «${nombre}» eliminado`, 'success');
+  } catch (e) { showToast(e.message || 'No se pudo eliminar el laboratorio', 'error'); console.error(e); }
+  hideLoading();
+}
+
+// Desplegable «Laboratorio / Aula» de la ficha de un sitio: los laboratorios que hay
+// (más el que ya tuviera el sitio, por si no estuviera en la lista).
+function _rellenarSelectLab(valor) {
+  const sel = document.getElementById('ubi-lab');
+  if (!sel) return;
+  const labs = listaLaboratorios();
+  if (valor && !labs.includes(valor)) labs.push(valor);
+  sel.innerHTML = `<option value="">Seleccionar...</option>` +
+    labs.map(l => `<option value="${_escAttr(l)}">${_escAttr(l)}${_labFicha(l)?.Es_Almacen ? ' 🏬' : ''}</option>`).join('');
+  sel.value = valor || '';
 }
 
 async function cambiarEstadoUbicacion(idx, activa) {

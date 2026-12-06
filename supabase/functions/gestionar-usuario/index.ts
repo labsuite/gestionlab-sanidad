@@ -378,6 +378,24 @@ Deno.serve(async (req) => {
       const { data: filas } = await supabaseAdmin.from(tabla).select(columna).ilike(columna, `%${nombre}%`);
       return (filas || []).filter((f: Record<string, string>) => String(f[columna] || "").split(",").map((p) => p.trim()).includes(nombre)).length;
     };
+    // Laboratorios (2026-12-06): `laboratorios.modulos` guarda [{ciclo, modulo}]. Sin la
+    // tabla (base sin la migración 20261206120000) no hay nada que arrastrar ni contar.
+    const renombrarEnLaboratorios = async (campo: "ciclo" | "modulo", viejo: string, nuevo: string) => {
+      const { data: labs, error } = await supabaseAdmin.from("laboratorios").select("nombre, modulos");
+      if (error) return;
+      for (const l of (labs || []) as { nombre: string; modulos: Record<string, string>[] }[]) {
+        const mods = Array.isArray(l.modulos) ? l.modulos : [];
+        if (!mods.some((m) => m?.[campo] === viejo)) continue;
+        await supabaseAdmin.from("laboratorios")
+          .update({ modulos: mods.map((m) => m?.[campo] === viejo ? { ...m, [campo]: nuevo } : m) }).eq("nombre", l.nombre);
+      }
+    };
+    const usosEnLaboratorios = async (campo: "ciclo" | "modulo", nombre: string) => {
+      const { data: labs, error } = await supabaseAdmin.from("laboratorios").select("modulos");
+      if (error) return 0;
+      return (labs || []).filter((l: { modulos: Record<string, string>[] }) =>
+        (Array.isArray(l.modulos) ? l.modulos : []).some((m) => m?.[campo] === nombre)).length;
+    };
 
     if (accion === "guardar_ciclo") {
       const nombreCiclo = limpio(body.nombre);
@@ -393,6 +411,7 @@ Deno.serve(async (req) => {
       if (error) return jsonError(error.code === "23505" ? "Ya hay un ciclo con ese nombre" : `No se pudo guardar: ${error.message}`, 400);
       if (previo.nombre !== nombreCiclo) {
         await supabaseAdmin.from("usuarios").update({ ciclo_principal: nombreCiclo }).eq("ciclo_principal", previo.nombre);
+        await renombrarEnLaboratorios("ciclo", previo.nombre, nombreCiclo);
       }
       return jsonOk({ ciclo: data });
     }
@@ -402,6 +421,8 @@ Deno.serve(async (req) => {
       if (!previo) return jsonError("Ese ciclo ya no existe", 404);
       const { count } = await supabaseAdmin.from("usuarios").select("id_usuario", { count: "exact", head: true }).eq("ciclo_principal", previo.nombre);
       if (count) return jsonError(`No se puede borrar: ${count} ficha(s) de usuario tienen este ciclo. Cámbialo antes en ellas.`, 409);
+      const enLabs = await usosEnLaboratorios("ciclo", previo.nombre);
+      if (enLabs) return jsonError(`No se puede borrar: ${enLabs} laboratorio(s) tienen módulos de este ciclo. Quítalos antes en Ubicaciones.`, 409);
       const { error } = await supabaseAdmin.from("ciclos").delete().eq("id", id);
       if (error) return jsonError(`No se pudo borrar: ${error.message}`, 400);
       return jsonOk({ ok: true });
@@ -431,6 +452,7 @@ Deno.serve(async (req) => {
         if (previo.nombre !== nombreMod) {
           await renombrarEnLista("usuarios", "id_usuario", "modulo", previo.nombre, nombreMod);
           await renombrarEnLista("equipos", "id_activo", "modulos_responsables", previo.nombre, nombreMod);
+          await renombrarEnLaboratorios("modulo", previo.nombre, nombreMod);
         }
       }
       // Ciclos en que se imparte: se sustituyen enteros
@@ -445,8 +467,9 @@ Deno.serve(async (req) => {
     // eliminar_modulo_ciclo
     const { data: previo } = await supabaseAdmin.from("modulos").select("nombre").eq("id", id).maybeSingle();
     if (!previo) return jsonError("Ese módulo ya no existe", 404);
-    const usos = (await usosEnLista("usuarios", "modulo", previo.nombre)) + (await usosEnLista("equipos", "modulos_responsables", previo.nombre));
-    if (usos) return jsonError(`No se puede borrar: ${usos} ficha(s) de usuario o de equipo lo usan. Quítalo antes de ellas.`, 409);
+    const usos = (await usosEnLista("usuarios", "modulo", previo.nombre)) + (await usosEnLista("equipos", "modulos_responsables", previo.nombre))
+      + (await usosEnLaboratorios("modulo", previo.nombre));
+    if (usos) return jsonError(`No se puede borrar: ${usos} ficha(s) de usuario, de equipo o de laboratorio lo usan. Quítalo antes de ellas.`, 409);
     const { error } = await supabaseAdmin.from("modulos").delete().eq("id", id);
     if (error) return jsonError(`No se pudo borrar: ${error.message}`, 400);
     return jsonOk({ ok: true });

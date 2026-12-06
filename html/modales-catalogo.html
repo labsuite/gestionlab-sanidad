@@ -67,15 +67,9 @@
         </div>
         <div class="form-group">
           <label>Laboratorio / Aula *</label>
+          <!-- Se rellena al abrir con los laboratorios (listaLaboratorios en js/config.js) -->
           <select id="ubi-lab">
             <option value="">Seleccionar...</option>
-            <option>201</option>
-            <option>203</option>
-            <option>205 - Zona común</option>
-            <option>205</option>
-            <option>207 - Residuos</option>
-            <option>207</option>
-            <option>209</option>
           </select>
         </div>
         <div class="form-group">
@@ -96,6 +90,47 @@
       <div class="form-footer">
         <button class="btn btn-secondary" onclick="closeModal('modal-ubicacion')">Cancelar</button>
         <button class="btn btn-primary" onclick="guardarUbicacion()">Guardar ubicación</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Laboratorio (2026-12-06): ficha propia de cada laboratorio — js/ubicaciones.js -->
+<div class="modal-overlay" id="modal-laboratorio">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="lab-modal-titulo">Nuevo laboratorio</div>
+      <button class="modal-close" onclick="closeModal('modal-laboratorio')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid form-grid-2">
+        <div class="form-group">
+          <label>Nombre *</label>
+          <input id="lab-nombre" maxlength="60" placeholder="Ej: 209, 205 - Zona común">
+          <small id="lab-nombre-aviso" style="color:var(--text-muted);font-size:11px">Es el nombre que llevan sus sitios. Si lo cambias, cambia en todos ellos.</small>
+        </div>
+        <div class="form-group">
+          <label>Almacén</label>
+          <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:400;font-size:13px;margin-top:4px">
+            <input type="checkbox" id="lab-almacen" style="margin-top:3px">
+            <span>🏬 <strong>Es el almacén</strong><br><span style="color:var(--text-muted);font-size:11px">De sus sitios no se apunta gasto: se traslada a los laboratorios. Lo que llega en un pedido se propone guardarlo aquí.</span></span>
+          </label>
+        </div>
+        <div class="form-group full">
+          <label>Descripción</label>
+          <textarea id="lab-desc" maxlength="500" placeholder="Notas (opcional)"></textarea>
+        </div>
+        <div class="form-group full">
+          <label>Módulos que se imparten aquí</label>
+          <input id="lab-modulos-buscar" placeholder="🔎 Buscar módulo o ciclo…" oninput="_filtrarModulosLab(this.value)" autocomplete="off">
+          <div id="lab-modulos-checks" style="max-height:300px;overflow-y:auto;margin-top:6px;display:flex;flex-direction:column;gap:10px"></div>
+          <small style="color:var(--text-muted);font-size:11px">Cada módulo va con su ciclo: el mismo módulo de dos ciclos puede impartirse en laboratorios distintos.</small>
+        </div>
+      </div>
+      <div class="form-footer">
+        <button class="btn btn-secondary" id="lab-btn-eliminar" style="margin-right:auto;display:none" onclick="eliminarLaboratorio()">🗑️ Eliminar</button>
+        <button class="btn btn-secondary" onclick="closeModal('modal-laboratorio')">Cancelar</button>
+        <button class="btn btn-primary" onclick="guardarLaboratorio()">Guardar laboratorio</button>
       </div>
     </div>
   </div>

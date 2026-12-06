@@ -119,6 +119,16 @@ function _ubicacionSbToObj(u) {
   };
 }
 
+// Ficha de un laboratorio (tabla `laboratorios`, migración 20261206120000)
+function _laboratorioSbToObj(l) {
+  return {
+    Nombre: l.nombre || '',
+    Descripcion: l.descripcion || '',
+    Es_Almacen: l.es_almacen === true,
+    Modulos: Array.isArray(l.modulos) ? l.modulos.filter(m => m && m.modulo) : [],   // [{ciclo, modulo}]
+  };
+}
+
 function _equipoSbToObj(e) {
   return {
     Extra: e.extra || {},   // valores de los campos propios del centro (js/configuracion.js)
@@ -830,7 +840,8 @@ async function loadAllData() {
            sbPropuestasUbicacionRes, sbPropuestasMaterialRes, sbFichasAtributosRes,
            sbTareasPersonalesRes, sbEvaluacionesCursoRes, sbCajasCongeladoRes, sbMuestrasCongeladasRes, sbUsosMuestraRes,
            sbVerifParamRes, sbVerifPrepRes, sbVerifSesRes, sbEquiposConProtocoloRes, sbVerifExtraRes,
-           sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes, sbCamposPropiosRes, sbEquiposExtraRes] = await Promise.all([
+           sbConfigModulosRes, sbConfigCamposRes, sbConfigAccionesRes, sbCamposPropiosRes, sbEquiposExtraRes,
+           sbLaboratoriosRes] = await Promise.all([
       // .then(r=>r, fallback) porque el builder de Supabase no tiene .catch()
       // Ciclos y módulos: de Trebello si esta instalación lo tiene configurado (provisional,
       // ver js/config.js); si no, de las tablas propias, que se editan en Usuarios → Ciclos
@@ -901,6 +912,9 @@ async function loadAllData() {
       // sin la migración 20261130140000 (entonces esta lectura falla sola y no pasa nada).
       _sbMigracion.from('campos_propios').select('*').then(r => r, () => ({ error: true })),
       _leerTablaCompleta('equipos', 'id_activo', 'id_activo,extra').then(r => r, () => ({ error: true })),
+      // Laboratorios con ficha propia. Sin la tabla (base sin la migración 20261206120000),
+      // los laboratorios salen de los sitios, como antes (listaLaboratorios en js/config.js).
+      _sbMigracion.from('laboratorios').select('*').then(r => r, () => ({ error: true })),
     ]);
 
     // Sesión que el navegador cree válida pero el servidor rechaza (contraseña cambiada,
@@ -928,6 +942,8 @@ async function loadAllData() {
     DATA.tareasIntervencion      = (sbTareasRes?.data || []).map(_tareaSbToObj);
     DATA.proveedores             = (sbProveedoresRes?.data || []).map(_proveedorSbToObj);
     DATA.ubicaciones             = (sbUbicacionesRes?.data || []).map(_ubicacionSbToObj);
+    DATA.laboratoriosDisponible  = !sbLaboratoriosRes?.error;
+    DATA.laboratorios            = (sbLaboratoriosRes?.data || []).map(_laboratorioSbToObj);
     DATA.usuarios                = (sbUsuariosCatalogoRes?.data || []).map(_usuarioSbToObj);
     DATA.material                = (sbMaterialRes?.data || []).map(_materialSbToObj);
     DATA.movimientos             = (sbMovimientosRes?.data || []).map(_movimientoSbToObj);

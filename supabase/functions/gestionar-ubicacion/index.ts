@@ -13,14 +13,38 @@
 // "cambiar_estado" (activa=false), que la retira de los selectores sin
 // romper lo que ya apunta a ella.
 import { requireAdminOrGestor, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
+//
+// LABORATORIOS (2026-12-06, tabla `laboratorios`, migración 20261206120000): cada
+// laboratorio tiene ficha propia — nombre, descripción, si es el almacén y qué
+// módulos (ciclo + módulo) se imparten en él. "guardar_laboratorio" crea o edita
+// (renombrar arrastra sus sitios por la FK en cascada) y "eliminar_laboratorio"
+// solo borra uno sin sitios.
 import { leerExtra } from "../_shared/campos_propios.ts";
-import { MARCA_ALMACEN } from "../_shared/almacen.ts";
 
-// La marca de almacén va en `extra` de cada sitio de ese laboratorio (_shared/almacen.ts).
-function conMarca(extra: Record<string, unknown> | null | undefined, almacen: boolean) {
-  const e = { ...(extra || {}) };
-  if (almacen) e[MARCA_ALMACEN] = true; else delete e[MARCA_ALMACEN];
-  return e;
+const limpio = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+
+// ¿El error es que la tabla `laboratorios` no existe (base sin la migración)?
+const sinTablaLaboratorios = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || /laboratorios/.test(e.message || "") && /exist|schema cache/i.test(e.message || ""));
+const MSG_SIN_TABLA = "La base de datos aún no tiene laboratorios con ficha propia: falta aplicar la migración 20261206120000_laboratorios.";
+
+// Módulos que se imparten en el laboratorio: [{ciclo, modulo}], sin repetidos.
+function leerModulosLab(v: unknown): { ciclo: string; modulo: string }[] | { error: string } {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) return { error: "modulos debe ser una lista" };
+  if (v.length > 300) return { error: "Demasiados módulos" };
+  const vistos = new Set<string>();
+  const out: { ciclo: string; modulo: string }[] = [];
+  for (const x of v) {
+    const ciclo = limpio((x as Record<string, unknown>)?.ciclo).slice(0, 120);
+    const modulo = limpio((x as Record<string, unknown>)?.modulo).slice(0, 120);
+    if (!modulo) continue;
+    const k = ciclo + "|" + modulo;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    out.push({ ciclo, modulo });
+  }
+  return out;
 }
 
 Deno.serve(async (req) => {
@@ -42,7 +66,7 @@ Deno.serve(async (req) => {
   const idUbicacion = String(body.id_ubicacion || "").trim();
   const laboratorioAula = String(body.laboratorio_aula || "").trim();
 
-  const ACCIONES = ["crear", "actualizar", "eliminar", "cambiar_estado", "marcar_almacen"];
+  const ACCIONES = ["crear", "actualizar", "eliminar", "cambiar_estado", "guardar_laboratorio", "eliminar_laboratorio"];
   if (!ACCIONES.includes(accion)) {
     return jsonError(`accion debe ser una de: ${ACCIONES.join(", ")}`, 400);
   }
@@ -107,56 +131,64 @@ Deno.serve(async (req) => {
   }
 
   // ----------------------------------------------------------
-  // MARCAR_ALMACEN (2026-12-03) — «🏬 Almacén» en la cabecera de un laboratorio:
-  // marca (o desmarca) todos sus sitios. El almacén es la zona común: de allí no
-  // se apunta gasto, se traslada a los laboratorios, y es donde se propone
-  // guardar lo que llega en un pedido.
+  // GUARDAR_LABORATORIO — crear (sin nombre_original) o editar la ficha de un
+  // laboratorio. Renombrar arrastra `ubicaciones.laboratorio_aula` sola (FK
+  // ON UPDATE CASCADE).
   // ----------------------------------------------------------
-  if (accion === "marcar_almacen") {
-    if (!laboratorioAula) return jsonError("Falta laboratorio_aula", 400);
-    const almacen = body.almacen === true;
-    // select('*'): sin la columna `extra` (base sin la migración de campos propios)
-    // la lectura no falla y se puede avisar con claridad.
-    const { data: filas, error } = await supabaseAdmin.from("ubicaciones")
-      .select("*").eq("laboratorio_aula", laboratorioAula);
-    if (error) return jsonError(`No se pudo leer el laboratorio: ${error.message}`, 400);
-    if (!filas?.length) return jsonError(`No hay sitios en «${laboratorioAula}»`, 404);
-    if (!("extra" in filas[0])) {
-      return jsonError("La base de datos aún no está preparada para marcar el almacén: falta aplicar la migración de campos propios (20261130140000).", 409);
+  if (accion === "guardar_laboratorio") {
+    const nombre = limpio(body.nombre);
+    const original = limpio(body.nombre_original);
+    if (!nombre || nombre.length > 60) return jsonError("El nombre del laboratorio es obligatorio (60 caracteres como mucho)", 400);
+    const descripcion = limpio(body.descripcion).slice(0, 500) || null;
+    const modulos = leerModulosLab(body.modulos);
+    if ("error" in modulos) return jsonError(modulos.error, 400);
+    const datos = { nombre, descripcion, es_almacen: body.es_almacen === true, modulos, actualizado_en: new Date().toISOString() };
+
+    if (!original) {
+      const { data, error } = await supabaseAdmin.from("laboratorios").insert(datos).select().single();
+      if (error) {
+        if (sinTablaLaboratorios(error)) return jsonError(MSG_SIN_TABLA, 409);
+        if (error.code === "23505") return jsonError(`Ya hay un laboratorio «${nombre}»`, 409);
+        return jsonError(`No se pudo crear: ${error.message}`, 400);
+      }
+      return jsonOk({ laboratorio: data });
     }
-    for (const f of filas) {
-      const { error: e2 } = await supabaseAdmin.from("ubicaciones")
-        .update({ extra: conMarca(f.extra, almacen) }).eq("id_ubicacion", f.id_ubicacion);
-      if (e2) return jsonError(`No se pudo marcar ${f.id_ubicacion}: ${e2.message}`, 400);
+    const { data, error } = await supabaseAdmin.from("laboratorios").update(datos).eq("nombre", original).select().maybeSingle();
+    if (error) {
+      if (sinTablaLaboratorios(error)) return jsonError(MSG_SIN_TABLA, 409);
+      if (error.code === "23505") return jsonError(`Ya hay otro laboratorio «${nombre}»`, 409);
+      return jsonError(`No se pudo guardar: ${error.message}`, 400);
     }
-    return jsonOk({ laboratorio_aula: laboratorioAula, almacen, sitios: filas.length });
+    if (!data) return jsonError(`No se encontró el laboratorio «${original}»`, 404);
+    return jsonOk({ laboratorio: data, renombrado: original !== nombre });
+  }
+
+  // ----------------------------------------------------------
+  // ELIMINAR_LABORATORIO — solo uno sin sitios (la FK tampoco lo dejaría).
+  // ----------------------------------------------------------
+  if (accion === "eliminar_laboratorio") {
+    const nombre = limpio(body.nombre);
+    if (!nombre) return jsonError("Falta el nombre del laboratorio", 400);
+    const { count } = await supabaseAdmin.from("ubicaciones")
+      .select("id_ubicacion", { count: "exact", head: true }).eq("laboratorio_aula", nombre);
+    if (count) return jsonError(`«${nombre}» tiene ${count} sitio(s). Pásalos a otro laboratorio o bórralos antes.`, 409);
+    const { error } = await supabaseAdmin.from("laboratorios").delete().eq("nombre", nombre);
+    if (error) {
+      if (sinTablaLaboratorios(error)) return jsonError(MSG_SIN_TABLA, 409);
+      return jsonError(`No se pudo borrar: ${error.message}`, 400);
+    }
+    return jsonOk({ eliminado: true });
   }
 
   if (!idUbicacion || !laboratorioAula) {
     return jsonError("id_ubicacion y laboratorio_aula son obligatorios", 400);
   }
 
-  // ¿El laboratorio de destino es el almacén? Lo es si alguno de sus OTROS sitios
-  // lleva la marca, o si este mismo la llevaba y sigue en el mismo laboratorio.
-  // select('*') y no una lista con `extra`: en una base sin la migración de campos
-  // propios no hay columna `extra`, y pedirla por nombre rompía crear y editar sitios.
-  const idPrevio = String(body.id_original || idUbicacion).trim();
-  const [{ data: hermanos }, { data: previo }] = await Promise.all([
-    supabaseAdmin.from("ubicaciones").select("*").eq("laboratorio_aula", laboratorioAula),
-    supabaseAdmin.from("ubicaciones").select("*").eq("id_ubicacion", idPrevio).maybeSingle(),
-  ]);
-  const esAlmacenDestino = (hermanos || []).some((h: any) => h.id_ubicacion !== idPrevio && h.extra?.[MARCA_ALMACEN] === true)
-    || (previo?.laboratorio_aula === laboratorioAula && previo?.extra?.[MARCA_ALMACEN] === true);
-  const eraAlmacen = previo?.extra?.[MARCA_ALMACEN] === true;
-
   // Campos propios del centro: solo si vienen (ver _shared/campos_propios.ts)
   const extra = leerExtra(body.extra);
   if (extra && "error" in extra) return jsonError(extra.error, 400);
-  // La marca de almacén la pone el servidor según el laboratorio, venga o no `extra`;
-  // pero `extra` solo se escribe si viene o si la marca cambia (sin la columna, nunca).
-  const escribirExtra = !!extra || esAlmacenDestino !== eraAlmacen;
   const datos = {
-    ...(escribirExtra ? { extra: conMarca(extra ? extra.valor : (previo?.extra || {}), esAlmacenDestino) } : {}),
+    ...(extra ? { extra: extra.valor } : {}),
     id_ubicacion: idUbicacion,
     laboratorio_aula: laboratorioAula,
     zona: body.zona ? String(body.zona) : null,
@@ -169,6 +201,7 @@ Deno.serve(async (req) => {
       .insert({ ...datos, activa: true }).select().single();
     if (error) {
       if (error.code === "23505") return jsonError(`Ya existe una ubicación con el ID "${idUbicacion}"`, 409);
+      if (error.code === "23503") return jsonError(`No existe el laboratorio «${laboratorioAula}»: créalo antes con «+ Nuevo laboratorio»`, 409);
       return jsonError(`No se pudo crear: ${error.message}`, 400);
     }
     return jsonOk({ ubicacion: data });
@@ -182,6 +215,7 @@ Deno.serve(async (req) => {
     .update(datos).eq("id_ubicacion", idOriginal).select().single();
   if (error) {
     if (error.code === "23505") return jsonError(`Ya existe una ubicación con el ID "${idUbicacion}"`, 409);
+    if (error.code === "23503") return jsonError(`No existe el laboratorio «${laboratorioAula}»: créalo antes con «+ Nuevo laboratorio»`, 409);
     return jsonError(`No se pudo actualizar: ${error.message}`, 400);
   }
   if (!data) return jsonError(`No se encontró la ubicación "${idOriginal}"`, 404);

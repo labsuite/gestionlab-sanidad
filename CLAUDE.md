@@ -685,17 +685,14 @@ de consumo no los ofrece y `consumo` de `gestionar-material` lo rechaza (`esUbic
 Desde la zona común solo se traslada, y **solo a un laboratorio** (lo exige también el servidor
 en `traslado` y `transferencia_masiva`; `corregir_ubicacion` no, porque arregla un error de
 inventario). Tareas STO-1/2/3 de la Ayuda.
-**Qué laboratorio es el almacén lo marca Gestión (2026-12-03)**, en Ubicaciones: interruptor
-«🏬 Es el almacén» en la cabecera de cada laboratorio (`marcarAlmacenLab` → `marcar_almacen` de
-`gestionar-ubicacion`). Cada sitio de ese laboratorio lleva `extra.sistema_almacen = true` (en el
-`extra` de los campos propios; el prefijo `sistema_` está reservado y no hubo migración), y los
-sitios nuevos de ese laboratorio la heredan. **Una sola regla** en la app (`esZonaComun()` en
-`js/config.js`) y en el servidor (`_shared/almacen.ts`, que usan `gestionar-material` y
-`gestionar-mantenimiento`): es almacén lo marcado; **mientras no haya nada marcado**, la regla de
-antes («Zona común»/«almacén» en el catálogo o el código «…-ZC…»), pero **callada**: en pantalla
-solo se ve y se habla de lo marcado, nunca de «por el nombre» (petición de Paloma, 2026-12-04).
-La marca necesita la columna `ubicaciones.extra` (migración `20261130140000`); sin ella,
-`marcar_almacen` responde 409 explicándolo y crear/editar sitios no escribe `extra`. No volver a escribir a mano
+**Qué laboratorio es el almacén se marca en la ficha del laboratorio (2026-12-06)**, en Ubicaciones:
+casilla «🏬 Es el almacén» de la ventana del laboratorio (ver «Laboratorios con ficha propia»).
+**Una sola regla** en la app (`esZonaComun()` en `js/config.js`) y en el servidor
+(`_shared/almacen.ts`, que usan `gestionar-material` y `gestionar-mantenimiento`): un sitio es del
+almacén si su laboratorio tiene `es_almacen`. Solo en una base **sin** la tabla `laboratorios` vale
+la regla de antes («Zona común»/«almacén» en el sitio o el código «…-ZC…»), callada: en pantalla
+nunca se habla de «por el nombre» (petición de Paloma, 2026-12-04). La marca por sitio
+(`extra.sistema_almacen`, 2026-12-03) ya no existe: la migración la pasó al laboratorio. No volver a escribir a mano
 «205 - Zona común» ni la expresión `ZC` en ningún sitio nuevo: usar `esZonaComun()` /
 `esUbicacionAlmacen()`. **Lo que entra** (albarán, 📥, comprado aparte) se propone guardarlo en el
 almacén: `sugerenciaUbicacionEntrada(mat)` (el sitio del almacén donde ya hay, o el selector abierto
@@ -714,6 +711,24 @@ ficha**, no se deduce. Lo que se rompe se corrige en la ficha (Gestor/Admin).
 **Consumibles contados por unidades** («unidad/es», «ud/s»: cartuchos, filtros…): su stock va
 en unidades, y al abrir una caja se apuntan **todas las unidades que traía**; el registro lo pide
 como «Unidades del envase abierto», sin el 1 por defecto (`_prepararCantidadConsumo`).
+
+### Laboratorios con ficha propia (2026-12-06)
+
+Tabla `laboratorios` (migración `20261206120000_laboratorios.sql`): `nombre` (clave; es lo que
+llevan sus sitios en `ubicaciones.laboratorio_aula`, que apunta aquí con **ON UPDATE CASCADE**),
+`descripcion`, `es_almacen` y `modulos` (jsonb `[{ciclo, modulo}]`). En Ubicaciones,
+«+ Nuevo laboratorio» y ✏️ en la cabecera de cada laboratorio abren su ventana (Admin/Gestor;
+`gestionar-ubicacion` → `guardar_laboratorio`, `eliminar_laboratorio`). Un laboratorio sin sitios
+sale igual en la lista; uno con sitios no se borra. Renombrarlo arrastra sus sitios.
+- **Módulos que se imparten allí: ciclo + módulo**, no solo el módulo (el mismo módulo de dos
+  ciclos se imparte en laboratorios distintos; decisión de Paloma). Es un dato **propio del
+  laboratorio**: no sustituye al «Lab. teoría / prácticas» de cada módulo (tabla `modulos` o
+  Trebello), que sigue decidiendo qué laboratorios ve cada docente o grupo. Renombrar o borrar un
+  ciclo o módulo en Usuarios → Ciclos y módulos lo arrastra / lo comprueba también aquí.
+- El desplegable «Laboratorio / Aula» de la ficha de un sitio sale de `listaLaboratorios()`
+  (`js/config.js`): ya no hay lista escrita a mano. Sin la tabla, salen los que usan los sitios.
+- Siguen fijas a propósito otras listas de laboratorios que son otra cosa: contenedores de residuos
+  (`cont-lab`), las hojas «LAB 201…209» de la plantilla Excel de calidad y `pendientes.html`.
 
 ### Recontar lo que ya está fichado: 🔢 Contar stock, por ubicación
 
