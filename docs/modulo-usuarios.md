@@ -1,43 +1,35 @@
-# Módulo de usuarios – COMPLETADO (2026-05-16)
+# Módulo de usuarios
 
-## Hoja Usuarios – columnas (A–H)
-| Col | Campo |
-|-----|-------|
-| A | ID_Usuario |
-| B | Nombre |
-| C | Email |
-| D | Rol |
-| E | Activo |
-| F | Ubicaciones_Asignadas |
-| G | Modulo |
-| H | Ciclo_Principal |
+## Tabla `usuarios` (catálogo)
 
-- `sheetsGet('Usuarios!A2:H')` — rango incluye columna H
-- `Modulo` (col G): nombres de módulos separados por coma, sin prefijo de ciclo (formato plano)
-- `Ciclo_Principal` (col H): ciclo formativo explícito, determina el grupo en la UI
+`id_usuario`, `nombre`, `email`, `rol`, `activo`, `ubicaciones_asignadas`, `modulo`,
+`ciclo_principal`, `puede_revisar_inventario`, `grupos_asignados`.
 
-## Lógica de alumnos
-- Pantalla de usuarios: 3 pestañas — **Admins y gestores | Profesores | Alumnos**
-- Pestaña Alumnos agrupa por `Ciclo_Principal` (col H). Fallback para registros antiguos: lee prefijo embebido "Ciclo|Módulo" o hace lookup en DATA.ciclosModulos.
-- Al crear/editar alumno: dropdown de ciclo → módulos filtrados. Cambiar ciclo elimina selecciones que no pertenezcan al nuevo ciclo.
-- `Ubicaciones_Asignadas` almacena números de lab ("201,203"), NO IDs de zona. `getUbicacionesAlumno()` en config.js los expande a IDs de zona.
-- Búsqueda global por nombre/email y filtro por módulo.
+- `modulo`: nombres de módulo separados por coma, **sin prefijo de ciclo** (formato plano).
+- `ciclo_principal`: ciclo explícito; decide el grupo en la pantalla. **No se infiere de los
+  módulos**: varios módulos comparten nombre entre ciclos (p. ej. "Técnicas Xerais de
+  Laboratorio" está en CS Lab Clínico, ZS Lab Clínico y CS Anatomía).
+- `ubicaciones_asignadas`: números de lab ("201,203"), **no** IDs de zona.
+  `getUbicacionesAlumno()` (`js/config.js`) los expande a IDs de zona.
 
-## Módulos y labs del profesorado / Gestores (2026-09-14)
+## Pantalla de Usuarios
 
-Hasta ahora el bloque de **ciclo + módulos + labs** del modal de usuario solo se mostraba con
-`Rol = Alumno`. El profesorado sí tenía esos datos en `usuarios` (los rellena
-`importar-profesores` desde Sanidad CMA: `modulo`, `ubicaciones_asignadas`, `ciclo_principal`),
-pero no había forma de verlos ni corregirlos desde la app — y peor: editar a un profesor para
-cualquier otra cosa **le borraba módulos y labs**, porque `guardarUsuario` mandaba cadena vacía
-en esos campos para todo rol que no fuera Alumno.
+- Pestañas **Admins y gestores | Profesores | Alumnos** (más «Ciclos y módulos», ver al final).
+  Búsqueda global por nombre/email y filtro por módulo.
+- Alumnos se agrupa por `Ciclo_Principal`. Fallback para registros antiguos: prefijo embebido
+  "Ciclo|Módulo" o lookup en `DATA.ciclosModulos`.
+- `_normCiclo(s)` (`js/ubicaciones.js`) normaliza tildes, mayúsculas, ñ y espacios.
+  `_refreshModuloCheckboxes` prueba coincidencia exacta y luego normalizada. Al guardar, el
+  ciclo se sobrescribe con el nombre canónico del desplegable.
 
-Ahora el bloque se muestra para `Alumno`, `Profesor` y `Gestor` (constante
-`ROLES_CON_ASIGNACION` en `js/ubicaciones.js`). Administrador queda fuera a propósito: ve toda
-la app, no se acota por laboratorio. La Edge Function `gestionar-usuario` ya aceptaba estos
-campos para cualquier rol, así que no hizo falta tocarla.
+## Ciclo, módulos y labs en la ficha (Alumno, Profesor, Gestor)
 
-**Diferencias entre el modo alumno y el modo docente** (`_esRolDocente(rol)`):
+El bloque ciclo + módulos + labs del modal sale para los roles de `ROLES_CON_ASIGNACION`
+(`js/ubicaciones.js`): Alumno, Profesor y Gestor. Administrador queda fuera a propósito: ve toda
+la app, no se acota por laboratorio. Así, editar a un docente no le borra módulos y labs.
+Contenedor `usr-asignacion-fields`, relleno con `_populateModalUsuarioAsignacion(rol, ...)`.
+
+Modo alumno vs. modo docente (`_esRolDocente(rol)`):
 
 | | Alumno | Profesor / Gestor |
 |---|---|---|
@@ -45,78 +37,50 @@ campos para cualquier rol, así que no hizo falta tocarla.
 | Módulos | solo los del ciclo elegido | catálogo completo (`_renderModuloCheckboxesDocente`) + buscador `usr-modulos-buscar` |
 | "Puede revisar inventario" | visible | oculto (y se guarda `false`) |
 
-Un docente puede impartir en varios ciclos, de ahí que vea el catálogo entero. Como
-`usuarios.modulo` guarda **nombres planos sin prefijo de ciclo**, un módulo que se repite en
-varios ciclos aparece una sola vez, con los ciclos en los que existe como subtítulo.
-`_onCicloPrincipalChange` sale pronto en modo docente para no borrar los módulos de otros
-ciclos al cambiar el desplegable.
+Un docente puede impartir en varios ciclos, de ahí el catálogo entero. Como `modulo` guarda
+nombres planos, un módulo repetido en varios ciclos sale una vez, con sus ciclos de subtítulo.
+`_onCicloPrincipalChange` sale pronto en modo docente para no borrar módulos de otros ciclos.
 
-**Labs dinámicos:** los checkbox de laboratorio ya no están escritos a mano (`201/203/205/207`)
-sino que salen de `_labsConocidos()` — números de 3 cifras de `DATA.ubicaciones.Laboratorio_Aula`
-∪ `DATA.equipos.Ubicacion`, más los que ya tuviera el usuario. El profesorado importado puede
-tener labs fuera de esa lista fija (p.ej. 209) y quedaban invisibles. Por lo mismo,
-`_getLabsDeUbics` acepta ahora texto libre tipo `"Lab 209"` (lo que devuelve Sanidad CMA)
-además de `"209"` y de IDs de `Ubicaciones`.
+**Labs dinámicos** (`usr-labs-checks`): salen de `_labsConocidos()` — números de 3 cifras de
+`DATA.ubicaciones.Laboratorio_Aula` ∪ `DATA.equipos.Ubicacion`, más los que ya tuviera el
+usuario. `_getLabsDeUbics` acepta `"209"`, texto libre tipo `"Lab 209"` (lo que devuelve Sanidad
+CMA) e IDs de `Ubicaciones`.
 
-**Listado:** la tabla de `_renderTablaUsuarios` (pestañas *Admins y gestores* y *Profesores*)
-muestra columnas **Módulo(s)** y **Labs**, con los helpers `_badgesModulos` / `_badgesLabs`
-que comparte con la tabla de alumnado.
+**Listado:** `_renderTablaUsuarios` (pestañas de personal) muestra **Módulo(s)** y **Labs** con
+`_badgesModulos` / `_badgesLabs`, compartidos con la tabla de alumnado.
 
-**IDs del modal renombrados:** `usr-alumno-fields` → `usr-asignacion-fields` y
-`_populateModalUsuarioAlumno()` → `_populateModalUsuarioAsignacion(rol, ...)`, porque ya no son
-solo de alumnado. Los checkbox de lab se pintan en `usr-labs-checks`.
+## Módulos que no interesan en GestionLab
 
-## Eliminar usuarios (2026-09-14)
+`MODULOS_AJENOS_A_GESTIONLAB` (`js/ubicaciones.js`): transversales que no se dan en laboratorio
+ni tocan equipamiento (Afondamento, FCT, Proxecto, FOL, EIE, Itinerario Persoal, Dixitalización,
+Sostenibilidade, Inglés Profesional, Habilidades Comunicativas en Lingua Estranxeira). Se
+comparan por subcadena normalizada (`_moduloInteresaEnGestionLab` → `_normCiclo`), así que
+**los nombres van en gallego, como los devuelve Sanidad CMA** (una entrada castellanizada no
+excluye nada y no da ningún error).
 
-Botón 🗑️ junto al ✏️ en las tres pestañas de Usuarios. **Solo Administrador** —mismo criterio
-que `eliminarItems` en `PERMISOS` (`js/ui.js`), que es como se borran equipos y material—,
-comprobado en cliente (`borrarUsuario` en `js/ubicaciones.js`) y otra vez server-side con
-`requireAdmin` en la acción `eliminar` de `gestionar-usuario`.
+No se ofrecen en el checklist de módulos del modal (`_renderModuloCheckboxesPorCiclo` y
+`_renderModuloCheckboxesDocente`), salvo si la persona ya los tenía: siguen visibles y marcados
+para poder quitárselos.
 
-**Borra los tres sitios donde vive una persona**, en este orden: la cuenta de Supabase Auth
-(el login), la fila de `public.users` (el rol) y la fila del catálogo `usuarios`. Borrar solo
-el catálogo —que es lo que haría lo obvio— deja un medio-borrado confuso: esa persona sigue
-pudiendo iniciar sesión y `getRealUserRole()` (`js/ui.js`) la trata como **Alumno**.
+`MODULOS_SIN_RESPONSABILIDAD_EQUIPOS` (import de profesorado) es esa lista **más
+`Necropsias`**: es de laboratorio pero no usa equipamiento inventariado. Al ampliar, pensar en
+cuál de las dos listas toca.
 
-**Guardarraíles** (los tres devuelven error, no borran nada):
-
-| Caso | Motivo |
-|---|---|
-| Es responsable de algún equipo | `equipos.responsable` guarda el **nombre** en texto; al borrarle, esos equipos quedarían apuntando a alguien que ya no existe. Hay que reasignarlos antes. Mismo criterio que `borrarProveedor` con pedidos asociados. |
-| Es tu propia cuenta | Te dejaría fuera de la app. |
-| Usuario `_sbOnly` | No tiene fila en el catálogo: se gestiona desde la otra app. El botón ni se pinta. |
-
-El bloqueo por equipos es el importante: en septiembre de 2026 hubo que limpiar docentes
-duplicados y dos de ellos eran responsables de 238 y 30 equipos — borrarlos sin más habría
-dejado esos equipos huérfanos y sus dueñas sin verlos al entrar con la otra cuenta. Lo que se
-hizo fue traspasar el nombre primero y borrar después; el guardarraíl obliga a ese orden.
-
-Si la cuenta de Auth no se puede borrar pero sí el resto, la función responde `200` con un
-campo `aviso` y el cliente lo enseña como error sin dar el borrado por limpio.
-
-## `usuarios` (catálogo) vs `public.users` (permisos) — sincronizar el rol (2026-09-14)
+## `usuarios` (catálogo) vs `public.users` (permisos) — sincronizar el rol
 
 ⚠ Son dos sitios distintos y **los dos mandan, cada uno en su capa**:
 
-- `usuarios` es el catálogo que lee el navegador; de ahí sale `getRealUserRole()`
-  (`js/ui.js:208`) y por tanto qué botones se ven.
-- `public.users` es lo que consultan las Edge Functions (`_shared/auth.ts`,
-  `requireAdminOrGestor` / `requireStaff`) para decidir si aceptan la escritura.
+- `usuarios` lo lee el navegador; de ahí sale `getRealUserRole()` (`js/ui.js`) y qué botones se ven.
+- `public.users` lo consultan las Edge Functions (`_shared/auth.ts`, `requireAdminOrGestor` /
+  `requireStaff`) para aceptar o no la escritura.
 
-Hasta ahora `gestionar-usuario` actualizaba solo el catálogo. Consecuencia real: promover a
-alguien a Gestor desde la app le cambiaba el rol en la interfaz —veía los botones de Gestor—
-pero el servidor le seguía tratando como Profesor y le devolvía **403** en todo lo de
-Admin/Gestor. Apareció con el profesorado importado de Sanidad CMA: el import siempre crea
-`public.users` con `rol: "Profesor"`, y al promocionar a alguien después el descuadre quedaba
-fijo (había tres personas así, ya corregidas).
-
-La acción `actualizar` de `gestionar-usuario` replica ahora `nombre`, `rol` y
+Si solo cambia el catálogo, la persona ve los botones del rol nuevo pero el servidor le da
+**403**. Por eso `actualizar` de `gestionar-usuario` replica `nombre`, `rol` y
 `puede_revisar_inventario` en `public.users`, casando por el email **anterior**
-(`existente.email`). El email **no** se sincroniza a propósito: `requireRoles` busca en
-`public.users` por el correo con el que la persona inicia sesión en Auth, y cambiar el correo
-del catálogo no cambia el de la cuenta de Auth — sincronizarlo dejaría a esa persona sin rol.
-Que no exista fila en `public.users` no es un error (la persona aún no tiene cuenta de acceso):
-se registra en el log y la actualización del catálogo sigue adelante.
+(`existente.email`). El email **no** se sincroniza a propósito: `requireRoles` busca por el correo
+del login de Auth, y cambiarlo en el catálogo no cambia el de Auth — sincronizarlo dejaría a esa
+persona sin rol. Si no hay fila en `public.users` (aún sin cuenta de acceso) no es error: se
+registra en el log y el catálogo se actualiza igual.
 
 **Al tocar roles, comprobar siempre las dos tablas.** Consulta de control:
 
@@ -126,407 +90,242 @@ FROM usuarios u LEFT JOIN public.users p ON lower(p.email) = lower(u.email)
 WHERE u.rol <> 'Alumno' AND (p.rol IS NULL OR p.rol::text <> u.rol);
 ```
 
-`public.users.rol` es un enum (`user_role`), así que hace falta `::text` para compararlo con el
-`text` de `usuarios.rol`.
+(`public.users.rol` es el enum `user_role`: hace falta `::text` para compararlo.)
 
-**Quién cambia roles (2026-11-23): solo el Administrador.** El Gestor da de alta fichas de
-Profesor o Alumno (el desplegable no le ofrece Gestor ni Administrador) y edita el resto de una
-ficha, pero el rol se le queda bloqueado; el Profesor, igual, y solo en fichas de alumnado. Lo
-impone `gestionar-usuario`: en `crear`, un no-Administrador solo puede crear Profesor/Alumno
-(403 si no); en `actualizar`, si quien edita no es Administrador, el rol se conserva aunque el
-navegador mande otro. Antes un Gestor podía ponerse (o poner a otro) rol Administrador.
-En pantalla lo resuelve `_prepararSelectRol()` (`js/ubicaciones.js`).
+**Quién cambia roles: solo el Administrador.** El Gestor da de alta fichas de Profesor o Alumno
+(el desplegable no le ofrece Gestor ni Administrador) y edita el resto de la ficha, con el rol
+bloqueado; el Profesor, igual, y solo en fichas de alumnado. Lo impone `gestionar-usuario`: en
+`crear`, un no-Administrador solo crea Profesor/Alumno (403 si no); en `actualizar`, si quien
+edita no es Administrador, el rol se conserva aunque el navegador mande otro. En pantalla,
+`_prepararSelectRol()` (`js/ubicaciones.js`).
 
-**Contraseñas temporales:** la convención que usa el centro para repartirlas no se documenta
-aquí — este repositorio es público. Igual que en `scripts/importar_alumnos.py`, se imprimen una
-vez para repartirlas y nunca se guardan en un fichero. Ojo con el mínimo de 6 caracteres de
-Supabase Auth: algún correo corto no llega y necesita otra contraseña.
+## Eliminar usuarios
 
-## Módulos que no interesan en GestionLab (2026-09-17)
+Botón 🗑️ junto al ✏️ en las tres pestañas. **Solo Administrador** (mismo criterio que
+`eliminarItems` en `PERMISOS`, `js/ui.js`): en cliente (`borrarUsuario`, `js/ubicaciones.js`) y
+en el servidor (`requireAdmin` en `eliminar` de `gestionar-usuario`).
 
-`MODULOS_AJENOS_A_GESTIONLAB` en `js/ubicaciones.js`: los transversales que no se dan en
-laboratorio ni tocan equipamiento — Afondamento nas Competencias Profesionais, FCT, Proxecto,
-FOL, EIE, Itinerario Persoal para a Empregabilidade, Dixitalización Aplicada aos Sectores
-Produtivos, Sostenibilidade Aplicada ao Sistema Produtivo, Inglés Profesional y Habilidades
-Comunicativas en Lingua Estranxeira. Se comparan por subcadena normalizada
-(`_moduloInteresaEnGestionLab` → `_normCiclo`), así que **los nombres van en gallego, como los
-devuelve Sanidad CMA** (una entrada castellanizada no excluye nada y no da ningún error).
+**Borra los tres sitios donde vive una persona**, en este orden: la cuenta de Supabase Auth, la
+fila de `public.users` y la fila de `usuarios`. Borrar solo el catálogo deja un medio-borrado:
+la persona sigue entrando y `getRealUserRole()` la trata como **Alumno**.
 
-Dónde se aplica:
-- **Import de alumnado** (`_cargarPreviewImportarAlumnos`): las matrículas de esos módulos se
-  descartan antes de pintar el checklist y se avisa de cuántas eran. Un alumno cuyo único
-  módulo sea transversal deja de aparecer en el import; es lo buscado (no tiene laboratorio).
-- **Checklist de módulos del modal de usuario** (`_renderModuloCheckboxesPorCiclo` y
-  `_renderModuloCheckboxesDocente`): no se ofrecen. Excepción: si una persona ya los tenía
-  guardados siguen visibles y marcados, para poder quitárselos.
+**Guardarraíles** (devuelven error, no borran nada):
 
-`MODULOS_SIN_RESPONSABILIDAD_EQUIPOS` (import de profesorado) es ahora esta lista **más
-`Necropsias`**: Necropsias sí es un módulo de laboratorio —su alumnado se importa— pero no usa
-equipamiento inventariado, así que no genera responsabilidad de equipos. Al ampliar, pensar en
-cuál de las dos listas toca.
+| Caso | Motivo |
+|---|---|
+| Es responsable de algún equipo | `equipos.responsable` guarda el **nombre** en texto: los equipos quedarían huérfanos. Hay que reasignarlos antes (traspasar el nombre y luego borrar). Mismo criterio que `borrarProveedor` con pedidos. |
+| Es tu propia cuenta | Te dejaría fuera de la app. |
+| Usuario `_sbOnly` | No tiene fila en el catálogo. El botón ni se pinta. |
 
-## Permiso de revisar inventario en bloque (2026-09-17)
+Si la cuenta de Auth no se puede borrar pero sí el resto, la función responde `200` con
+`aviso` y el cliente lo enseña como error, sin dar el borrado por limpio.
 
-La casilla "Puede revisar inventario de material fungible" del modal de usuario sigue igual;
-además, la pestaña **Alumnos** tiene ahora una columna **Inventario** con la misma casilla por
-fila y, en la cabecera de cada tarjeta de ciclo, **✅ Todos / ⬜ Ninguno**.
+## Permiso de revisar inventario en bloque
 
-- Las acciones de grupo actúan sobre las **filas visibles** de ese grupo, así que el buscador y
-  el filtro por módulo acotan a quién se aplica (p.ej. "todo el alumnado de Microbioloxía
-  Clínica de 1º"). Piden confirmación con el número de personas afectadas.
+Además de la casilla del modal, la pestaña **Alumnos** tiene una columna **Inventario** con la
+casilla por fila y, en la cabecera de cada tarjeta de ciclo, **✅ Todos / ⬜ Ninguno**.
+
+- Las acciones de grupo actúan sobre las **filas visibles** (el buscador y el filtro por módulo
+  acotan a quién se aplica) y piden confirmación con el número de afectados.
 - Backend: acción `revisar_inventario` de `gestionar-usuario` (`{ids:[...], valor}`), que
-  actualiza `usuarios` y replica en `public.users` por lo mismo que `actualizar`. `requireStaff`
-  + un Profesor solo puede tocar filas con `Rol = Alumno`.
-- Los usuarios `_sbOnly` salen con la casilla deshabilitada (no tienen fila en el catálogo).
+  actualiza `usuarios` y replica en `public.users`. `requireStaff` + un Profesor solo toca filas
+  con `Rol = Alumno`.
+- Los `_sbOnly` salen con la casilla deshabilitada.
 
-## Cuentas de grupo del alumnado (2026-09-19)
+## El alumnado entra por cuentas de GRUPO — minimización de datos
 
-⚠ **El alumnado ya no tiene cuenta personal.** Cada grupo comparte una única cuenta:
+⚠ Desde 2026-09-19 **no hay cuentas personales de alumnado**. Cada grupo comparte una cuenta:
 
 | Grupo | Cuenta | Contraseña |
 |---|---|---|
 | 1º CS LCB | `1cslcb@gestionlab.cma` | propia del grupo, aleatoria |
 | 2º CS APC | `2csapc@gestionlab.cma` | … |
 
-Formato del email: `<curso><ciclo><especialidad>@gestionlab.cma`, todo junto y en
-minúsculas (`1cslcb`, `2zsapc`). El dominio es inventado y **no existe**: no se manda
-ni se recibe correo en esas cuentas, solo sirven para el login (comprobado: Supabase Auth
-acepta el dominio y admite varias sesiones simultáneas con la misma cuenta, cada una con
-su token).
+Email: `<curso><ciclo><especialidad>@…`, todo junto y en minúsculas. El dominio es inventado y
+**no existe**: solo sirve para el login (Supabase Auth lo acepta y admite varias sesiones
+simultáneas con la misma cuenta). En `usuarios` la fila tiene `nombre = "1º CS LCB"` y
+`rol = 'Alumno'`, así que **toda la lógica de permisos sigue igual** (`getUserRole()`,
+`PERMISOS.Alumno`, `getUbicacionesAlumno()`…): detrás de la fila hay un grupo en vez de una
+persona. No hay nombres ni emails de menores en ninguna tabla. Efecto sobre los registros de
+uso: ver `docs/proteccion-datos.md`.
 
-En el catálogo `usuarios` la fila del grupo tiene `nombre = "1º CS LCB"` y `rol = 'Alumno'`,
-así que **toda la lógica de permisos sigue igual**: `getUserRole()`, `PERMISOS.Alumno`,
-`getUbicacionesAlumno()`, la pestaña Alumnos agrupada por `Ciclo_Principal`… nada de eso
-hubo que tocarlo. Lo único que cambia es que detrás de esa fila hay un grupo y no una persona.
-
-**Alta:** `scripts/crear_grupos_alumnado.py` (lista de grupos en la sección `CONFIGURACIÓN`,
-`DRY_RUN` por defecto). Es idempotente y se ejecuta **una sola vez**, no cada curso: los
-grupos no cambian de un año a otro. Para quitar un grupo que no exista, bórralo desde la
-página Usuarios con el botón 🗑️ (borra catálogo + rol + login).
+**Alta:** **desde la app**, Usuarios → Alumnos → **➕ Nuevo grupo** (Admin/Gestor;
+`gestionar-usuario` → `crear_grupo`): ficha, login, rol y copia cifrada de la contraseña en un
+paso, y la enseña al terminar. El final de la cuenta (`@…`) lo pone el **servidor** con
+`DOMINIO_GRUPOS_ALUMNADO`, nunca el navegador. `scripts/crear_grupos_alumnado.py` queda como
+histórico (así se crearon las del CMA). Para quitar un grupo: 🗑️ (borra catálogo + rol + login).
 
 **Contraseña:** aleatoria y dictable, tipo `monte-auga-698` (`passwordDeGrupo()` en
-`_shared/auth.ts`). **No** se deriva del email como la del alumnado individual: la parte
-local es el propio nombre del grupo, así que `passwordDesdeEmail()` la dejaría a la vista de
-cualquiera. Se consulta y se cambia desde la app — ver el apartado siguiente. Conviene
-cambiarlas al inicio de cada curso.
+`_shared/auth.ts`). **Nunca** `passwordDesdeEmail()` en una cuenta de grupo: la parte local es el
+nombre del grupo, quedaría a la vista de cualquiera. Conviene cambiarlas al inicio de cada curso.
 
-## Contraseña de un grupo: consultarla y cambiarla (2026-09-21)
+### Consultar y cambiar la contraseña de un grupo
 
-La cuenta de un grupo es compartida a propósito: su contraseña no es un secreto personal,
-es más bien como la clave del wifi del aula. El profesorado tiene que poder decírsela a su
-grupo y rotarla sin llamar a nadie. Pero Supabase Auth solo guarda un **hash**: una
-contraseña no se puede "ver", solo sustituir.
+Supabase Auth solo guarda un hash, así que se guarda aparte una copia **cifrada** (AES-256-GCM,
+`_shared/secretos.ts`) en `credenciales_grupo` (`id_usuario` → `password_cifrada`,
+`actualizado_en`, `actualizado_por`). La clave es el secreto `GRUPO_PASSWORD_KEY` de las Edge
+Functions, que **nunca está en Postgres ni en el navegador**: con una copia de la base (o la
+contraseña del pooler de `scripts/`) no se lee ninguna contraseña. RLS activa sin políticas y
+`revoke` a `anon`/`authenticated`: solo la toca el `service_role`. ⚠ Esto vale **solo** para
+cuentas de grupo: la contraseña de una persona no se guarda en ningún sitio, ni cifrada.
 
-Por eso se guarda aparte una copia **cifrada** (AES-256-GCM,
-`supabase/functions/_shared/secretos.ts`) en la tabla `credenciales_grupo`
-(`id_usuario` → `password_cifrada`, `actualizado_en`, `actualizado_por`). La clave de
-cifrado es el secreto de servidor `GRUPO_PASSWORD_KEY` de las Edge Functions, que **nunca
-está en Postgres**: quien tenga una copia de la base de datos (o la contraseña del pooler de
-`scripts/`) no puede leer ninguna contraseña. La tabla tampoco la lee el navegador — RLS
-activa sin políticas y `revoke` a `anon`/`authenticated`, solo la toca el `service_role`.
-Mismo planteamiento que `grupo_credenciais` en Trebello.
+- **Dónde:** Usuarios → Alumnos → 🔑 de la fila del grupo → `modal-password-grupo`
+  (`abrirPasswordGrupo`, `js/ubicaciones.js`). No enseña nada al abrirse: **👁️ Mostrar
+  contraseña**, luego **📋 Copiar**, **🙈 Ocultar**, **🔄 Generar una nueva** y **✏️ Escribirla
+  yo** (mínimo 6 caracteres). La contraseña solo vive en memoria con el modal abierto.
+- **Acciones** de `gestionar-usuario`: `ver_password_grupo` y `cambiar_password_grupo`
+  (`requireStaff`). Las dos comprueban en el servidor que la fila es una cuenta de grupo
+  (`esCuentaDeGrupo()`); pedir la de una persona devuelve 400. `resetear_password` también
+  refresca la copia si la cuenta es de grupo.
+- Grupos sin copia guardada (los de antes de esto, o si se pierde `GRUPO_PASSWORD_KEY`): el
+  modal lo dice y ofrece generar una nueva. No se recupera nada; se rotan.
 
-**Dónde:** Usuarios → pestaña Alumnos → botón 🔑 de la fila del grupo, que abre
-`modal-password-grupo` (`abrirPasswordGrupo` en `js/ubicaciones.js`). No enseña nada al
-abrirse: hay que pulsar **👁️ Mostrar contraseña**. Con ella a la vista hay **📋 Copiar**,
-**🙈 Ocultar**, **🔄 Generar una nueva** y **✏️ Escribirla yo** (mínimo 6 caracteres, el de
-Supabase Auth). La contraseña solo vive en memoria mientras el modal está abierto.
+**«Mi perfil» no cambia la contraseña de un grupo.** En una cuenta de grupo (`_esCuentaDeGrupo`)
+la tarjeta «Cambiar contraseña» se sustituye por un aviso: la cambia el docente desde «🎓 Mis
+grupos» (si no, un alumno deja fuera al resto de la clase y la copia cifrada queda desfasada).
+⚠ El bloqueo es solo de la app: el cambio va directo a Supabase Auth (`auth.updateUser`), sin
+Edge Function, y Auth no lo distingue del que hace el docente con la API de administración.
 
-**Acciones de `gestionar-usuario`:** `ver_password_grupo` y `cambiar_password_grupo`, ambas
-`requireStaff` — Administrador, Gestor y Profesor, que son quienes dan clase al grupo; al
-Profesor se le limita además a sus grupos asignados (ver el apartado siguiente). Las
-dos comprueban en el servidor que la fila es de verdad una cuenta de grupo
-(`esCuentaDeGrupo()`): la contraseña de una **persona** no se guarda en ningún sitio, ni
-cifrada, y pedirla devuelve 400. `resetear_password` también refresca la copia cuando la
-cuenta es de grupo, para que "Mostrar contraseña" no enseñe una que ya no vale.
+### «🎓 Mis grupos» y `grupos_asignados`
 
-**«Mi perfil» no cambia la contraseña de un grupo (2026-11-23).** En una cuenta de grupo
-(`_esCuentaDeGrupo`) la tarjeta «Cambiar contraseña» se sustituye por un aviso: la cambia el
-docente desde «🎓 Mis grupos». Si un alumno la cambiaba, dejaba fuera al resto de la clase y la
-copia cifrada que consulta el docente seguía con la antigua. ⚠ El bloqueo es solo de la app:
-el cambio va directo a Supabase Auth (`auth.updateUser`), sin Edge Function por medio, y
-Auth no distingue ese cambio del que hace el docente con la API de administración.
+Arriba de la pestaña Alumnos, la tarjeta **🎓 Mis grupos**: una fila por grupo asignado con
+nombre, correo, **👁️ Ver contraseña** (la pide al servidor en ese momento, con 📋 y 🙈) y el 🔑
+para cambiarla. Va arriba y sin tabla porque en el móvil el 🔑 de la tabla queda fuera de
+pantalla. Sin grupos asignados, la tarjeta lo dice en vez de no aparecer.
 
-## "Mis grupos": cada docente ve la cuenta de los suyos (2026-09-24)
+Sale de **`usuarios.grupos_asignados`**: IDs de las cuentas de grupo del docente, separados por
+coma. Se marca **a mano** en la ficha del docente (Usuarios → ✏️ → **Grupos de alumnado**, un
+checkbox por cuenta de grupo, solo con rol Profesor o Gestor). **No** se deduce de los módulos:
+da grupos de más (un módulo lo imparten grupos de varios ciclos) y de menos (un docente puede dar
+clase fuera de su ciclo principal). `scripts/asignar_grupos_profesorado.py` hizo solo la
+propuesta inicial, en quien no tuviera nada.
 
-Buscar el grupo entre los nueve y abrir el modal 🔑 vale para gestionar, pero no para lo que
-un profe hace de verdad casi siempre: dictarle a su grupo el correo y la contraseña con los
-que entra. Y en el **móvil no valía en absoluto**: la tabla de la pestaña Alumnos tiene siete
-columnas, así que la de acciones cae sobre los 825 px y en una pantalla de 390 hay que
-arrastrar ~490 px dentro de la tarjeta para llegar al 🔑. El profesorado lo dio por "no está"
-(comprobado el 2026-09-24 con una sesión real de Profesor a 390 px). La tarjeta va arriba y
-sin tabla justamente por eso. Arriba de la pestaña Alumnos hay ahora una tarjeta **🎓 Mis grupos** con una fila
-por grupo asignado: nombre, correo, **👁️ Ver contraseña** (que la pide al servidor en ese
-momento, con 📋 Copiar y 🙈 Ocultar) y el 🔑 de siempre para cambiarla.
-
-Sale de la columna **`usuarios.grupos_asignados`**: los IDs de las cuentas de grupo que lleva
-ese docente, separados por coma (mismo estilo de texto que `modulo` y
-`ubicaciones_asignadas`). Se marca a mano en la ficha del docente — Usuarios → ✏️ → **Grupos
-de alumnado**, un checkbox por cuenta de grupo, visible solo con rol Profesor o Gestor.
-
-**Se asigna a mano a propósito.** El primer intento fue deducirlo cruzando los módulos del
-docente con los del grupo, y falla en los dos sentidos: "Bioloxía Molecular e Citoxenética"
-la imparten grupos de tres ciclos distintos (daría grupos de más), y un docente puede dar
-clase fuera de su ciclo principal — Ana Liste, ciclo CS LCB, imparte "Control e Seguridade
-Alimentaria", que es de 2º CS QSA (daría grupos de menos). Ese cruce quedó solo como
-propuesta inicial en `scripts/asignar_grupos_profesorado.py`, que rellena la columna únicamente
-en quien aún no tenga nada.
-
-Quién puede repartir grupos: **Admin/Gestor**. Un Profesor solo puede editar filas de rol
-Alumno (`gestionar-usuario`, acción `actualizar`), así que no puede asignarse grupos a sí
-mismo. El servidor además descarta IDs que no sean cuentas de grupo reales
+Quién reparte grupos: **Admin/Gestor**. Un Profesor solo edita filas de rol Alumno (`actualizar`),
+así que no puede asignarse grupos. El servidor descarta IDs que no sean cuentas de grupo reales
 (`gruposAsignadosLimpios`) y guarda `null` en los roles que no dan clase.
 
-**Y sí es un permiso** (2026-09-24, a petición de la usuaria): un **Profesor** solo puede ver
-y cambiar la contraseña de los grupos que tiene asignados. Lo impone el servidor en
-`requiereGrupoPropio()`, que se llama desde las **tres** puertas que tocan la contraseña de un
-grupo — `ver_password_grupo`, `cambiar_password_grupo` y `resetear_password` (esta última la
-deja con contraseña nueva y refresca la copia consultable: es lo mismo por otra puerta). El
-cliente además no le pinta el 🔑 en los grupos ajenos, pero eso es cortesía, no la barrera.
+⚠ **Y sí es un permiso:** un **Profesor** solo ve y cambia la contraseña de sus grupos. Lo impone
+el servidor con `requiereGrupoPropio()` en las **tres** puertas que tocan la contraseña de un
+grupo: `ver_password_grupo`, `cambiar_password_grupo` y `resetear_password`. Al añadir cualquier
+acción nueva que toque contraseñas de grupo, pasarla también por ahí. El cliente no le pinta el
+🔑 en grupos ajenos, pero eso es cortesía, no la barrera. **Admin y Gestor llegan a todos** (para
+rescatar a un grupo cuyo docente no esté). Un docente **sin ficha** en `usuarios` (email del
+login distinto del catálogo) recibe 403 con ese motivo, no pasa sin restricción.
 
-**Administrador y Gestor llegan a todos los grupos**: son quienes administran las cuentas y
-quienes reparten los grupos, y tienen que poder rescatar a un grupo cuyo docente no esté.
+### Segundo uso: validar el inventario de MI alumnado
 
-Un docente **sin ficha en el catálogo** `usuarios` (pasa si el email del login no coincide con
-el del catálogo) recibe 403 con ese motivo, en vez de pasar como si no tuviera restricción.
-Y si no tiene grupos asignados, la tarjeta se lo dice en vez de no aparecer.
+⚠ En **Inventariar material**, el panel "✅ Material propuesto, pendiente de validar" solo lista
+a un **Profesor** las propuestas de sus grupos (más las suyas): aceptar una crea material, bote y
+movimiento de stock.
 
-**Grupos creados antes de esto** (los que dio de alta `crear_grupos_alumnado.py`) no tienen
-copia guardada: el modal lo dice y ofrece generar una nueva. Si algún día se pierde el
-secreto `GRUPO_PASSWORD_KEY`, pasa lo mismo — no se recupera nada, se rotan las contraseñas.
+- Cliente: `esDeMiAlumnado(emailAutor)` y `misCuentasDeGrupo()` en `js/config.js` (genéricos);
+  `_invMatPendientes()` (`js/inventariar-material.js`) filtra con ellos, y de ahí sale también el
+  aviso del inventario (`_invMatRenderAviso`). Usar esos, no volver a leer `Grupos_Asignados` a mano.
+- Servidor: `requiereAlumnadoPropio()` (`_shared/auth.ts`), en `aceptar`, `fusionar` y `rechazar`
+  de `gestionar-propuesta-material`, **antes** de cualquier escritura. Compara
+  `propuestas_material.email_propuesto_por` con el email de las cuentas de grupo asignadas.
+- **Admin y Gestor las ven todas.**
+- Avisos: si quedan pendientes de otros grupos, lo dice el pie (`_invMatNotaAjenas`); un Profesor
+  **sin grupos asignados** ve una tarjeta que le explica que le falta la asignación.
+- `requiereGrupoPropio()` y `requiereAlumnadoPropio()` comparten el lector `idsDeMisGrupos()`.
+  Cualquier puerta nueva que se acote "a lo mío" debe salir de ahí, no leer `grupos_asignados` a mano.
 
-**Por qué:** protección de datos — así no hay nombres ni emails de menores en la base de
-datos. Ver `docs/proteccion-datos.md` para el detalle, incluido el efecto sobre los registros
-de uso (pasan a identificar al grupo, no a la persona).
+El panel de **Ubicar equipos** sigue sin acotar: ahí el reparto natural es por laboratorio.
 
-### Segundo uso de `grupos_asignados`: validar el inventario de MI alumnado (2026-09-29)
+## Restablecer contraseña (🔑) de cuentas que no son de grupo
 
-`grupos_asignados` ya no sirve solo para las contraseñas. En **Inventariar material** el panel
-"✅ Material propuesto, pendiente de validar" solo lista, para un **Profesor**, las propuestas
-de los grupos que lleva él (más las que haya enviado él mismo). Antes veía las de los nueve
-grupos mezcladas y acababa validando material de laboratorios que no pisa: aceptar una
-propuesta crea material, su bote y su movimiento de stock, así que no es una lista informativa.
+Acción `resetear_password` de `gestionar-usuario`: busca la cuenta de Auth por `public.users` (y
+solo si no está, pide una vez el listado de Auth) y hace `auth.admin.updateUserById`. **No manda
+correo**: devuelve la contraseña para dictarla, y se enseña en un `alert`, no en un toast.
+Permisos: `requireStaff`; un Profesor solo restablece alumnado (y solo sus grupos, ver arriba).
 
-- Cliente: `esDeMiAlumnado(emailAutor)` y `misCuentasDeGrupo()` en `js/config.js` (genéricos, no
-  atados al módulo de material); `_invMatPendientes()` en `js/inventariar-material.js` filtra con
-  ellos, y de ahí sale también el aviso del inventario (`_invMatRenderAviso`) — un solo sitio.
-- Servidor: `requiereAlumnadoPropio()` en `supabase/functions/_shared/auth.ts`, llamado desde
-  `gestionar-propuesta-material` en las tres acciones que resuelven (`aceptar`, `fusionar`,
-  `rechazar`), **antes** de cualquier escritura. El cruce ID de grupo → email se hace en el
-  servidor: lo que compara es `propuestas_material.email_propuesto_por` con el email de las
-  cuentas de grupo asignadas.
-- **Admin y Gestor siguen viéndolas todas**, por lo mismo que en las contraseñas: alguien tiene
-  que poder rescatar lo que se queda sin revisar porque su docente no está.
-- Dos avisos para que "no aparece" no se confunda con "está roto": si quedan pendientes de otros
-  grupos, el panel lo dice al pie (`_invMatNotaAjenas`); y un Profesor **sin grupos asignados**
-  ve una tarjeta que le explica que le falta la asignación en su ficha, en vez de un panel vacío.
-- `requiereGrupoPropio()` (contraseñas) y `requiereAlumnadoPropio()` (inventario) comparten ya
-  el lector de la columna, `idsDeMisGrupos()`. Cualquier puerta nueva que tenga que acotarse
-  "a lo mío" debería salir de ahí y no volver a leer `grupos_asignados` a mano.
+- **Personal** (Admin y Gestor tienen el 🔑 en las pestañas de personal, `_botonPasswordPersonal`,
+  porque el login no tiene «Olvidé mi contraseña»): contraseña provisional aleatoria y dictable
+  (`passwordDeGrupo()`), **nunca** la parte del email (sería adivinable); la persona la cambia en
+  «Mi perfil». La de un Administrador solo la restablece otro Administrador (lo impone el
+  servidor); la propia no sale con 🔑.
+- **Alumno sin cuenta de grupo** (sistema personal retirado): `passwordDesdeEmail()`
+  (`_shared/auth.ts`) sigue en el código — parte local del email en minúsculas, completada con
+  dígitos hasta 6 caracteres. No usarla en grupos ni en personal.
 
-El panel de **Ubicar equipos** (propuestas de ubicación) sigue sin acotar: ahí el reparto
-natural es por laboratorio, no por grupo.
+**Contraseñas temporales:** la convención del centro para repartirlas no se documenta aquí — el
+repositorio es público. Se imprimen una vez y nunca se guardan en un fichero. Mínimo de 6
+caracteres de Supabase Auth.
+
+## Usuarios `_sbOnly` (de la base de Trebello, `_sb`)
+
+Salen en `DATA.usuarios` (`js/sheets.js`) solo si `user_modulos` de `_sb` les da módulos con
+`lab_teoria`/`lab_practicas` y su email no está ya en `usuarios`.
+- Alumnos `_sbOnly`: sin ✏️ — se gestionan desde la otra app.
+- Profesores `_sbOnly`: ✏️ para Admin/Gestor (p. ej. para promoverlos a Gestor). Al guardar,
+  `editingRow = null` → crea fila nueva vía `gestionar-usuario` (`genId('USR-')`).
 
 ## Import de alumnado: RETIRADO (2026-09-19)
 
-Los tres caminos que creaban cuentas personales de alumnado están cerrados:
+Los tres caminos que creaban cuentas personales de alumnado están cerrados; no reintroducirlos:
+el botón y el modal `modal-importar-alumnos` se quitaron; la Edge Function `importar-alumnos`
+sigue desplegada respondiendo **410** con el motivo; `scripts/importar_alumnos.py` aborta al
+arrancar. La API de Trebello (`/api/bioDesk/alumnos`) tampoco servía para grupos: no expone el
+curso (1º/2º), ni endpoints de grupos, ni los ciclos ZS.
 
-| Camino | Estado |
-|---|---|
-| Botón "📥 Importar alumnado" | Eliminado: botón, modal `modal-importar-alumnos` y funciones `abrirModalImportarAlumnos` / `_cargarPreviewImportarAlumnos` / `_renderPreviewImportarAlumnos` / `confirmarImportarAlumnos` |
-| Edge Function `importar-alumnos` | Desplegada pero responde **410** con el motivo (mejor que un 404 mudo para una pestaña sin recargar) |
-| `scripts/importar_alumnos.py` | Aborta nada más arrancar |
+## Importar profesorado desde Sanidad CMA
 
-**Trebello no servía para esto de todos modos.** `/api/bioDesk/alumnos` devuelve
-`{nombre, email, ciclo, modulo, laboratorio}` — una fila por matrícula alumno×módulo — y
-**no expone el curso (1º/2º)** ni ningún endpoint de grupos (`/grupos`, `/cursos`, `/ciclos`
-dan 404). Tampoco devuelve los ciclos **ZS**: solo CS. Por eso la lista de grupos vive en
-`scripts/crear_grupos_alumnado.py` y no se importa.
+Sigue vivo (son personal del centro y su nombre hace falta para la responsabilidad sobre
+equipos). Botón **📥 Importar profesorado** (Admin/Gestor) → `modal-importar-profesores`, en
+**dos pasos**, porque el módulo que imparte decide de qué equipos es responsable.
 
-El import de **profesorado** no se toca: son adultos, personal del centro, y su nombre hace
-falta para la responsabilidad sobre equipos.
+- Edge Function `importar-profesores`: consulta `/api/bioDesk/profesores` (secretos
+  `SANIDAD_CMA_API_URL` + `SANIDAD_CMA_API_KEY`). Una fila por profesor×módulo; `laboratorio`
+  sale de las sesiones reales del docente en el horario de Sanidad CMA (p. ej.
+  `"Lab 209, Lab 205"`) y puede venir `null` (no es error).
+- **Paso 1** (`_cargarPreviewImportarProfesores`, `_pasoUnoImportarProfesores`): checklist
+  agrupado Ciclo → Módulo en cascada (`importar-profesor-check`). Cada profesor es un `<label>`
+  flex, no una tabla anidada. Solo pasan (`_previewProfesoresCMA`) las filas con `labsValidos`:
+  los labs del campo `laboratorio` que tienen equipos en `DATA.equipos`. Las descartadas se
+  cuentan y se avisa (`_profesoresSinLabDescartados`).
+  - ⚠ Se exige el patrón `Lab NNN` (`/\bLab\.?\s*(\d{3})\b/gi`), no `\d{3}`: las aulas de otros
+    departamentos llegan como `"Aula 207 (Dpto. Química)"` o `"Lab A-204.1 (Dpto. Química)"` y
+    no deben leerse como el Lab 207 de Sanidade. En cambio `_extraerLabDeUbicacion()` sigue con
+    `\d{3}`, porque se aplica a `equipos.Ubicacion` (formatos como `205-ZC-2.1`).
+  - Los módulos de `MODULOS_SIN_RESPONSABILIDAD_EQUIPOS` reciben siempre `labsValidos = []`
+    (`_moduloDaResponsabilidadEquipos()`), aunque su aula tenga equipos.
+- **Paso 2** (`_pasoDosImportarProfesores`, todo en cliente): un `<details>` plegable por
+  profesor (`.importar-prof-details`) con resumen `Lab NNN · X equipos · Y marcados`
+  (`_actualizarContadorEquiposImportar`), buscador (`_filtrarEquiposImportar`) y botones **Todos
+  / Ninguno / Solo por módulo** (`_bulkEquiposImportar`, `data-modmatch`). La lista
+  (`equiposDeSusLabs`) es **equipos de sus labs ∪ equipos etiquetados con alguno de sus
+  módulos** (un equipo de su módulo puede estar guardado en otro lab). **Solo se premarca** un
+  equipo si su `Modulos_Responsables` coincide con un módulo del profesor (vía `_normCiclo`); sin
+  etiqueta queda sin marcar ("Todos" marca el lab entero). Efecto aceptado: `Técnicas Xerais de
+  Laboratorio` etiqueta muchísimos equipos, para eso están Ninguno / Solo por módulo.
+- `confirmarImportarProfesores()` envía `{accion:'importar', profesores:[{nombre, email, ciclo,
+  modulo, laboratorio, equipos_responsable:[id_activo,...]}]}`. La función crea usuarios + Auth +
+  `public.users` (rol `Profesor`) y **añade** el nombre a `equipos.responsable` sin pisar a los
+  que ya hubiera ni duplicar. Resultado: tabla de contraseñas temporales y equipos actualizados.
+- La regla global `input[type="checkbox"], input[type="radio"] { width:auto }` de
+  `css/styles.css` evita que los checkbox dentro de un `<label>` flex queden "flotando" (por la
+  regla `input { width:100% }`).
 
-## Contraseña del alumnado y "Restablecer contraseña" (2026-09-17)
+**Etiquetas de módulo en los equipos (`equipos.modulos_responsables`).**
+- ⚠ **Se escriben en GALLEGO**, con el nombre del catálogo (el de Sanidad CMA, que es como se
+  guardan en `usuarios.modulo`). `_normCiclo()` quita tildes y mayúsculas pero **no traduce**:
+  una etiqueta en castellano es silenciosamente inútil, no da error. El autocompletado del modal
+  de equipo ya ofrece el nombre correcto. (Corrección masiva hecha con
+  `scripts/normalizar_modulos_equipos.py`.)
+- **Criterio:** la etiqueta identifica el **módulo al que pertenece el equipo**, no "material de
+  uso común" (así lo aplicó `scripts/reasignar_modulos_labs_207_209.py`). El laboratorio del
+  horario es una pista, no una regla: manda lo que el equipo es, no dónde está guardado.
+- Es opcional y progresiva: hace falta sobre todo en labs compartidos por varias especialidades.
+- Módulos que generan responsabilidad de equipos: los 11 de laboratorio de Sanidade más
+  `Elección e Adaptación de Próteses Auditivas` (usa el Lab 209). Sin equipos a propósito:
+  `Necropsias` y `Xestión de Mostras Biolóxicas`. No hace falta etiquetarles equipos: lo que ve
+  un profesor se acota por `equipos.Responsable`, no por `Modulos_Responsables` (en Equipos se
+  ve todo; solo Dashboard y Mantenimiento se filtran por responsabilidad nominal).
 
-> ⚠ Lo de abajo describe el sistema de **cuentas personales**, ya retirado. Se conserva
-> porque el botón 🔑 y `passwordDesdeEmail()` siguen existiendo para el profesorado y para
-> cualquier cuenta que no sea de grupo.
+Si los nombres de la API de Sanidad CMA se ven con mojibake en la terminal, comprobar los bytes:
+ya fue un falso positivo (el origen era UTF-8 correcto).
 
-
-La contraseña de una cuenta de alumnado es **la parte del email anterior a `@`**, en minúsculas
-— la misma convención que TRebello, para no obligarles a recordar dos. Se genera con
-`passwordDesdeEmail()` (`supabase/functions/_shared/auth.ts`); las partes locales de menos de 6
-caracteres se completan con dígitos (`ana` → `ana123`) porque Supabase Auth exige ese mínimo.
-La usa el import de alumnado de la app (`importar-alumnos`) y `scripts/importar_alumnos.py`.
-El profesorado sigue con contraseña aleatoria: su import no se ha tocado.
-
-**Restablecer:** botón 🔑 en cada fila de alumnado que **no** sea cuenta de grupo (las de
-grupo abren el modal de contraseña descrito arriba; el botón de restablecer en bloque se
-retiró al quedar un grupo por ciclo). Acción `resetear_password` de
-`gestionar-usuario`: busca la cuenta de Auth por `public.users` —y solo si no está ahí pide el
-listado completo de Auth, una vez— y hace `auth.admin.updateUserById`. **No manda ningún
-correo**: devuelve la contraseña para dictarla en clase (el alumnado no siempre puede abrir su
-buzón de la Xunta desde el aula). Por eso el resultado se enseña en un `alert`, no en un toast.
-Permisos: `requireStaff`, y un Profesor solo puede restablecer contraseñas de alumnado.
-
-**Profesorado y gestión (2026-10-29):** desde que se quitó «Olvidé mi contraseña» del login
-(el correo de Supabase no llegaba), Admin y Gestor tienen el 🔑 también en las pestañas de
-personal (`_botonPasswordPersonal`). A esas cuentas **no** se les pone la parte del email
-(sería adivinable): reciben una contraseña provisional aleatoria y dictable (`passwordDeGrupo()`),
-y la propia persona la cambia en «Mi perfil». La de un Administrador solo la restablece otro
-Administrador (lo impone el servidor); la propia no sale con 🔑, se cambia en «Mi perfil».
-
-## Ciclos_Modulos — estructura crítica
-Varios módulos comparten nombre entre ciclos (ej. "Técnicas Xerais de Laboratorio" aparece en CS Lab Clínico, ZS Lab Clínico y CS Anatomía). Por eso el ciclo se guarda explícitamente en col H y **NO se infiere de los módulos**.
-
-## Tolerancia a diferencias de nombre de ciclo
-`_normCiclo(s)` en `ubicaciones.js` normaliza tildes, mayúsculas, ñ y espacios. `_refreshModuloCheckboxes` intenta coincidencia exacta y cae a comparación normalizada. Al guardar, el campo se sobreescribe con el nombre canónico del dropdown.
-
-## Usuarios _sbOnly (desde Supabase)
-- Alumnos `_sbOnly`: sin botón ✏️ — se gestionan desde la otra app
-- Profesores `_sbOnly`: botón ✏️ para Admin/Gestor — permite promoverlos a `Gestor`. Al guardar, `editingRow = null` → crea fila nueva vía `gestionar-usuario` con ID `USR-XXX`.
-- Aparecen solo cuando `user_modulos` de Supabase (proyecto compartido `_sb`) tiene filas con `lab_teoria`/`lab_practicas` asignados.
-
-## Importar alumnado desde Sanidad CMA (2026-08-06)
-
-Botón **📥 Importar desde Sanidad CMA** junto a "+ Nuevo usuario" (`js/ubicaciones.js`, `renderUsuarios()`), visible solo Admin/Gestor. Abre `modal-importar-alumnos` (`html/modales-catalogo.html`).
-
-- `abrirModalImportarAlumnos()` → `_cargarPreviewImportarAlumnos()` llama a la Edge Function `importar-alumnos` con `{accion:'preview'}`: trae el alumnado de la API de Sanidad CMA (`sanidade-cma-app.vercel.app/api/bioDesk/alumnos`, credenciales en `scripts/sanidad_cma_credentials.json` / secretos `SANIDAD_CMA_API_URL`+`SANIDAD_CMA_API_KEY` de la Edge Function) y marca quién ya existe (comparando por email contra `usuarios`).
-- **Cada fila que trae Sanidad CMA es una matrícula (alumno × módulo), no un alumno único** — un mismo alumno puede repetirse con módulo/lab distintos (módulo y lab van asociados 1:1 en origen). `_renderPreviewImportarAlumnos()` agrupa el checklist por Ciclo → Módulo con checkboxes en cascada (`_toggleGrupoImportar`), para poder incluir/excluir un ciclo o un módulo entero de golpe además de fila a fila. Los ya existentes salen atenuados y sin checkbox activo.
-- `confirmarImportarAlumnos()` fusiona por email las matrículas marcadas (un alumno con varios módulos seleccionados junta `modulo`/`laboratorio` como listas separadas por coma con solo lo marcado) y llama a `{accion:'importar', alumnos:[{nombre,email,ciclo,modulo,laboratorio}, ...]}`.
-- Por cada alumno importado, la Edge Function replica exactamente el patrón de `scripts/importar_alumnos.py`: fila en el catálogo `usuarios` (`id_usuario` con `genId('USR-')`) + cuenta real de Supabase Auth con contraseña temporal + fila en `public.users` (resolviendo/creando el `ciclo` si hace falta) — sin la cuenta de Auth el alumno no podría iniciar sesión. La función **no vuelve a consultar Sanidad CMA** en `accion:'importar'`: confía en los datos ya fusionados que manda el cliente (mismo nivel de confianza que ya tiene un Admin/Gestor en `gestionar-usuario`), para no perder qué módulos concretos se marcaron.
-- Tras importar se muestra la tabla de contraseñas temporales (para repartir, no se guardan) y los omitidos con motivo; luego se recarga `loadAllData()`.
-**Nota:** la función `importar-alumnos` existía desde antes de terminar la migración completa de Usuarios y en su versión original escribía en tablas relacionales (`ciclos`/`modulos`/`user_modulos` del proyecto de migración) que el frontend ya no lee — nunca llegó a conectarse a ningún botón. Se reescribió para alinearla con la arquitectura final (tabla `usuarios`).
-
-## Importar profesorado desde Sanidad CMA (2026-08-07)
-
-Botón **📥 Importar profesorado** junto al de alumnado (renombrado a "📥 Importar alumnado" para diferenciarlos). Abre `modal-importar-profesores`, con **dos pasos** (a diferencia del de alumnado): el módulo que imparte un profesor determina de qué equipos es responsable (los equipos del lab de ese módulo), así que hay un paso intermedio para revisar/confirmar esa asignación antes de importar.
-
-- Edge Function nueva `importar-profesores`, consulta `/api/bioDesk/profesores` de Sanidad CMA (mismo `x-api-key`). Igual que alumnos: una fila por profesor×módulo, `laboratorio` puede venir `null` si ese módulo concreto no tiene aula asignada en Sanidad CMA (caso legítimo, no error).
-- **Paso 1** (`_pasoUnoImportarProfesores`): mismo checklist agrupado Ciclo → Módulo en cascada que alumnado (clase `importar-profesor-check`).
-- **Paso 2** (`_pasoDosImportarProfesores`): fusiona por email las asignaciones marcadas, calcula los labs (`p.labsValidos` del paso 1) y muestra los equipos de `DATA.equipos` en esos labs — todo en cliente, sin llamada al servidor. **Una `<details>` plegable por profesor** (`.importar-prof-details`, cerrada por defecto): el `<summary>` resume `Lab NNN · X equipos · Y marcados` (contador vivo, `_actualizarContadorEquiposImportar`). Con varios profesores a la vez la lista completa era inrevisable. Dentro de cada tarjeta: buscador (`_filtrarEquiposImportar`, sobre `tr[data-buscar]`) y botones **Todos / Ninguno / Solo por módulo** (`_bulkEquiposImportar`, `modo` ∈ `todos|ninguno|modulo`; "modulo" usa `data-modmatch` de cada checkbox).
-  - **Premarcado (cambiado 2026-09-01):** SOLO se premarca un equipo si su `Modulos_Responsables` coincide con un módulo del profesor. Sin etiqueta (o etiqueta que no casa) → sin marcar. Antes se premarcaba el lab entero para los equipos sin etiqueta; con varios profesores eso sobreasignaba y era inmanejable. "Todos" recupera el marcado por lab completo para un profesor concreto.
-- **Solo se muestran/importan asignaciones profesor×módulo cuyo laboratorio tiene equipos en GestionLab** (decisión de la usuaria; endurecido 2026-09-01):
-  - **Origen del dato:** `laboratorio` lo rellena Sanidad CMA (`/api/bioDesk/profesores`). Hasta 2026-09-01 salía de `modulos.aula_id` (aula de teoría por defecto del módulo) y venía `null` casi siempre → el import no encontraba ningún lab. Corregido en el repo `sanidade-cma-app` (`fix/biodesk-profesores-laboratorio-horarios`): ahora `laboratorio` se agrega de las **sesiones reales del docente** en la tabla `horarios` para ese módulo+ciclo (aulas distintas donde imparte, unidas por coma, p.ej. `"Lab 209, Lab 205"`), con fallback a `modulos.aula_lab_id` → `aula_id` si no hay horario.
-  - **Filtro en cliente (`_cargarPreviewImportarProfesores`):** de `laboratorio` se extraen los nº de 3 cifras (`/\d{3}/g`), se intersecan con los labs que tienen algún equipo en `DATA.equipos` (`_extraerLabDeUbicacion` sobre `Ubicacion`) y el resultado se guarda en `p.labsValidos`. Una fila solo pasa a `_previewProfesoresCMA` si `labsValidos.length`. Así se descartan aulas teóricas (`"Aula 200-1 (202)"`). El contador de descartadas (`_profesoresSinLabDescartados`) se avisa en el paso 1. Paso 2 usa `p.labsValidos` directamente.
-  - **Módulos transversales excluidos siempre:** `MODULOS_SIN_RESPONSABILIDAD_EQUIPOS` (constante en `js/ubicaciones.js`) — Afondamento nas Competencias Profesionais, FCT, Proxecto, FOL, EIE, Itinerario Personal para a Empregabilidade, Dixitalización/Sustentabilidade. `_moduloDaResponsabilidadEquipos()` los detecta por subcadena normalizada y les fuerza `labsValidos = []` aunque su aula del horario sí tenga equipos (caso real: Afondamento se imparte en "Lab 201", que tiene 27 equipos, pero no procede responsabilidad). Ampliar la lista si aparecen más.
-
-  **Revisión 2026-09-14 — tres fallos en este filtro:**
-  1. `Itinerario Personal para a Empregabilidade` y `Sustentabilidade Aplicada ao Sistema
-     Produtivo` estaban escritos con el nombre castellanizado; Sanidad CMA los devuelve como
-     `Itinerario Persoal...` y `Sostenibilidade...`, así que **no excluían nada** y ambos
-     ofrecían los labs 201/207/209.
-  2. Añadidos `Inglés Profesional` y `Habilidades Comunicativas en Lingua Estranxeira`
-     (transversales de idioma que se imparten en labs con equipos) y `Necropsias` (módulo de
-     especialidad que no usa equipamiento inventariado, confirmado por la usuaria).
-  3. **El número de aula de otro departamento se confundía con el laboratorio de Sanidade.**
-     `const nums` usaba `/\d{3}/g` sobre `p.laboratorio`, así que `"Aula 207 (Dpto. Química)"`
-     se leía como el Lab 207 y ofrecía sus 61 equipos de Anatomía Patolóxica al profesorado de
-     Química (lo mismo con `"Aula 209 (Dpto. Química)"` y los 8 módulos de ese departamento).
-     Ahora se exige el patrón `Lab NNN` (`/\bLab\.?\s*(\d{3})\b/gi`): las aulas propias
-     siempre llegan como `"Lab 205"`, las ajenas como `"Aula 207 (Dpto. Química)"` o
-     `"Lab A-204.1 (Dpto. Química)"`. Ojo: `_extraerLabDeUbicacion()` sigue usando `\d{3}`
-     porque se aplica a `equipos.Ubicacion`, donde sí valen formatos como `205-ZC-2.1`.
-
-  Tras la revisión, los módulos que generan responsabilidad de equipos son exactamente los 11
-  de laboratorio de Sanidade más `Elección e Adaptación de Próteses Auditivas` (audioloxía
-  usa el Lab 209 según el horario de origen).
-
-  **Módulos sin equipos a propósito:** `Necropsias` (no usa equipamiento) y `Xestión de
-  Mostras Biolóxicas` (muy general, apenas usa equipamiento propio). No hace falta etiquetarles
-  equipos: la acotación de lo que ve un profesor va por `equipos.Responsable`, no por
-  `Modulos_Responsables` — en Equipos se ve el catálogo completo y solo Dashboard y
-  Mantenimiento se filtran, por responsabilidad nominal.
-- **Layout del paso 1 (2026-09-01):** el checklist ya no usa una `<table>` anidada por módulo (se veía fatal en el modal, peor en tablet/móvil). Cada profesor es un `<label>` flex que envuelve (nombre + email en bloque, lab, badge). Además se corrigió el bug de fondo: la regla global `input { width:100% }` de `css/styles.css` también aplicaba a los checkbox, que dentro de un `<label>` flex empujaban el texto al extremo y aparecían "flotando" — ahora hay `input[type="checkbox"], input[type="radio"] { width:auto }` global.
-- `confirmarImportarProfesores()` envía `{accion:'importar', profesores:[{nombre,email,ciclo,modulo,laboratorio,equipos_responsable:[id_activo,...]}]}`. La Edge Function crea usuarios+Auth+public.users igual que alumnado (rol `Profesor`), y por cada `id_activo` en `equipos_responsable` **añade** el nombre al campo `equipos.responsable` (split por coma, evita duplicados) sin pisar los responsables que ya hubiera.
-- Resultados: misma tabla de contraseñas temporales que alumnado, más una columna de equipos actualizados por profesor.
-
-**Afinado por módulo, no solo por laboratorio (2026-08-22):** la sugerencia por laboratorio
-tiene un problema en labs compartidos grandes (Lab 205 tiene 122 equipos): dos profesoras de
-especialidades distintas en el mismo lab (p.ej. Hematología y Microbiología) recibían
-exactamente el mismo checklist completo, obligando a desmarcar a mano equipos que no les
-correspondían (el Coulter no es de Microbiología, aunque esté en el mismo lab). Para
-resolverlo, `equipos` tiene ahora un campo opcional `Modulos_Responsables` (nombres de módulo
-separados por coma, editable en el modal de equipo igual que "Responsable(s)", con
-autocompletado sobre `DATA.ciclosModulos`). En `_pasoDosImportarProfesores()`
-(`js/ubicaciones.js`): si un equipo tiene módulo(s) etiquetado(s), solo se premarca cuando
-coincide con alguno de los módulos del profesor (comparación insensible a tildes/mayúsculas
-vía `_normCiclo`). La tabla del paso 2 ahora muestra también la columna "Módulo(s)" del equipo. Es
-un campo opcional de etiquetado progresivo: no hace falta rellenarlo en los 305 equipos de
-golpe, solo en los que compartan laboratorio con equipos de otras especialidades.
-**Actualización 2026-09-01:** los equipos SIN etiqueta ya no se premarcan por laboratorio (antes sí);
-quedan sin marcar y se añaden con el botón "Todos" o uno a uno. Ver el punto de Paso 2 arriba.
-
-**Actualización 2026-09-14 — el paso 2 ya no filtra solo por laboratorio.** `equiposDeSusLabs`
-era `DATA.equipos.filter(e => p.labs.includes(_extraerLabDeUbicacion(e.Ubicacion)))`, así que un
-equipo etiquetado con el módulo del profesor pero **guardado en otro laboratorio** no llegaba
-siquiera a aparecer en la lista: no había forma de premarcarlo ni de marcarlo a mano. Casos
-reales: el lector y el lavador de microplacas de `Técnicas de Inmunodiagnóstico` viven en el Lab
-205 y el módulo se imparte en el 201 (la profesora veía 0 de 27 marcados); los autoanalizadores
-y fotómetros de `Análise Bioquímica` están en el 203 y el módulo se da en el 201. Ahora la lista
-es **equipos de sus labs ∪ equipos etiquetados con alguno de sus módulos**, y el premarcado sigue
-siendo el mismo criterio de coincidencia de módulo.
-
-Efecto conocido y aceptado por la usuaria: como `Técnicas Xerais de Laboratorio` etiqueta 238
-equipos repartidos por todos los laboratorios, quien imparte ese módulo pasa de ~76 a ~171
-equipos premarcados. Para eso están los botones **Ninguno** y **Solo por módulo** del paso 2.
-
-**⚠ Los nombres de módulo se escriben en GALLEGO (2026-09-14).** El catálogo real de
-módulos es el de Sanidad CMA (`/api/bioDesk/profesores`), que los devuelve en gallego
-("Análise Bioquímica", "Microbioloxía Clínica", "Bioloxía Molecular e Citoxenética",
-"Técnicas Xerais de Laboratorio"...) y así se guardan en `usuarios.modulo`.
-`equipos.modulos_responsables` se había rellenado en castellano; como `_normCiclo()` sólo
-quita tildes y mayúsculas —**no traduce**— ninguna etiqueta casaba y el afinado por módulo
-no premarcaba nada en 302 de los 305 equipos. Corregido con
-`scripts/normalizar_modulos_equipos.py`. **Al etiquetar un equipo, usar siempre el nombre
-del catálogo** (el autocompletado del modal ya lo ofrece); una etiqueta en castellano es
-silenciosamente inútil, no da ningún error.
-
-**Criterio de la etiqueta (confirmado 2026-09-14):** identifica el **módulo al que pertenece
-el equipo**, no "material de uso común". Por eso `scripts/reasignar_modulos_labs_207_209.py`
-pasó los 51 equipos generales del Lab 207 a `Procesamento Citolóxico e Tisular` (único módulo
-que se imparte allí) y los 16 microscopios del Lab 209 a `Citoloxía Xeral, Citoloxía
-Xinecolóxica`. Ojo: el laboratorio del horario es una pista, no una regla — un autoanalizador
-guardado en el Lab 203 sigue siendo de `Análise Bioquímica` aunque el módulo se imparta en el
-201. Manda lo que el equipo es, no dónde está guardado.
-
-**Historia de esta sesión, por si se repite:** la API de Sanidad CMA (`sanidade-cma-app.vercel.app`) tuvo en algún momento un problema aparente de doble codificación UTF-8 en `nombre`/`ciclo`/`modulo` — resultó ser un falso positivo: los bytes en origen ya eran UTF-8 correcto (verificado con inspección de bytes crudos), el mojibake era solo cómo lo mostraba la terminal local. El equipo de Sanidad CMA añadió igualmente `charset=utf-8` explícito al `Content-Type` como medida defensiva (no hacía falta para Deno `fetch().json()`, que decodifica UTF-8 siempre, pero no está de más).
-
-## El alumnado entra por cuentas de GRUPO — minimización de datos
-
-⚠ Desde 2026-09-19 **no hay cuentas personales de alumnado**. Cada grupo comparte una
-cuenta (`1cslcb@gestionlab.cma` = "1º CS LCB", `nombre` del grupo en `usuarios`,
-`rol = 'Alumno'`). No hay nombres ni emails de menores en ninguna tabla. Los permisos
-no cambiaron: detrás de la fila de `usuarios` hay un grupo en vez de una persona.
-
-- Alta de cuentas: **desde la app**, Usuarios → Alumnos → **➕ Nuevo grupo** (Admin/Gestor;
-  `gestionar-usuario` → `crear_grupo`, desde 2026-11-30): ficha, login, rol y copia cifrada de la
-  contraseña en un paso, y la enseña al terminar. El final de la cuenta (`@…`) lo pone el
-  **servidor** con `DOMINIO_GRUPOS_ALUMNADO`, nunca el navegador. `scripts/crear_grupos_alumnado.py`
-  queda como histórico (así se crearon las del CMA).
-- Contraseña: aleatoria y dictable (`passwordDeGrupo()`). **Nunca** `passwordDesdeEmail()`
-  en una cuenta de grupo — la parte local es el nombre del grupo.
-- El profesorado la consulta y la cambia desde la app (Usuarios → Alumnos → 🔑). Se puede
-  "ver" porque se guarda una copia **cifrada** en `credenciales_grupo`
-  (`_shared/secretos.ts`, clave en el secreto `GRUPO_PASSWORD_KEY` de las Edge Functions,
-  nunca en Postgres ni en el navegador). ⚠ Esto vale **solo** para cuentas de grupo: la
-  contraseña de una persona no se guarda en ningún sitio, ni cifrada.
-- Arriba de esa pestaña, la tarjeta **🎓 Mis grupos** da la cuenta y la contraseña de los
-  grupos de quien mira. Cuáles son los "suyos" sale de `usuarios.grupos_asignados`, que se
-  marca a mano en la ficha del docente (Admin/Gestor); **no** se deduce de los módulos, que
-  da grupos de más y de menos.
-- ⚠ Eso **sí restringe**: un Profesor solo ve y cambia la contraseña de sus grupos. Lo impone
-  el servidor (`requiereGrupoPropio()`) en las tres puertas que tocan una contraseña de grupo:
-  `ver_password_grupo`, `cambiar_password_grupo` y `resetear_password`. Admin y Gestor llegan
-  a todos. Al añadir cualquier acción nueva que toque contraseñas de grupo, pasarla también
-  por ahí. Ver `docs/modulo-usuarios.md`.
-- ⚠ Y restringe una segunda cosa desde 2026-09-29: un Profesor solo valida el **material
-  inventariado por sus grupos** (panel de Inventariar material). Servidor:
-  `requiereAlumnadoPropio()` en `_shared/auth.ts`, en `aceptar`/`fusionar`/`rechazar` de
-  `gestionar-propuesta-material`. Cliente: `esDeMiAlumnado()` / `misCuentasDeGrupo()` en
-  `js/config.js` — usar esos, no volver a leer `Grupos_Asignados` a mano.
-- El import de alumnado está **retirado** (botón quitado, Edge Function en 410, script
-  aborta). El de profesorado sigue vivo.
+## Cómo figura cada quien en los registros
 
 **Cómo figura el profesorado en los registros: nombre y primer apellido**
 ("Paloma Fernández", no "Paloma Fernández López" ni "Paloma"). Lo aplica
