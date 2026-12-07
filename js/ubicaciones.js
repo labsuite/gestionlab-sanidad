@@ -2011,7 +2011,8 @@ function _pintarZonasLab() {
       <input value="${_escAttr(z.descripcion)}" maxlength="200" placeholder="Descripción (opcional)" style="flex:2 1 200px;min-width:140px"
         oninput="_labZonas[${i}].descripcion = this.value">
       <span style="font-size:11px;color:var(--text-muted);min-width:58px;text-align:right">${n ? `${n} sitio${n === 1 ? '' : 's'}` : 'sin sitios'}</span>
-      <button ${btn} ${n ? `disabled title="Tiene ${n} sitio(s): pásalos a otra zona, o júntala con otra poniéndole su nombre"` : 'title="Quitar zona"'} onclick="_labZonaQuitar(${i})">✕</button>
+      ${n ? `<span style="width:34px;text-align:center;font-size:12px;color:var(--text-muted)" title="Tiene ${n} sitio(s): no se puede quitar. Pásalos a otra zona, o júntala con otra poniéndole su nombre">🔒</span>`
+          : `<button ${btn} title="Quitar zona" onclick="_labZonaQuitar(${i})">✕</button>`}
     </div>`;
   }).join('');
 }

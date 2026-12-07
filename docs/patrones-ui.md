@@ -133,6 +133,11 @@ un nombre suelto de mueble por lo que guarda («Reactivos», «Aguas», «Centr�
 va en `subzona`. Cada tramo, con mayúscula inicial. La ayuda de la ventana de editar ubicación
 lo explica.
 
+Desde 2026-12-07 el primer tramo de `zona` es una **zona definida en la ficha del laboratorio**
+(`laboratorios.zonas`, ver `docs/modulo-material.md` → Laboratorios con ficha propia): la ficha
+del sitio pide «Zona» (desplegable) y «Posición dentro de la zona» por separado. Para ordenar
+zonas, `ordenarZonas(lab, nombres)`, no `.sort()`.
+
 `huecoUbicacion(u)` = posición + uso, para listas ya agrupadas por zona. Para agrupar no usar
 `u.Zona` entero (cada cajón sería un grupo): usar `zonaUbicacion(u)`.
 
