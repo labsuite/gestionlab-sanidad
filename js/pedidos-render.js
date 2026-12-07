@@ -2380,9 +2380,9 @@ function _pintarRevisionPresupuesto() {
     if (f.ref && f.precio != null) {
       const rr = f.ref.ref;
       const inEnv = (cual, v) => `<input type="number" min="1" step="1" value="${v ?? ''}" placeholder="?" style="width:58px;font-size:12px;padding:1px 4px" onchange="_revpresEnvase(${i}, '${cual}', this.value)">`;
-      precio += `<div style="font-size:12px;color:var(--text-muted);margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center" title="Si la IA no lo ha leído bien, corrígelo: la comparación se recalcula por unidad suelta">
+      precio += `<div style="font-size:12px;color:var(--text-muted);margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center" title="Si la IA no ha leído bien lo que trae este envase, corrígelo: la comparación se recalcula por unidad suelta. Lo de compras anteriores se corrige en el historial del material (🕐).">
         <span>📦 Cada ${esc(u)} trae ${inEnv('aqui', f.factor)} unidades</span>
-        <span>· la vez anterior (${fmtPrecioUnit(rr.precio)} €${f.ref.mismaCasa ? '' : `, ${esc(rr.proveedor || 'otra casa')}`}), cada una traía ${inEnv('antes', rr.factor)}${rr.delInventario ? ' <em>(según lo apuntado al inventariar)</em>' : ''}</span></div>`;
+        <span>· la vez anterior (${fmtPrecioUnit(rr.precio)} €${f.ref.mismaCasa ? '' : `, ${esc(rr.proveedor || 'otra casa')}`}), cada una traía ${rr.factor ? `<strong>${rr.factor}</strong>` : '¿?'}${rr.delInventario ? ' <em>(según lo apuntado al inventariar)</em>' : ''}</span></div>`;
     }
     const conPrecio = f.cuadra || f.precioEscrito;
     return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" data-envase="${f.factor > 0 ? f.factor : ''}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
