@@ -655,8 +655,9 @@ tipo o como genérico, manda la extensión.
     bolsa», «c/100 uds» en su unidad u observaciones; «bote/s 500 g» no cuenta) — Paloma lo apunta
     al inventariar. Solo para la referencia: la oferta nueva puede traer otro envase.
   - En cada fila se puede **corregir** cuántas trae cada envase (aquí y la vez anterior) y el
-    precio; la comparación se recalcula al momento. Valen para esa revisión
-    (`_revPresupuestoActual.envases` / `.precios`); el precio escrito es el que se aprueba.
+    precio; la comparación se recalcula al momento. «La vez anterior» se guarda al momento en esa
+    compra (`historico_precio.unidades_por_envase`); «aquí» y el precio, al aprobar (ver
+    `docs/modulo-material.md`, «Compras del material»).
   - Al aprobar, **todos** los precios pasan a sus líneas y al histórico (Paloma: sin casillas para
     elegir). Si la cantidad no cuadra, la app no calcula el precio: «Es lo mismo» lo calcula, o se
     escribe a mano en la fila. Una línea ya recibida no cambia su cantidad desde aquí.

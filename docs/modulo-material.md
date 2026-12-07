@@ -149,10 +149,17 @@ se envía.** Tarea INV-2 de la Ayuda.
 **Lo que trae cada envase es de cada compra, no del material** (Paloma: una vez cajas de 10, otra
 de 100). Por eso no hay campo en la ficha: se añadió (`20261207150000_material_contenido_envase`)
 y se quitó el mismo día (`20261207170000_quitar_material_contenido_envase`), sin llegar a tener
-datos.
+datos. Va en la compra: `historico_precio.unidades_por_envase`
+(`20261207180000_historico_unidades_por_envase`; las tres aplicadas a la base real el 7/12).
+Paloma: «toda información verificada es información válida»; la fila se queda aunque la línea
+desaparezca en una versión siguiente del presupuesto (dice cómo estaba el mercado).
 
-- **De dónde sale:** de la factura (o presupuesto) leída de esa compra (`unidades_por_envase` del
-  renglón, `_unidadesSueltasDeLineaPasada`). Si no hay, como pista, de lo apuntado al inventariar:
+- **Se guarda:** al aprobar un presupuesto (`actualizar_precio` con `unidades_por_envase`, desde
+  `data-envase` de cada fila) y al corregirlo a mano: «la vez anterior traía…» en la revisión del
+  presupuesto o la casilla de la lista de compras (Admin/Gestor; `envase_historico` de
+  `gestionar-linea-pedido`, `guardarEnvaseCompra`).
+- **De dónde sale, por orden:** lo guardado en la compra; su factura (o presupuesto) leída
+  (`unidades_por_envase` del renglón, `_unidadesSueltasDeLineaPasada`); como pista, lo apuntado al inventariar:
   «caja de 10», «500 uds por bolsa» o «c/100 uds» en la unidad o las observaciones
   (`_unidadesPorEnvaseDeMaterial`, en `js/pedidos-render.js`), marcado «(según el inventario)».
   No es un bote ni una ubicación: dos bolsas con distinto contenido en el mismo sitio siguen

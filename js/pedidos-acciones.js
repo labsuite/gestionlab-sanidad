@@ -1806,13 +1806,32 @@ function _revpresPrecio(i, valor) {
   if (v > 0) _revPresupuestoActual.precios[clave] = v; else delete _revPresupuestoActual.precios[clave];
   _pintarRevisionPresupuesto();
 }
-function _revpresEnvase(i, cual, valor) {
+async function _revpresEnvase(i, cual, valor) {
   const clave = _revPresupuestoActual?.claves?.[i];
   if (clave == null) return;
-  const e = (_revPresupuestoActual.envases[clave] = _revPresupuestoActual.envases[clave] || {});
   const v = parseFloat(valor);
-  if (v > 0) e[cual] = v; else delete e[cual];
+  if (cual === 'antes') {
+    // La vez anterior es una compra ya registrada: se guarda en ella al momento.
+    const { filas } = _gruposRevisionPresupuesto(_revPresupuestoActual.pedidoId, DATA.documentosProveedor.find(d => d.ID_Documento === _revPresupuestoActual.idDocumento)?.Datos_Extraidos);
+    const idHist = filas.find(f => f.clave === clave)?.ref?.ref?.idHistorico;
+    if (idHist) await guardarEnvaseCompra(idHist, v > 0 ? v : '');
+  } else {
+    // Esta oferta: se guarda en su compra al aprobar el presupuesto.
+    const e = (_revPresupuestoActual.envases[clave] = _revPresupuestoActual.envases[clave] || {});
+    if (v > 0) e[cual] = v; else delete e[cual];
+  }
   _pintarRevisionPresupuesto();
+}
+
+// Cuánto traía cada envase en una compra registrada (historico_precio):
+// información verificada que se guarda (Paloma, 2026-12-07).
+async function guardarEnvaseCompra(idHistorico, valor) {
+  try {
+    const { historico } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'envase_historico', id_historico: idHistorico, unidades_por_envase: valor });
+    const h = DATA.historicoPrecio.find(x => x.ID_Historico === idHistorico);
+    if (h) h.Unidades_Por_Envase = historico?.unidades_por_envase != null ? Number(historico.unidades_por_envase) : null;
+    showToast('Guardado en esa compra', 'success');
+  } catch (e) { showToast(e.message || 'No se pudo guardar', 'error'); console.error(e); }
 }
 
 function _revpresEsLoMismo(i) {
@@ -1840,8 +1859,10 @@ async function aprobarPresupuesto() {
   const lineasBody = [];
   document.querySelectorAll('#revpres-contenido .revpres-fila').forEach(tr => {
     const precio = parseFloat(tr.querySelector('.revpres-precio')?.value);
+    // Y cuánto trae cada envase según el presupuesto revisado: a su compra.
+    const envase = parseFloat(tr.dataset.envase);
     if (precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
-      .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio }));
+      .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio, ...(envase > 0 ? { unidades_por_envase: envase } : {}) }));
   });
   const r = doc.Datos_Extraidos;
   const { lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
