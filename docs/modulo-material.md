@@ -119,6 +119,9 @@ guarda `id_lote` (bote contado) o solo `id_ubicacion` (ahí no constaba). Al **A
 (`revision_aplicar`, docente) lo contado **sustituye** al stock de ese bote, o crea el bote
 si no existía (materializando antes el stock legacy). Las revisiones sin ubicación son
 antiguas y siguen el comportamiento viejo (diferencia sobre el primer bote).
+El sitio se elige con el selector de `js/ubic-picker.js` (buscador por código y descripción;
+arriba, donde ya hay botes), limitado a los sitios del grupo con la opción `permitidas`
+(2026-12-07). Si en ese sitio hay madre y alícuota, debajo sale un desplegable para elegir el bote.
 
 **Contar un sitio entero (2026-12-03).** Para ir armario a armario, el mismo grupo tiene
 **«🔢 Contar» bajo el código de cada sitio en Ubicaciones** (solo en los suyos + zona común:

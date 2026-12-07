@@ -86,27 +86,49 @@ function renderPanelRevisiones() {
 }
 
 // El recuento es de UNA ubicación: quien cuenta está delante de un armario y solo
-// sabe lo que hay ahí. Valores del selector: "lote:<ID>" (bote ya fichado) o
-// "ubic:<ID_Ubicacion>" (ahí no constaba nada, o el sitio de un ítem sin botes).
-function _contarOpcionesUbic(mat) {
-  const esAlumno = getUserRole() === 'Alumno';
-  const permitidas = esAlumno ? getUbicacionesAlumno() : DATA.ubicaciones.map(u => u.ID_Ubicacion);
-  const lotes = getMatUbics(mat.ID_Material).filter(l => permitidas.includes(l.ID_Ubicacion));
-  const conBote = new Set(getMatUbics(mat.ID_Material).map(l => l.ID_Ubicacion));
-  const opts = lotes.map(l => ({
-    valor: 'lote:' + l.ID, stock: parseFloat(l.Stock_Local) || 0, unidad: l.Unidad_Lote || mat.Unidad || '',
-    texto: getNombreUbicacion(l.ID_Ubicacion) + (l.ID_Lote_Padre ? ' (alícuota)' : ''),
-  }));
-  // Ítem legacy: su stock vive en el propio material, en su ubicación
-  if (!conBote.size && mat.Ubicacion && permitidas.includes(mat.Ubicacion)) {
-    conBote.add(mat.Ubicacion);
-    opts.push({ valor: 'ubic:' + mat.Ubicacion, stock: parseFloat(mat.Stock_Actual) || 0,
-      unidad: mat.Unidad || '', texto: getNombreUbicacion(mat.Ubicacion) });
+// sabe lo que hay ahí. Se elige con el selector de ubicaciones (buscador por código y
+// descripción, arriba los sitios donde ya hay botes). Valor que se envía: "lote:<ID>"
+// (bote ya fichado ahí; si hay varios, p. ej. madre y alícuota, se elige cuál) o
+// "ubic:<ID_Ubicacion>" (ahí no constaba nada, o el sitio de un ítem legacy sin botes).
+function _contarLotesEn(matId, idUbicacion) {
+  return getMatUbics(matId).filter(l => l.ID_Ubicacion === idUbicacion)
+    .sort((x, y) => (x.ID_Lote_Padre ? 1 : 0) - (y.ID_Lote_Padre ? 1 : 0));
+}
+
+function _contarSitio() {
+  const matId = document.getElementById('contar-mat-id').value;
+  const mat = DATA.material.find(m => m.ID_Material === matId);
+  const ubic = document.getElementById('contar-ubic')?.value || '';
+  if (!mat || !ubic) return null;
+  const lotes = _contarLotesEn(matId, ubic);
+  if (lotes.length) {
+    const idLote = lotes.length > 1 ? document.getElementById('contar-lote-sel').value : String(lotes[0].ID);
+    const l = lotes.find(x => String(x.ID) === idLote);
+    if (!l) return null;
+    return { valor: 'lote:' + l.ID, stock: parseFloat(l.Stock_Local) || 0, unidad: l.Unidad_Lote || mat.Unidad || '' };
   }
-  const otras = permitidas.filter(id => !conBote.has(id))
-    .map(id => ({ valor: 'ubic:' + id, stock: 0, unidad: mat.Unidad || '', texto: getNombreUbicacion(id) }))
-    .sort((a, b) => a.texto.localeCompare(b.texto, 'es'));
-  return { fichadas: opts, otras };
+  // Ítem legacy: sin botes, su stock vive en el propio material, en su ubicación
+  if (!getMatUbics(matId).length && mat.Ubicacion === ubic) {
+    return { valor: 'ubic:' + ubic, stock: parseFloat(mat.Stock_Actual) || 0, unidad: mat.Unidad || '' };
+  }
+  return { valor: 'ubic:' + ubic, stock: 0, unidad: mat.Unidad || '' };
+}
+
+// Al elegir sitio: si ahí hay más de un bote (madre y alícuota), se pregunta cuál.
+function _contarElegirUbic(_id, idUbicacion, idLote) {
+  const matId = document.getElementById('contar-mat-id').value;
+  const mat = DATA.material.find(m => m.ID_Material === matId);
+  const sel = document.getElementById('contar-lote-sel');
+  const lotes = idUbicacion ? _contarLotesEn(matId, idUbicacion) : [];
+  if (lotes.length > 1) {
+    sel.innerHTML = lotes.map(l => `<option value="${_escAttr(String(l.ID))}">${l.ID_Lote_Padre ? 'Alícuota' : 'Bote'} — en la app: ${_esc(`${parseFloat(l.Stock_Local) || 0} ${l.Unidad_Lote || mat?.Unidad || ''}`.trim())}</option>`).join('');
+    if (idLote && lotes.some(l => String(l.ID) === String(idLote))) sel.value = String(idLote);
+    sel.style.display = '';
+  } else {
+    sel.innerHTML = '';
+    sel.style.display = 'none';
+  }
+  _contarActualizarStockApp();
 }
 
 function openModalContarStock(matId, preseleccion) {
@@ -114,25 +136,31 @@ function openModalContarStock(matId, preseleccion) {
   if (!mat) return;
   document.getElementById('contar-mat-id').value = matId;
   document.getElementById('contar-mat-nombre').textContent = mat.Nombre;
-  const { fichadas, otras } = _contarOpcionesUbic(mat);
-  _contarOpciones = [...fichadas, ...otras];
-  const opt = o => `<option value="${_escAttr(o.valor)}">${_esc(o.texto)}</option>`;
-  document.getElementById('contar-ubic-sel').innerHTML =
-    (fichadas.length === 1 && !preseleccion ? '' : '<option value="">— Elige la ubicación —</option>') +
-    (fichadas.length ? `<optgroup label="Donde ya consta">${fichadas.map(opt).join('')}</optgroup>` : '') +
-    (otras.length ? `<optgroup label="Ahí no consta todavía">${otras.map(opt).join('')}</optgroup>` : '');
-  if (preseleccion && _contarOpciones.some(o => o.valor === preseleccion)) {
-    document.getElementById('contar-ubic-sel').value = preseleccion;
+  const permitidas = getUserRole() === 'Alumno' ? getUbicacionesAlumno() : null;
+  const sePuede = id => id && (!permitidas || permitidas.includes(id));
+  // Sitio de partida: el del bote del 🔢 pulsado o, si el material solo está en un sitio, ese.
+  let ubic = '', idLote = '';
+  if (preseleccion?.startsWith('lote:')) {
+    const l = getMatUbics(matId).find(x => String(x.ID) === preseleccion.slice(5));
+    if (l && sePuede(l.ID_Ubicacion)) { ubic = l.ID_Ubicacion; idLote = String(l.ID); }
+  } else if (preseleccion?.startsWith('ubic:') && sePuede(preseleccion.slice(5))) {
+    ubic = preseleccion.slice(5);
+  } else {
+    const sitios = [...new Set(getMatUbics(matId).map(l => l.ID_Ubicacion))];
+    if (!sitios.length && mat.Ubicacion) sitios.push(mat.Ubicacion);
+    if (sitios.length === 1 && sePuede(sitios[0])) ubic = sitios[0];
   }
-  _contarActualizarStockApp();
+  document.getElementById('contar-ubic-picker').innerHTML = ubicPickerHTML('contar-ubic', {
+    matId, unidad: mat.Unidad || '', valor: ubic, permitidas, onchange: '_contarElegirUbic',
+  });
+  _contarElegirUbic('contar-ubic', ubic, idLote);
   document.getElementById('contar-stock-real').value = '';
   document.getElementById('contar-obs').value = '';
   openModal('modal-contar-stock');
 }
 
-let _contarOpciones = [];
 function _contarActualizarStockApp() {
-  const o = _contarOpciones.find(o => o.valor === document.getElementById('contar-ubic-sel').value);
+  const o = _contarSitio();
   document.getElementById('contar-stock-app').textContent = o ? `${o.stock} ${o.unidad}`.trim() : '—';
 }
 
@@ -145,7 +173,7 @@ async function guardarConteo() {
   }
   const mat = DATA.material.find(m => m.ID_Material === matId);
   if (!mat) return;
-  const sitio = document.getElementById('contar-ubic-sel').value;
+  const sitio = _contarSitio()?.valor;
   if (!sitio) { showToast('Elige en qué ubicación has contado', 'error'); return; }
   const stockReal = parseFloat(realStr);
   const obs = document.getElementById('contar-obs').value;

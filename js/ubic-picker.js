@@ -10,6 +10,7 @@
 // elegido vive en un <input type="hidden" id="{id}">, así que quien guarda lo
 // lee con v(id) como si fuese el <select> de antes. onchange opcional:
 // ubicPickerHTML(id, { onchange: 'miFuncion' }) llama a miFuncion(id, valor).
+// permitidas opcional: lista de ID_Ubicacion fuera de la cual no se ofrece nada.
 
 const _ubicPicker = {}; // id → { matId, unidad, lab, zona, filtro, abierto, onchange }
 
@@ -37,8 +38,10 @@ function ubicDescripcionLarga(idUbicacion) {
   return descripcionUbicacion(u) || _ubpEtiquetaLab(u.Laboratorio_Aula);
 }
 
-function _ubpActivas() {
-  return DATA.ubicaciones.filter(u => u.Activa !== 'FALSE');
+// opts.permitidas (lista de ID_Ubicacion): solo esos sitios (p. ej. los de un grupo).
+function _ubpActivas(id) {
+  const perm = id && _ubicPicker[id]?.permitidas;
+  return DATA.ubicaciones.filter(u => u.Activa !== 'FALSE' && (!perm || perm.has(u.ID_Ubicacion)));
 }
 
 function _ubpOrden(a, b) {
@@ -60,6 +63,7 @@ function ubicPickerHTML(id, opts = {}) {
     // opts.lab: sin sitio elegido, abrir ya en ese laboratorio (p. ej. el almacén al recibir).
     lab: u ? u.Laboratorio_Aula || '' : (opts.lab || null), zona: null, filtro: '', abierto: !valor,
     permitirVacio: !!opts.permitirVacio, valorInicial: valor,
+    permitidas: opts.permitidas ? new Set(opts.permitidas) : null,
   };
   // Mientras se monta el HTML el hidden aún no está en el DOM (o queda el de
   // una apertura anterior del modal): el valor sale de st, no del DOM.
@@ -98,7 +102,7 @@ function _ubpCuerpo(id) {
       <button type="button" class="btn btn-secondary ubp-cambiar" onclick="_ubpAbrir('${id}')">Elegir sitio</button></div>`;
   }
 
-  const activas = _ubpActivas();
+  const activas = _ubpActivas(id);
   let html = '';
 
   // 1) Donde ya hay botes de este material.
@@ -124,7 +128,7 @@ function _ubpCuerpo(id) {
 // no se repinta, para no perder el foco mientras se escribe).
 function _ubpResultados(id) {
   const st = _ubicPicker[id];
-  const activas = _ubpActivas();
+  const activas = _ubpActivas(id);
   let html = '';
   const q = _ubpNorm(st.filtro).trim();
   if (q) {
