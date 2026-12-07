@@ -1833,7 +1833,9 @@ async function aprobarPresupuesto() {
   const nCaro = filas.filter(f => f.val?.nivel === 'muy-caro').length;
   if (nFaltan) avisos.push(`${nFaltan} artículo(s) del pedido no están en el presupuesto`);
   if (nSobran) avisos.push(`${nSobran} renglón(es) del presupuesto no son de ninguna línea`);
-  if (nUnid) avisos.push(`${nUnid} artículo(s) con otras cantidades o unidades: se quedan SIN precio hasta que cuadren`);
+  const sinPrecio = [...document.querySelectorAll('#revpres-contenido .revpres-precio')].filter(inp => !(parseFloat(inp.value) > 0)).length;
+  if (nUnid) avisos.push(`${nUnid} artículo(s) con otras cantidades o unidades`);
+  if (sinPrecio) avisos.push(`${sinPrecio} artículo(s) se quedan SIN precio (no cuadra la cantidad y no has escrito el precio)`);
   if (nCaro) avisos.push(`${nCaro} precio(s) un 20 % o más por encima de la última vez`);
   const pasaEstado = ['Abierto', 'Presupuesto solicitado'].includes(p.Estado);
   const que = [lineasBody.length ? `pasar ${lineasBody.length} precio(s) a sus líneas y al histórico` : '', pasaEstado ? 'marcar el pedido como «Presupuesto aprobado»' : ''].filter(Boolean).join(' y ');
