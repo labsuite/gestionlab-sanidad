@@ -46,3 +46,18 @@ export async function esTextoUbicacionAlmacen(supabaseAdmin: any, texto: string 
   if (await laboratoriosAlmacen(supabaseAdmin)) return false;
   return RE_ZC.test(t) || /zona com[uú]n/i.test(t);
 }
+
+/**
+ * La misma regla, para muchos sitios a la vez (la búsqueda de material de la puerta de
+ * Trebello): lee una sola vez los laboratorios del almacén y devuelve una función que
+ * decide con la fila del sitio ya leída (`ubicaciones`, con `select("*")`).
+ */
+export async function reglaAlmacen(supabaseAdmin: any): Promise<(ub: any, idUbicacion: string) => boolean> {
+  const labs = await laboratoriosAlmacen(supabaseAdmin);
+  return (ub: any, idUbicacion: string) => {
+    if (labs) return !!ub && labs.has(ub.laboratorio_aula);
+    if (RE_ZC.test(String(idUbicacion || ""))) return true;
+    const texto = [ub?.laboratorio_aula, ub?.zona, ub?.subzona, ub?.descripcion_completa].join(" ").toLowerCase();
+    return /(común|comun|almacén|almacen)/.test(texto);
+  };
+}

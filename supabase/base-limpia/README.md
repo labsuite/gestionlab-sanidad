@@ -103,7 +103,7 @@ de producción** del proyecto conectado, aplica las migraciones nuevas de
    repositorio, *Working directory* `.`, la rama de producción y activar **Deploy to
    production**.
 3. **Desplegar**: la siguiente subida a esa rama aplica la migración base y las
-   siguientes, y despliega las 28 funciones y los 2 buckets.
+   siguientes, y despliega las 29 funciones y los 2 buckets.
 4. **Secretos** (Edge Functions → Secrets), ver la tabla de abajo. Para generar
    `GRUPO_PASSWORD_KEY` sin herramientas, en el SQL Editor:
    `select encode(extensions.gen_random_bytes(32), 'base64');` y copiar el resultado.
@@ -183,6 +183,7 @@ Supabase → Edge Functions → Secrets (desde el navegador).
 | `GEMINI_API_KEY` | 2 | Cuenta de Google AI Studio | Sin consultorio de residuos, sin comprobación IA al añadir a un contenedor ni lectura de facturas |
 | `TREBELLO_INGEST_URL`, `TREBELLO_INGEST_SECRET` | 4 | Su Trebello / se genera (el mismo valor va en `GESTIONLAB_INGEST_SECRET` de Trebello) | `enviar-a-trebello` responde 503 «no está configurada» |
 | `SANIDAD_CMA_API_URL`, `SANIDAD_CMA_API_KEY` | 4 | Su Trebello (importar profesorado) | `importar-profesores` falla; hoy no se apaga sola |
+| `PUERTA_BIODESK_KEY`, `PUERTA_TREBELLO_KEY` | 4 | **Se generan** (32 bytes, como `GRUPO_PASSWORD_KEY`), uno por app; el mismo valor va en esa app. Ver `docs/puerta-apps.md` | Esa app no puede leer de GestionLab (`puerta-apps` responde 401) |
 
 ## Datos de referencia (decidido el 2026-11-27)
 

@@ -16,6 +16,7 @@ import { esUbicacionAlmacen } from "../_shared/almacen.ts";
 import { requireAdminOrGestor, requireAdmin, requireStaff, requireValidSession, autorRegistro, jsonError, jsonOk, handleCorsPreflight } from "../_shared/auth.ts";
 import { unidadValida, MSG_UNIDAD_NUMERICA } from "../_shared/material.ts";
 import { leerExtra } from "../_shared/campos_propios.ts";
+import { apuntarConsumo } from "../_shared/consumo.ts";
 
 function genId(prefix: string): string {
   return prefix + Date.now().toString(36).toUpperCase().slice(-6) + Math.floor(Math.random() * 36).toString(36).toUpperCase();
@@ -100,13 +101,9 @@ async function esUbicacionZonaComun(supabaseAdmin: any, idUbicacion: string | nu
   return esUbicacionAlmacen(supabaseAdmin, idUbicacion);
 }
 
-const MSG_DESDE_ALMACEN = "La zona común es un almacén: desde allí no se apunta gasto. " +
-  "Lleva antes el envase al laboratorio donde trabajas (🔀 Trasladar) y apúntalo allí al abrirlo.";
 const MSG_ALMACEN_A_ALMACEN = "Desde la zona común (el almacén) solo se puede llevar a un laboratorio";
 const MSG_SITIO_AJENO = "Ese sitio es de otro laboratorio: solo puedes corregir el stock de la zona común " +
   "y de tus laboratorios. Si hay que cambiar algo de otro laboratorio, pídeselo a Gestión.";
-const MSG_REUTILIZABLE = "Es material reutilizable: no se gasta, así que no se apunta consumo. " +
-  "Si se rompe o se pierde, avisa al profesorado.";
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -158,50 +155,19 @@ Deno.serve(async (req) => {
     }
 
     if (accion === "consumo") {
-      const cantidad = Number(body.cantidad);
-      if (!cantidad || cantidad <= 0) return jsonError("Introduce una cantidad válida", 400);
-      // Decisión de Paloma (2026-11-24): el material reutilizable no se gasta.
-      if (mat.reutilizable === true) return jsonError(MSG_REUTILIZABLE, 400);
-      const loteId = strField(body.lote_id);
-      const lotes = await getLotes(supabaseAdmin, idMaterial);
-      let loteElegido = loteId ? lotes.find((l: any) => l.id === loteId) : null;
-      if (lotes.length > 0 && !loteElegido) return jsonError("Selecciona una ubicación", 400);
-      // Norma de Paloma (2026-11-23): la zona común es un almacén. Lo que hay allí se lleva al
-      // laboratorio donde se trabaja y el gasto se apunta allí, al abrir el envase. Para todos
-      // los roles: desde la zona común solo se traslada. Excepción (2026-11-25): el material
-      // marcado como común del departamento (material_comun) sí se gasta desde allí, porque de
-      // la zona común se lo llevan otros ciclos. Espejo: gastoBloqueadoEnAlmacen() en js/config.js.
-      const ubicacionGasto = loteElegido ? loteElegido.id_ubicacion : mat.ubicacion;
-      // Las dos comprobaciones de sitio a la vez (antes, una detrás de otra)
-      const [enAlmacen, alAlcance] = await Promise.all([
-        mat.material_comun === true ? false : esUbicacionZonaComun(supabaseAdmin, ubicacionGasto),
-        esGrupo ? ubicacionAlAlcanceDeGrupo(supabaseAdmin, email, ubicacionGasto) : true,
-      ]);
-      if (enAlmacen) return jsonError(MSG_DESDE_ALMACEN, 400);
-      if (!alAlcance) return jsonError("Este material no está en los laboratorios de tu grupo", 403);
-
-      // Movimiento y stock a la vez. Con botes, el total del material es la suma de los botes
-      // ya leídos con el nuevo valor de este (lo mismo que sincronizarStockMaterial, sin volver
-      // a leerlos). Se devuelve todo lo que cambia para que el navegador no recargue la app entera.
-      let nuevoLocal = 0;
-      let nuevoStock: number;
-      if (loteElegido) {
-        nuevoLocal = Math.max(0, (Number(loteElegido.stock_local) || 0) - cantidad);
-        nuevoStock = lotes.reduce((s: number, l: any) => s + (l.id === loteElegido.id ? nuevoLocal : (Number(l.stock_local) || 0)), 0);
-      } else {
-        nuevoStock = Math.max(0, (Number(mat.stock_actual) || 0) - cantidad);
-      }
-      const [movimiento, loteRes, matRes] = await Promise.all([
-        registrarMovimiento(supabaseAdmin, mat, "Salida", cantidad, usuarioNombre, String(body.motivo || "Consumo"), String(body.observaciones || "")),
-        loteElegido
-          ? supabaseAdmin.from("material_ubicaciones").update({ stock_local: nuevoLocal }).eq("id", loteElegido.id).select().maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
-        supabaseAdmin.from("material").update({ stock_actual: nuevoStock }).eq("id_material", idMaterial).select().maybeSingle(),
-      ]);
-      if (loteRes.error || matRes.error) {
-        return jsonError(`No se pudo apuntar el gasto: ${(loteRes.error || matRes.error).message}`, 500);
-      }
-      return jsonOk({ material: matRes.data || { ...mat, stock_actual: nuevoStock }, lote: loteRes.data, movimiento });
+      // Las normas de gasto viven en _shared/consumo.ts: las comparte con la puerta de
+      // Trebello (puerta-apps), para que nadie pueda gastar saltándoselas.
+      const r = await apuntarConsumo(supabaseAdmin, {
+        mat,
+        loteId: strField(body.lote_id),
+        cantidad: Number(body.cantidad),
+        autor: usuarioNombre,
+        motivo: String(body.motivo || "Consumo"),
+        observaciones: String(body.observaciones || ""),
+        alAlcance: esGrupo ? (idUbic) => ubicacionAlAlcanceDeGrupo(supabaseAdmin, email, idUbic) : undefined,
+      });
+      if ("error" in r) return jsonError(r.error, r.status);
+      return jsonOk(r);
     }
 
     if (accion === "traslado") {

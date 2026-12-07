@@ -15,7 +15,7 @@
 project_id = "gestionlab"
 
 # ------------------------------------------------------------
-# Edge Functions (28). verify_jwt = la pasarela de Supabase exige un token válido
+# Edge Functions (29). verify_jwt = la pasarela de Supabase exige un token válido
 # antes de llegar a la función; además, cada función comprueba la sesión dentro.
 # ------------------------------------------------------------
 
@@ -101,6 +101,12 @@ verify_jwt = true
 # Página pública del proveedor (subir-factura.html), sin sesión: manda la clave
 # publishable en `apikey`, que no es un JWT, así que la pasarela no puede comprobarla.
 # La seguridad la da el token del enlace del pedido, que comprueba la propia función.
+verify_jwt = false
+
+[functions.puerta-apps]
+# Puerta pequeña para las otras apps (BioDesk, Trebello): la llaman sus servidores con
+# su propio secreto en `x-api-key`, que no es un JWT, así que la pasarela no puede
+# comprobarlo. Lo comprueba la propia función antes de leer nada (docs/puerta-apps.md).
 verify_jwt = false
 
 [functions.subir-documento]

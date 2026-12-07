@@ -71,6 +71,11 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
   módulo → añadirla a `MODULOS_APP`. Los campos propios van en `extra`, nunca como columna.
 - Detalle (y qué migraciones de configuración faltan en la base real): `docs/configuracion.md`.
 
+### Otras apps (BioDesk, Trebello)
+- Las otras apps leen de GestionLab **solo por `puerta-apps`**, con un secreto propio por app y solo
+  las acciones de esa app; el consumo pasa por `_shared/consumo.ts`. Nunca la clave pública ni
+  la de servidor. Detalle: `docs/puerta-apps.md`.
+
 ### Gemini y APIs de terceros
 - ⚠ **La clave de Gemini nunca va en el navegador ni en el repo**: cualquier integración con Gemini o
   con otra API de terceros pasa por una Edge Function. No enviar datos personales a Gemini.
@@ -157,4 +162,5 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
 - `docs/ayuda.md` — manual dentro de la app y sus capturas
 - `docs/patrones-ui.md` — buscadores, tablas, ubicaciones, NFC/QR
 - `docs/supabase.md` — integración con la base de Sanidad CMA (Trebello)
+- `docs/puerta-apps.md` — la «puerta pequeña» por la que BioDesk y Trebello leen de GestionLab
 - `docs/pendientes-datos.md` — lo que falta rellenar en el instituto
