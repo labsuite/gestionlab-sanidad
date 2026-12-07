@@ -1,6 +1,9 @@
-// Lee con IA (Gemini) la factura subida por el proveedor a través del link
-// público (ver pedido-publico; solo facturas, no presupuestos — el precio de
-// un presupuesto no es firme) y extrae sus líneas de artículo, emparejándolas
+// Lee con IA (Gemini) la factura del proveedor (la sube la casa comercial por
+// el link público, ver pedido-publico, o Gestión desde la ficha) o, desde
+// 2026-12-07, el PRESUPUESTO (lo sube Gestión; carpeta presupuestos-proveedor/).
+// Del presupuesto no se toca el número/fecha de factura del pedido: su
+// revisión (abrirModalRevisionPresupuesto) comprueba líneas, unidades y
+// precios antes de aprobarlo. Extrae sus líneas de artículo, emparejándolas
 // contra las líneas ya existentes en el pedido
 // (lineas_pedido). Solo Admin/Gestor puede disparar la lectura, y solo se
 // guarda el resultado; no toca cantidad_recibida/precio_unitario de ninguna
@@ -145,6 +148,22 @@ async function llamarGemini(geminiKey: string, parts: unknown[], schema: unknown
 }
 
 // ── Paso 1: extracción pura del documento, sin matching ────────────────
+// Presupuesto: mismo esquema; "numero_factura"/"fecha_factura" son entonces
+// el número y la fecha DEL PRESUPUESTO (se guardan como numero_presupuesto).
+const PROMPT_PRESUPUESTO = `Eres un asistente que extrae las líneas de artículo de un PRESUPUESTO (oferta) de un proveedor de material de laboratorio clínico/sanitario.
+
+Devuelve SOLO un objeto JSON. Reglas:
+- "numero_factura": el número/identificador DEL PRESUPUESTO u oferta tal como figura en el documento. Cadena vacía si no aparece.
+- "fecha_factura": la fecha del presupuesto, en formato "YYYY-MM-DD". Cadena vacía si no aparece o es ambigua.
+- "items": un array con un objeto por cada línea de artículo ofertada (reactivos, material fungible, equipos, kits...). Ignora cabeceras, totales, subtotales, el IVA, condiciones y plazos — nunca los devuelvas como si fueran un artículo.
+  - "material": el nombre del artículo tal como figura (incluye referencia/SKU si aparece), sin inventar nada.
+  - "cantidad": número de unidades ofertadas en esa línea tal como lo indica el presupuesto (no lo recalcules), o null si no aparece.
+  - "precio_unitario": el precio POR UNIDAD SIN IVA, con todos los decimales que imprima el documento; si hay descuento en la línea, el precio unitario YA DESCONTADO. Null si no se indica.
+  - "unidad": texto breve de unidad si aparece (ej: "ud", "caja", "L", "kg"); si no aparece, cadena vacía.
+  - "unidades_por_envase": si el nombre/descripción indica cuántas unidades trae cada paquete/caja/envase (ej. "pack 10 uds", "c/100 uds", "b/1000uds"), ese número tal cual; si no lo menciona, null. No lo calcules ni lo adivines.
+- "cargo_extra": portes, transporte, envasado especial, tasas… que no son artículos ni IVA, como {"concepto": "...", "importe": número sin IVA}; varios, sumados en uno. Si no hay, null. Nunca dentro de "items".
+- No inventes artículos que no estén en el documento.`;
+
 const PROMPT_EXTRACCION = `Eres un asistente que extrae las líneas de artículo de una factura de un proveedor de material de laboratorio clínico/sanitario.
 
 Devuelve SOLO un objeto JSON. Reglas:
@@ -193,17 +212,18 @@ const ESQUEMA_EXTRACCION = {
 // ── Paso 2: emparejar los nombres ya extraídos contra las líneas del pedido ──
 function construirPromptMatching(
   items: { material: string }[],
-  lineas: { id_linea: string; material: string; cantidad_pedida: number | null }[],
+  lineas: { id_linea: string; material: string; cantidad_pedida: number | null; unidad?: string | null }[],
+  documento = "factura",
 ): string {
-  const listaLineas = lineas.map((l) => `- id_linea "${l.id_linea}": ${l.material} (cantidad pedida: ${l.cantidad_pedida ?? "?"})`).join("\n");
+  const listaLineas = lineas.map((l) => `- id_linea "${l.id_linea}": ${l.material} (cantidad pedida: ${l.cantidad_pedida ?? "?"}${l.unidad ? " " + l.unidad : ""})`).join("\n");
   const listaItems = items.map((it, idx) => `${idx}. ${it.material}`).join("\n");
 
-  return `Tienes una lista de artículos detectados en una factura de proveedor de laboratorio, numerados, y una lista de líneas de un pedido interno con su id.
+  return `Tienes una lista de artículos detectados en un${documento === "factura" ? "a" : ""} ${documento} de proveedor de laboratorio, numerados, y una lista de líneas de un pedido interno con su id.
 
 Líneas del pedido interno:
 ${listaLineas}
 
-Artículos detectados en la factura:
+Artículos detectados en ${documento === "factura" ? "la factura" : "el " + documento}:
 ${listaItems}
 
 Para cada artículo (por su índice numérico), indica qué id_linea del pedido interno le corresponde, si alguna. Usa tu conocimiento de productos de laboratorio: marcas comerciales, sinónimos y nombres técnicos equivalentes pueden ser el mismo producto aunque el texto no se parezca (ejemplo: "Aquatex" es un medio de montaje acuoso; "Calcofluor White Stain" es una tinción de blanco de calcoflúor). Si tienes dudas razonables o no hay ninguna línea que corresponda, usa null — mejor no emparejar que emparejar mal.
@@ -320,7 +340,11 @@ function resolverMatches(
   });
 
   const sinMatch = items.filter((_, idx) => !indicesEmparejados.has(idx));
-  return { matches, sinMatch };
+  // A qué línea va cada artículo, en el orden del documento (2026-12-07): la
+  // revisión del presupuesto lo usa tal cual, sin deducirlo de "matches".
+  const lineaPorItem: (string | null)[] = items.map(() => null);
+  for (const [idLinea, { indices }] of porLinea.entries()) for (const i of indices) lineaPorItem[i] = idLinea;
+  return { matches, sinMatch, lineaPorItem };
 }
 
 Deno.serve(async (req) => {
@@ -348,7 +372,8 @@ Deno.serve(async (req) => {
   const { data: doc } = await supabaseAdmin.from("documentos_proveedor").select("*").eq("id_documento", idDocumento).maybeSingle();
   if (!doc) return jsonError(`No se encontró el documento "${idDocumento}"`, 404);
 
-  const { data: lineas } = await supabaseAdmin.from("lineas_pedido").select("id_linea, material, cantidad_pedida, cantidad_recibida").eq("pedido", doc.pedido);
+  const esPresupuesto = String(doc.path || "").startsWith("presupuestos-proveedor/");
+  const { data: lineas } = await supabaseAdmin.from("lineas_pedido").select("id_linea, material, cantidad_pedida, cantidad_recibida, unidad").eq("pedido", doc.pedido);
 
   const { data: archivo, error: descargaErr } = await supabaseAdmin.storage.from("documentos").download(doc.path);
   if (descargaErr || !archivo) return jsonError(`No se pudo leer el archivo: ${descargaErr?.message || "desconocido"}`, 400);
@@ -366,7 +391,7 @@ Deno.serve(async (req) => {
   try {
     const r = await llamarGemini(
       geminiKey,
-      [{ text: PROMPT_EXTRACCION }, { inline_data: { mime_type: mimeType, data: base64 } }],
+      [{ text: esPresupuesto ? PROMPT_PRESUPUESTO : PROMPT_EXTRACCION }, { inline_data: { mime_type: mimeType, data: base64 } }],
       ESQUEMA_EXTRACCION,
       // Se reservan 30 s para el emparejamiento: el 2026-11-19 la extracción
       // por el modelo de respaldo agotó todo el presupuesto y la factura se
@@ -395,16 +420,17 @@ Deno.serve(async (req) => {
 
   let matches: any[] = [];
   let sinMatch = items;
+  let lineaPorItem: (string | null)[] = items.map(() => null);
   if (items.length && (lineas || []).length) {
     try {
       const { json: asignaciones } = await llamarGemini(
         geminiKey,
-        [{ text: construirPromptMatching(items, lineas || []) }],
+        [{ text: construirPromptMatching(items, lineas || [], esPresupuesto ? "presupuesto" : "factura") }],
         ESQUEMA_MATCHING,
         limite,
         15_000,
       );
-      ({ matches, sinMatch } = resolverMatches(items, Array.isArray(asignaciones) ? asignaciones : [], lineas || []));
+      ({ matches, sinMatch, lineaPorItem } = resolverMatches(items, Array.isArray(asignaciones) ? asignaciones : [], lineas || []));
     } catch {
       // Si falla el emparejamiento, no perdemos la extracción — se guarda
       // todo como sin_match y el Gestor puede aplicarlo a mano igualmente.
@@ -417,12 +443,17 @@ Deno.serve(async (req) => {
   const fechaFacturaValida = typeof extraido.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(extraido.fecha_factura);
 
   const resultado = {
+    tipo: esPresupuesto ? "presupuesto" : "factura",
     items,
     matches,
     sin_match: sinMatch,
+    linea_por_item: lineaPorItem,
     cargo_extra: extraido.cargo_extra || null,
-    numero_factura: extraido.numero_factura || null,
-    fecha_factura: fechaFacturaValida ? extraido.fecha_factura : null,
+    // En un presupuesto, el número y la fecha son los suyos: no son de factura.
+    numero_factura: esPresupuesto ? null : (extraido.numero_factura || null),
+    fecha_factura: esPresupuesto ? null : (fechaFacturaValida ? extraido.fecha_factura : null),
+    numero_presupuesto: esPresupuesto ? (extraido.numero_factura || null) : null,
+    fecha_presupuesto: esPresupuesto && fechaFacturaValida ? extraido.fecha_factura : null,
     generado_en: new Date().toISOString(),
     // Qué modelo leyó la factura: si no es el principal, fue el de respaldo
     // (más ligero) por saturación — conviene revisar con más cuidado.

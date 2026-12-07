@@ -813,18 +813,18 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   let conceptos = conceptosIniciales || p.Hoja_Factura || [];
   let precargado = notaInicial || '';
   if (!conceptos.length) {
-    const doc = DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop();
+    const doc = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
     if (doc) {
       conceptos = _conceptosDesdeItemsFactura(doc.Datos_Extraidos.items, p.Hoja_Factura);
       precargado = `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Precargado con los ${conceptos.length} artículos leídos en ${_escAttr(doc.Nombre_Archivo || 'la factura')} — revísalo y pulsa Guardar.</div>`;
-    } else if (DATA.documentosProveedor.some(d => d.Pedido === pedidoId)) {
+    } else if (facturasProveedorDe(pedidoId).length) {
       precargado = `<div style="margin-top:6px;font-size:12px;color:var(--warning,#b45309)">La factura subida aún no se ha leído con IA. Cancela, pulsa 🤖 en la factura (Documentación del proveedor) y vuelve aquí: los artículos saldrán ya rellenos.</div>`;
     }
   }
   // Los artículos que en la revisión de la factura ya van con una línea no
   // piden el material del catálogo: su precio se registra por la línea
   // (2026-12-07). Se reconocen por su texto, renglón a renglón.
-  const docLeido = DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop();
+  const docLeido = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
   if (docLeido) {
     const r = docLeido.Datos_Extraidos;
     const lineaDe = _lineasDeRenglones(r, pedidoId);
@@ -1110,7 +1110,7 @@ async function _darPedidoPorTerminado(pedidoId) {
 // Si aún no está guardada, se abre el editor relleno con la factura para
 // revisarlo y guardarlo, y no se sigue. true = hay que esperar a eso.
 function _facturaLeidaDe(pedidoId) {
-  return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop() || null;
+  return facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop() || null;
 }
 function _faltaHojaDeFactura(pedidoId) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
@@ -1220,7 +1220,8 @@ async function desarchivarPedido(pedidoId) {
 // precio_unitario de ninguna línea; eso lo hace el Gestor a mano desde el
 // modal de revisión (abrirModalRevisionExtraccion en pedidos-render.js).
 async function leerDocumentoConIA(idDocumento, pedidoId) {
-  showLoading('Leyendo documento con IA...');
+  const esPres = esPresupuestoDoc(DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento));
+  showLoading(esPres ? 'Leyendo el presupuesto con IA...' : 'Leyendo documento con IA...');
   try {
     const { resultado, pedido } = await callEdgeFunction('leer-documento-proveedor', { id_documento: idDocumento });
     const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
@@ -1235,7 +1236,8 @@ async function leerDocumentoConIA(idDocumento, pedidoId) {
     // La factura ya está leída: baja el contador del menú y el banner del dashboard
     // sin esperar a que se recargue la app.
     renderDashboard(); updateBadges();
-    abrirModalRevisionExtraccion(idDocumento, pedidoId);
+    if (esPres) abrirModalRevisionPresupuesto(idDocumento, pedidoId);
+    else abrirModalRevisionExtraccion(idDocumento, pedidoId);
   } catch (e) { showToast('Error leyendo el documento: ' + e.message, 'error'); console.error(e); }
   hideLoading();
 }
@@ -1666,5 +1668,164 @@ async function guardarPedirServicio() {
     showToast(`Añadido al pedido «${p?.Nombre_Lista || pedidoId}»`, 'success');
     renderPedidos();
   } catch (e) { showToast(e.message || 'No se pudo añadir al pedido', 'error'); console.error(e); }
+  hideLoading();
+}
+
+// ============================================================
+// PRESUPUESTO Y FACTURA SUBIDOS DESDE LA FICHA (2026-12-07)
+// ============================================================
+// Las casas comerciales no siempre usan el link: Gestión sube el presupuesto
+// (para revisarlo antes de aprobarlo) o la factura. subir-documento guarda el
+// archivo y crea su fila en documentos_proveedor; con IA, se lee al momento.
+function elegirDocumentoProveedor(pedidoId, tipo) {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'application/pdf,image/jpeg,image/png';
+  inp.onchange = () => { if (inp.files?.[0]) subirDocumentoProveedor(pedidoId, tipo, inp.files[0]); };
+  inp.click();
+}
+
+async function subirDocumentoProveedor(pedidoId, tipo, file) {
+  const nombre = tipo === 'presupuesto' ? 'el presupuesto' : 'la factura';
+  if (file.size > 10 * 1024 * 1024) { showToast(`El archivo pesa ${(file.size / 1048576).toFixed(1)} MB; el máximo es 10 MB`, 'error'); return; }
+  const tipoMime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : '');
+  if (!['application/pdf', 'image/jpeg', 'image/png'].includes(tipoMime)) { showToast('Tiene que ser un PDF o una foto (JPEG o PNG)', 'error'); return; }
+  showLoading(`Subiendo ${nombre}...`);
+  let documento;
+  try {
+    const base64 = await new Promise((res, rej) => {
+      const rd = new FileReader();
+      rd.onload = () => res(String(rd.result).split(',')[1] || '');
+      rd.onerror = () => rej(new Error('No se pudo leer el archivo'));
+      rd.readAsDataURL(file);
+    });
+    ({ documento } = await callEdgeFunction('subir-documento', {
+      tipo: tipo === 'presupuesto' ? 'presupuesto_proveedor' : 'factura_proveedor',
+      id: pedidoId, nombre_archivo: file.name, tipo_mime: tipoMime, contenido_base64: base64,
+    }));
+    DATA.documentosProveedor.push(_documentoProveedorSbToObj(documento));
+  } catch (e) {
+    hideLoading();
+    showToast(e.message || `No se pudo subir ${nombre}`, 'error');
+    return;
+  }
+  hideLoading();
+  verDetallePedido(pedidoId);
+  renderPedidos(); updateBadges();
+  if (iaActivada()) leerDocumentoConIA(documento.id_documento, pedidoId);
+  else showToast(`${nombre[0].toUpperCase()}${nombre.slice(1)} se ha subido`, 'success');
+}
+
+// ── Revisión del presupuesto: acciones (la pantalla, en pedidos-render.js) ──
+
+// Renglón n del presupuesto → línea (o '__ninguna__': sobra). Se guarda al
+// momento con las demás asignaciones a mano del documento.
+async function _revpresAsignar(n, idLinea) {
+  const { idDocumento, pedidoId } = _revPresupuestoActual || {};
+  const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
+  const r = doc?.Datos_Extraidos;
+  const it = r?.items?.[n];
+  if (!it) return;
+  const k = r.items.slice(0, n).filter(x => x.material === it.material).length;
+  const asignaciones = (r.asignaciones_manuales || []).filter(a => !(a.material === it.material && a.k === k))
+    .concat({ material: it.material, k, id_linea: idLinea || '__ninguna__' });
+  try {
+    const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
+    doc.Datos_Extraidos = datos_extraidos;
+    _pintarRevisionPresupuesto();
+  } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); _pintarRevisionPresupuesto(); }
+}
+
+// Cambia la cantidad de la línea a la del presupuesto, y su unidad a la del
+// presupuesto si la trae: 1000 bolsas sueltas → 1 caja/s; 1 caja de
+// torniquete → 100 unidad (nunca «100 cajas», el error de 2026-12-07).
+async function _revpresCantidadLinea(idLinea, cant, unidadNueva, btn) {
+  const l = DATA.lineasPedido.find(x => x.ID_Linea === idLinea);
+  if (!l) return;
+  const u = unidadNueva || _unidadLineaPedido(l) || 'ud';
+  if (!confirm(`«${l.Material}»: la línea pasa de ${l.Cantidad_Pedida} ${_unidadLineaPedido(l) || ''} a ${cant} ${u}.\n\nEs lo que se pedirá, lo que se recibirá y lo que cuenta Contabilidad.`)) return;
+  if (btn) btn.disabled = true;
+  try {
+    const { linea } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'editar', id_linea: idLinea, cantidad_pedida: cant, ...(unidadNueva ? { unidad: unidadNueva } : {}) });
+    const i = DATA.lineasPedido.findIndex(x => x.ID_Linea === idLinea);
+    if (i !== -1 && linea) DATA.lineasPedido[i] = _lineaPedidoSbToObj(linea);
+    _revPresupuestoActual.cambiada = true;
+    _pintarRevisionPresupuesto();
+  } catch (e) { if (btn) btn.disabled = false; showToast(e.message || 'No se pudo cambiar la línea', 'error'); }
+}
+
+// Un renglón que no está en el pedido: se abre «Nueva línea» relleno con él.
+// La línea nueva se llama como el renglón, así que la revisión la empareja sola.
+function _revpresAnadirLinea(n) {
+  const { idDocumento, pedidoId } = _revPresupuestoActual || {};
+  const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
+  const it = doc?.Datos_Extraidos?.items?.[n];
+  if (!it) return;
+  closeModal('modal-revision-presupuesto');
+  openModalNuevaLinea(pedidoId);
+  setSourceLinea('libre', { reset: true });
+  sv('linea-material-libre', it.material);
+  _mostrarAvisoNoCat('linea', 'Se añadirá como material no catalogado.');
+  sv('linea-material-unidades', it.unidad || '');
+  sv('linea-cantidad', it.cantidad != null ? it.cantidad : '');
+  sv('linea-precio', it.precio_unitario != null ? it.precio_unitario : '');
+  sv('linea-obs', `No estaba en el pedido — viene en el presupuesto ${doc.Nombre_Archivo || ''}`.trim());
+}
+
+// «Es lo mismo» / «Está bien»: las cantidades cuadran aunque no lo parezca
+// (1 caja de torniquete = 100 gomas). Solo para esta revisión: no cambia nada.
+function _revpresEsLoMismo(i) {
+  const clave = _revPresupuestoActual?.claves?.[i];
+  if (clave == null) return;
+  _revPresupuestoActual.mismas.add(clave);
+  _pintarRevisionPresupuesto();
+}
+
+function cerrarRevisionPresupuesto() {
+  closeModal('modal-revision-presupuesto');
+  if (_revPresupuestoActual?.cambiada) { verDetallePedido(_revPresupuestoActual.pedidoId); renderContabilidad(); }
+}
+
+// Aprobar: los precios marcados pasan a sus líneas (y al histórico); el
+// pedido pasa a «Presupuesto aprobado» si aún no lo estaba, con el número del
+// presupuesto; y el documento queda marcado como aprobado.
+async function aprobarPresupuesto() {
+  const { idDocumento, pedidoId } = _revPresupuestoActual || {};
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
+  if (!p || !doc?.Datos_Extraidos) return;
+  // Una fila por grupo de líneas del mismo material: el precio va a todas.
+  const lineasBody = [];
+  document.querySelectorAll('#revpres-contenido .revpres-fila').forEach(tr => {
+    const ok = tr.querySelector('.revpres-ok');
+    const precio = parseFloat(tr.querySelector('.revpres-precio')?.value);
+    if (ok?.checked && precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
+      .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio }));
+  });
+  const r = doc.Datos_Extraidos;
+  const { lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
+  const avisos = [];
+  const nFaltan = filas.filter(f => f.estado === 'falta').length;
+  const nUnid = filas.filter(avisoUnidades).length;
+  const nSobran = lineaDe.filter(x => !x).length;
+  const nCaro = filas.filter(f => f.val?.nivel === 'muy-caro').length;
+  if (nFaltan) avisos.push(`${nFaltan} artículo(s) del pedido no están en el presupuesto`);
+  if (nSobran) avisos.push(`${nSobran} renglón(es) del presupuesto no son de ninguna línea`);
+  if (nUnid) avisos.push(`${nUnid} artículo(s) con otras cantidades o unidades`);
+  if (nCaro) avisos.push(`${nCaro} precio(s) un 20 % o más por encima de la última vez`);
+  const pasaEstado = ['Abierto', 'Presupuesto solicitado'].includes(p.Estado);
+  const que = [lineasBody.length ? `pasar ${lineasBody.length} precio(s) a sus líneas y al histórico` : '', pasaEstado ? 'marcar el pedido como «Presupuesto aprobado»' : ''].filter(Boolean).join(' y ');
+  if (!confirm(`${avisos.length ? `⚠ Quedan avisos:\n· ${avisos.join('\n· ')}\n\n` : ''}¿Aprobar el presupuesto${que ? ` y ${que}` : ''}?`)) return;
+  showLoading('Aprobando el presupuesto...');
+  try {
+    if (lineasBody.length) await callEdgeFunction('gestionar-linea-pedido', { accion: 'actualizar_precio', pedido: pedidoId, proveedor: p.Proveedor || '', lineas: lineasBody });
+    await callEdgeFunction('gestionar-pedido', { accion: 'marcar_presupuesto_aprobado', id_pedido: pedidoId, id_documento: idDocumento });
+    if (pasaEstado) await callEdgeFunction('gestionar-pedido', { accion: 'actualizar_estado', id_pedido: pedidoId, estado: 'Presupuesto aprobado', ...(r.numero_presupuesto ? { numero_presupuesto: r.numero_presupuesto } : {}) });
+    await loadAllData();
+    closeModal('modal-revision-presupuesto');
+    verDetallePedido(pedidoId);
+    renderPedidos(); renderContabilidad();
+    showToast(`Presupuesto aprobado${lineasBody.length ? `: ${lineasBody.length} precio(s) en sus líneas` : ''}`, 'success');
+  } catch (e) { showToast(e.message || 'No se pudo aprobar el presupuesto', 'error'); console.error(e); }
   hideLoading();
 }

@@ -47,6 +47,15 @@ const TREBELLO_URL = CENTRO.trebelloUrl || null;
 // nombre no conecta con nada.
 // El icono se elige con `icono:`: una palabra del catálogo (iconos.html lo enseña, con la
 // palabra exacta de cada uno) o un icono propio en config/. Ver js/iconos.js.
+// ── Presupuestos y facturas del proveedor (2026-12-07) ──────────────────
+// Los dos están en documentos_proveedor. El presupuesto se reconoce por su
+// carpeta, que decide el servidor al subirlo (subir-documento). Todo lo que
+// es de la FACTURA (hoja de pedido, Trebello, revisión de precios cobrados)
+// usa facturasProveedorDe(); nunca DATA.documentosProveedor a secas.
+function esPresupuestoDoc(d) { return String(d?.Path || '').startsWith('presupuestos-proveedor/'); }
+function facturasProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && !esPresupuestoDoc(d)); }
+function presupuestosProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && esPresupuestoDoc(d)); }
+
 // ── Precios e importes (2026-12-07) ─────────────────────────────────────
 // Como en las facturas: el precio unitario NUNCA se redondea (0,234 €;
 // 87,24 € / 36 escobillones); el único redondeo a céntimos es el del importe
