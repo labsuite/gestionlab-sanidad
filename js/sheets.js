@@ -433,6 +433,8 @@ function _historicoPrecioSbToObj(h) {
     Proveedor: h.proveedor || '',
     Fecha: h.fecha || '',
     Precio_Unitario: h.precio_unitario != null ? String(h.precio_unitario) : '',
+    // Cuánto traía cada envase en esa compra, verificado (2026-12-07)
+    Unidades_Por_Envase: h.unidades_por_envase != null ? Number(h.unidades_por_envase) : null,
   };
 }
 

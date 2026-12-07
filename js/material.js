@@ -751,16 +751,21 @@ function _bloqueComprasMaterial(mat) {
   const fmt = n => typeof fmtPrecioUnit === 'function' ? fmtPrecioUnit(n) : Number(n).toFixed(2);
   const fichaN = typeof _unidadesPorEnvaseDeMaterial === 'function' ? _unidadesPorEnvaseDeMaterial(mat.ID_Material) : null;
   const fichaU = 'ud';
+  const puedeCorregir = ['Administrador', 'Gestor'].includes(getUserRole());
   const filas = hist.slice(0, 12).map(h => {
     const precio = parseFloat(h.Precio_Unitario);
     const l = DATA.lineasPedido.find(x => x.ID_Linea === h.ID_Linea);
     const uLinea = l && typeof _unidadLineaPedido === 'function' ? (_unidadLineaPedido(l) || '') : '';
-    const deDoc = h.ID_Linea && typeof _unidadesSueltasDeLineaPasada === 'function' ? _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido) : null;
-    let trae = '', porUnidad = '';
-    if (deDoc > 1) { trae = `${deDoc} ud`; porUnidad = `${fmt(precio / deDoc)} €/ud`; }
-    else if (deDoc === 1) { trae = 'sueltas'; porUnidad = `${fmt(precio)} €/ud`; }
-    else if (fichaN > 0) { trae = `${String(fichaN).replace('.', ',')} ${_esc(fichaU)} <span title="Sin factura leída: según lo apuntado al inventariar (observaciones de la ficha)" style="color:var(--text-muted)">(según el inventario)</span>`; porUnidad = `${fmt(precio / fichaN)} €/${_esc(fichaU)}`; }
-    else trae = '<span style="color:var(--text-muted)">¿?</span>';
+    // Lo guardado en la compra (verificado) manda; si no, su factura leída;
+    // si no, como pista, lo apuntado al inventariar.
+    const guardado = h.Unidades_Por_Envase > 0 ? h.Unidades_Por_Envase : null;
+    const deDoc = guardado || (h.ID_Linea && typeof _unidadesSueltasDeLineaPasada === 'function' ? _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido) : null);
+    const n = deDoc || fichaN || null;
+    const pista = !deDoc && fichaN ? ` <span title="Sin factura leída: según lo apuntado al inventariar (observaciones de la ficha)" style="color:var(--text-muted)">(según el inventario)</span>` : '';
+    const porUnidad = n ? `${fmt(precio / n)} €/${_esc(fichaU)}` : '';
+    const trae = puedeCorregir
+      ? `<input type="number" min="1" step="any" value="${n ?? ''}" placeholder="¿?" title="Cuántas unidades traía cada envase en esta compra (1 = se compraron sueltas). Se guarda en la compra." style="width:64px;font-size:12px;padding:1px 4px" onchange="guardarEnvaseCompra('${_esc(h.ID_Historico)}', this.value).then(() => openModalHistorialMaterial('${_esc(mat.ID_Material)}'))"> ud${pista}`
+      : n ? `${n === 1 ? 'sueltas' : `${n} ud`}${pista}` : '<span style="color:var(--text-muted)">¿?</span>';
     return `<tr style="border-bottom:1px solid var(--border-light,#f0f0f0)">
       <td style="padding:5px 6px;color:var(--text-muted);white-space:nowrap">${formatDate(h.Fecha) || '—'}</td>
       <td style="padding:5px 6px">${_esc(h.Proveedor || '—')}</td>
@@ -775,7 +780,7 @@ function _bloqueComprasMaterial(mat) {
       <thead><tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px">Casa</th><th style="padding:4px 6px;text-align:right">Precio</th><th style="padding:4px 6px">Cada envase trae</th><th style="padding:4px 6px;text-align:right">Por unidad</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de lo apuntado al inventariar.</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que traía cada envase es de cada compra: lo guardado al aprobar el presupuesto o corregido aquí; si no, su factura leída; si no, lo apuntado al inventariar.</div>
   </div>`;
 }
 

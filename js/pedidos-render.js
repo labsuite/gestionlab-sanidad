@@ -2209,9 +2209,11 @@ function _referenciaPrecioLinea(linea, proveedor, pedidoId) {
   const envaseInventario = _unidadesPorEnvaseDeMaterial(idMat);
   const obj = h => {
     const precio = parseFloat(h.Precio_Unitario);
-    let factor = _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido), delInventario = false;
+    // Lo guardado en esa compra (verificado) manda; si no, su factura leída;
+    // si no, como pista, lo apuntado al inventariar.
+    let factor = h.Unidades_Por_Envase > 0 ? h.Unidades_Por_Envase : _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido), delInventario = false;
     if (factor == null && envaseInventario) { factor = envaseInventario; delInventario = true; }
-    return { precio, fecha: h.Fecha, proveedor: h.Proveedor, factor, delInventario, porSuelta: factor ? precio / factor : null };
+    return { idHistorico: h.ID_Historico, precio, fecha: h.Fecha, proveedor: h.Proveedor, factor, delInventario, porSuelta: factor ? precio / factor : null };
   };
   const porFecha = [...hist].sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
   const mismo = porFecha.find(h => norm(h.Proveedor) === norm(proveedor));
@@ -2288,7 +2290,6 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
     if (precioEscrito > 0) { f.precio = precioEscrito; f.precioEscrito = true; }
     const env = _revPresupuestoActual?.envases?.[clave] || {};
     f.ref = _referenciaPrecioLinea(ls[0], p?.Proveedor, pedidoId);
-    if (f.ref && env.antes > 0) f.ref = { ...f.ref, ref: { ...f.ref.ref, factor: env.antes, porSuelta: f.ref.ref.precio / env.antes, escrito: true } };
     // Unidades sueltas en cada unidad de la línea: si se saben aquí y en la
     // referencia, se compara por unidad suelta (cajas de 10 frente a 100).
     f.factor = env.aqui > 0 ? env.aqui : f.estado === 'sueltas' ? 1 : (f.estado === 'igual' && f.U ? f.U : null);
@@ -2381,10 +2382,10 @@ function _pintarRevisionPresupuesto() {
       const inEnv = (cual, v) => `<input type="number" min="1" step="1" value="${v ?? ''}" placeholder="?" style="width:58px;font-size:12px;padding:1px 4px" onchange="_revpresEnvase(${i}, '${cual}', this.value)">`;
       precio += `<div style="font-size:12px;color:var(--text-muted);margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center" title="Si la IA no lo ha leído bien, corrígelo: la comparación se recalcula por unidad suelta">
         <span>📦 Cada ${esc(u)} trae ${inEnv('aqui', f.factor)} unidades</span>
-        <span>· la vez anterior (${fmtPrecioUnit(rr.precio)} €${f.ref.mismaCasa ? '' : `, ${esc(rr.proveedor || 'otra casa')}`}), cada una traía ${inEnv('antes', rr.factor)}${rr.delInventario && !rr.escrito ? ' <em>(según la ficha del inventario)</em>' : ''}</span></div>`;
+        <span>· la vez anterior (${fmtPrecioUnit(rr.precio)} €${f.ref.mismaCasa ? '' : `, ${esc(rr.proveedor || 'otra casa')}`}), cada una traía ${inEnv('antes', rr.factor)}${rr.delInventario ? ' <em>(según lo apuntado al inventariar)</em>' : ''}</span></div>`;
     }
     const conPrecio = f.cuadra || f.precioEscrito;
-    return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
+    return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" data-envase="${f.factor > 0 ? f.factor : ''}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
       <td style="padding:8px 6px;vertical-align:top"><div style="font-weight:500;font-size:13px">${nombre}</div>
         <div style="font-size:12px;color:var(--text-muted)">pides ${pides}${l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(l.Precio_Unitario)} €` : ''}</div>
         ${renglones}${unidades}${precio}</td>

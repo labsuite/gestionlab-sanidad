@@ -170,7 +170,10 @@ async function completarRecepcion(supabaseAdmin: any, idLinea: string, cantRec: 
 // proveedor más barato). Lo usan «💶 Precios»/revisión de la factura
 // (actualizar_precio) y «Editar línea» (editar): antes, editar cambiaba el
 // precio de la línea y el histórico se quedaba con el viejo (2026-12-07).
-async function registrarPrecioHistorico(supabaseAdmin: any, linea: any, pedidoId: string, precio: number, proveedor: string | null) {
+// unidadesPorEnvase (opcional): cuánto traía cada envase en esta compra,
+// verificado (aprobar presupuesto). undefined = no se toca.
+async function registrarPrecioHistorico(supabaseAdmin: any, linea: any, pedidoId: string, precio: number, proveedor: string | null, unidadesPorEnvase?: number | null) {
+  const envase = unidadesPorEnvase !== undefined ? { unidades_por_envase: unidadesPorEnvase && unidadesPorEnvase > 0 ? unidadesPorEnvase : null } : {};
   const idLinea = linea.id_linea;
   const idMaterial = linea.id_material ?? await resolverIdMaterial(supabaseAdmin, linea.material);
   // Un precio por LÍNEA: volver a aplicar la misma factura (o corregir el
@@ -193,11 +196,11 @@ async function registrarPrecioHistorico(supabaseAdmin: any, linea: any, pedidoId
   }
   if (idHist) {
     await supabaseAdmin.from("historico_precio")
-      .update({ precio_unitario: precio, proveedor, id_linea: idLinea, id_material: idMaterial }).eq("id_historico", idHist);
+      .update({ precio_unitario: precio, proveedor, id_linea: idLinea, id_material: idMaterial, ...envase }).eq("id_historico", idHist);
   } else {
     await supabaseAdmin.from("historico_precio").insert({
       id_historico: genId("HP"), nombre_material: linea.material, id_material: idMaterial,
-      id_pedido: pedidoId, id_linea: idLinea, proveedor, fecha: hoy(), precio_unitario: precio,
+      id_pedido: pedidoId, id_linea: idLinea, proveedor, fecha: hoy(), precio_unitario: precio, ...envase,
     });
   }
 }
@@ -586,13 +589,30 @@ Deno.serve(async (req) => {
       if (!idLinea || !precio) continue;
       const { data: linea, error } = await supabaseAdmin.from("lineas_pedido").update({ precio_unitario: Number(precio) }).eq("id_linea", idLinea).select().single();
       if (error || !linea) continue;
-      await registrarPrecioHistorico(supabaseAdmin, linea, pedidoId, Number(precio), proveedor);
+      const env = l.unidades_por_envase === undefined ? undefined : (Number(l.unidades_por_envase) > 0 ? Number(l.unidades_por_envase) : null);
+      await registrarPrecioHistorico(supabaseAdmin, linea, pedidoId, Number(precio), proveedor, env);
       actualizadas.push(linea);
     }
     for (const idInt of new Set(actualizadas.map((l: any) => l.id_intervencion).filter(Boolean))) {
       await sincronizarCosteIntervencion(supabaseAdmin, idInt as string);
     }
     return jsonOk({ actualizadas });
+  }
+
+  // Cuánto traía cada envase en una compra ya registrada (2026-12-07): lo que
+  // Paloma corrige en la revisión del presupuesto o en las compras del
+  // historial del material. Vacío = no se sabe.
+  if (accion === "envase_historico") {
+    const idHist = String(body.id_historico || "").trim();
+    if (!idHist) return jsonError("id_historico es obligatorio", 400);
+    const n = Number(body.unidades_por_envase);
+    const valor = body.unidades_por_envase === "" || body.unidades_por_envase == null ? null : n;
+    if (valor !== null && !(valor > 0)) return jsonError("Las unidades por envase tienen que ser un número mayor que 0", 400);
+    const { data, error } = await supabaseAdmin.from("historico_precio")
+      .update({ unidades_por_envase: valor }).eq("id_historico", idHist).select().maybeSingle();
+    if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
+    if (!data) return jsonError("Esa compra no está en el histórico", 404);
+    return jsonOk({ historico: data });
   }
 
   return jsonError("accion no reconocida", 400);
