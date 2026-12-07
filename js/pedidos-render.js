@@ -825,6 +825,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   // las que no tienen renglón (guantes talla L: líneas de 15 y 5, la factura en
   // un renglón de 20; la IA solo empareja una y la otra se quedaba sin precio).
   const yaGrupo = new Set();
+  const cubiertasPorHermana = new Set(); // líneas sin renglón que cubre la fila de otra
   const grupoDeLinea = (idLinea) => {
     const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
     if (!linea) return null;
@@ -935,6 +936,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     // precio, si las cantidades del grupo cuadran con las de la factura.
     const cuadranHermanas = !!grupo && grupo.sinRenglon.length > 0 && Math.abs(grupo.cantPedida - grupo.cantFactura) < 0.001;
     const hermanas = cuadranHermanas ? grupo.sinRenglon : [];
+    hermanas.forEach(l => cubiertasPorHermana.add(l.ID_Linea));
     const hermanasSinPrecio = cuadranHermanas && hermanas.some(l => Math.abs((parseFloat(l.Precio_Unitario) || 0) - (precioPropuesto ?? NaN)) >= 0.005);
     const cantFactura = Number(itemFactura.cantidad);
     const marcado = tienePrecio && (!yaGuardado || noCuadra || hermanasSinPrecio);
@@ -1029,7 +1031,25 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   const avisoRespaldo = /lite/i.test(r.modelo_ia || '')
     ? `<div style="margin-bottom:10px;padding:8px 12px;border-radius:var(--radius-sm);background:#fef3c7;color:#92400e;font-size:12px">⚠ La IA principal estaba saturada y esta factura la ha leído el modelo de respaldo (${_escAttr(r.modelo_ia)}), más ligero. Revisa los precios con un poco más de cuidado, o vuelve a leerla 🔄 más tarde.</div>`
     : '';
-  cont.innerHTML = avisoRespaldo + tabla + sinMatch + cargoExtra + datosFactura;
+  // Líneas del pedido que no salen en esta factura (2026-12-07). Aviso, no
+  // error: pueden venir en otra factura, no haberse servido o haberse anulado.
+  // Si salen en otra factura leída del pedido, se dice cuál.
+  const otrasFacturas = DATA.documentosProveedor
+    .filter(d => d.Pedido === pedidoId && d.ID_Documento !== idDocumento && d.Datos_Extraidos)
+    .map(d => ({ nombre: d.Nombre_Archivo || 'otra factura', ids: new Set(_lineasDeRenglones(d.Datos_Extraidos, pedidoId)) }));
+  const lineasSinRenglon = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && !lineaDe.includes(l.ID_Linea) && !cubiertasPorHermana.has(l.ID_Linea));
+  const lineasFuera = lineasSinRenglon.length ? `<div style="margin-top:16px;padding:10px 14px;background:#fef3c7;color:#92400e;border-radius:var(--radius-sm);font-size:13px">
+    <div style="font-weight:600;margin-bottom:6px">📋 Líneas del pedido que no aparecen en esta factura (${lineasSinRenglon.length}):</div>
+    <div style="display:flex;flex-direction:column;gap:3px">
+      ${lineasSinRenglon.map(l => {
+        const otra = otrasFacturas.find(f => f.ids.has(l.ID_Linea));
+        const precio = parseFloat(l.Precio_Unitario);
+        return `<div>• ${_escAttr(l.Material || '')} <span style="color:var(--text-muted)">— pedido ${l.Cantidad_Pedida || '—'} · recibido ${l.Cantidad_Recibida || 0} · ${precio > 0 ? precio.toFixed(2) + ' €/ud' : 'sin precio'}${otra ? ` · ✓ está en ${_escAttr(otra.nombre)}` : ''}</span></div>`;
+      }).join('')}
+    </div>
+    <div style="font-size:11px;margin-top:8px">Puede que vengan en otra factura, que aún no se hayan servido o que se anularan. Si alguna sí está en esta factura con otro nombre, asígnala arriba en su renglón («¿asignar a una línea?»).</div>
+  </div>` : '';
+  cont.innerHTML = avisoRespaldo + tabla + sinMatch + lineasFuera + cargoExtra + datosFactura;
   _sumaSinMatchHoja();
   openModal('modal-revision-extraccion');
   _cargarVisorFactura(doc);
