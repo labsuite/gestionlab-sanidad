@@ -738,9 +738,10 @@ function _resumenAntiguedad(mat) {
 }
 
 // Compras del material (2026-12-07): fecha · casa · precio del envase · lo
-// que traía · precio por unidad. Lo que traía sale de la factura (o el
-// presupuesto) leída de esa compra; si no, de la ficha («Cada envase trae…»,
-// o «caja de 10» en las observaciones). Precios sin IVA.
+// que traía · precio por unidad. Lo que traía es de CADA compra (una vez
+// cajas de 10, otra de 100): sale de su factura (o presupuesto) leída; si
+// no, como pista, de lo apuntado al inventariar («caja de 10» en las
+// observaciones), marcado como tal. Precios sin IVA.
 function _bloqueComprasMaterial(mat) {
   const norm = s => (s || '').normalize('NFC').trim().toLowerCase();
   let hist = (DATA.historicoPrecio || []).filter(h => h.ID_Material === mat.ID_Material && parseFloat(h.Precio_Unitario) > 0);
@@ -748,8 +749,8 @@ function _bloqueComprasMaterial(mat) {
   if (!hist.length) return '';
   hist = [...hist].sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
   const fmt = n => typeof fmtPrecioUnit === 'function' ? fmtPrecioUnit(n) : Number(n).toFixed(2);
-  const fichaN = mat.Contenido_Envase > 0 ? mat.Contenido_Envase : (typeof _unidadesPorEnvaseDeMaterial === 'function' ? _unidadesPorEnvaseDeMaterial(mat.ID_Material) : null);
-  const fichaU = mat.Contenido_Envase > 0 ? (mat.Contenido_Unidad || 'ud') : 'ud';
+  const fichaN = typeof _unidadesPorEnvaseDeMaterial === 'function' ? _unidadesPorEnvaseDeMaterial(mat.ID_Material) : null;
+  const fichaU = 'ud';
   const filas = hist.slice(0, 12).map(h => {
     const precio = parseFloat(h.Precio_Unitario);
     const l = DATA.lineasPedido.find(x => x.ID_Linea === h.ID_Linea);
@@ -758,7 +759,7 @@ function _bloqueComprasMaterial(mat) {
     let trae = '', porUnidad = '';
     if (deDoc > 1) { trae = `${deDoc} ud`; porUnidad = `${fmt(precio / deDoc)} €/ud`; }
     else if (deDoc === 1) { trae = 'sueltas'; porUnidad = `${fmt(precio)} €/ud`; }
-    else if (fichaN > 0) { trae = `${String(fichaN).replace('.', ',')} ${_esc(fichaU)} <span title="Sin factura leída: según la ficha del material" style="color:var(--text-muted)">(ficha)</span>`; porUnidad = `${fmt(precio / fichaN)} €/${_esc(fichaU)}`; }
+    else if (fichaN > 0) { trae = `${String(fichaN).replace('.', ',')} ${_esc(fichaU)} <span title="Sin factura leída: según lo apuntado al inventariar (observaciones de la ficha)" style="color:var(--text-muted)">(según el inventario)</span>`; porUnidad = `${fmt(precio / fichaN)} €/${_esc(fichaU)}`; }
     else trae = '<span style="color:var(--text-muted)">¿?</span>';
     return `<tr style="border-bottom:1px solid var(--border-light,#f0f0f0)">
       <td style="padding:5px 6px;color:var(--text-muted);white-space:nowrap">${formatDate(h.Fecha) || '—'}</td>
@@ -774,7 +775,7 @@ function _bloqueComprasMaterial(mat) {
       <thead><tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px">Casa</th><th style="padding:4px 6px;text-align:right">Precio</th><th style="padding:4px 6px">Cada envase trae</th><th style="padding:4px 6px;text-align:right">Por unidad</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de la ficha del material (✏️).</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de lo apuntado al inventariar.</div>
   </div>`;
 }
 
@@ -1113,7 +1114,6 @@ function openModalMaterial() {
   sv('mat-categoria', ''); sv('mat-stock', '0'); sv('mat-minimo', '0'); sv('mat-optimo', '0'); sv('mat-proveedor', '');
   const comunChkNuevo = document.getElementById('mat-comun'); if (comunChkNuevo) comunChkNuevo.checked = false;
   const reutChkNuevo = document.getElementById('mat-reutilizable'); if (reutChkNuevo) reutChkNuevo.checked = false;
-  sv('mat-contenido-envase', ''); sv('mat-contenido-unidad', 'ud');
   clearUbicacionMat();
   const sel = document.getElementById('mat-proveedor');
   if (sel) sel.innerHTML = '<option value="">Seleccionar...</option>' + DATA.proveedores.filter(p => p.Activo !== 'FALSE').map(p => `<option value="${p.Nombre_Proveedor}">${p.Nombre_Proveedor}</option>`).join('');
@@ -1187,7 +1187,6 @@ function editMaterial(idx) {
   pintarCamposPropios('material', m.Extra);   // campos propios del centro (js/configuracion.js)
   const comunChk = document.getElementById('mat-comun'); if (comunChk) comunChk.checked = m.Material_Comun === true;
   const reutChk = document.getElementById('mat-reutilizable'); if (reutChk) reutChk.checked = m.Reutilizable === true;
-  sv('mat-contenido-envase', m.Contenido_Envase ?? ''); sv('mat-contenido-unidad', m.Contenido_Unidad || 'ud');
   if (m.Ubicacion) {
     document.getElementById('mat-ubicacion').value = m.Ubicacion;
   }
@@ -1544,7 +1543,6 @@ async function guardarMaterial() {
       observaciones: v('mat-observaciones'), gestion_automatica: gestionAuto, lotes: lotesBody,
       material_comun: !!document.getElementById('mat-comun')?.checked,
       reutilizable: !!document.getElementById('mat-reutilizable')?.checked,
-      contenido_envase: v('mat-contenido-envase'), contenido_unidad: v('mat-contenido-unidad') || 'ud',
       extra: leerCamposPropios('material', esEdicion ? DATA.material[editingRow.rowIndex]?.Extra : {}),
     });
 
