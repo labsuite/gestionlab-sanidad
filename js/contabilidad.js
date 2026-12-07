@@ -29,16 +29,16 @@ function abrirModalPrecios(pedidoId) {
     const precioAct  = parseFloat(l.Precio_Unitario) || 0;
     const cantNum    = parseFloat(l.Cantidad_Pedida)  || 0;
     const hint = hist.count > 0
-      ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px">Último: ${hist.ultimoPrecio.toFixed(2)} € · Media: ${hist.media.toFixed(2)} € (${hist.count} registros)</div>`
+      ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px">Último: ${fmtPrecioUnit(hist.ultimoPrecio)} € · Media: ${fmtPrecioUnit(hist.media)} € (${hist.count} registros)</div>`
       : '';
     const warnId = `warn-precio-${i}`;
     return `<tr>
       <td style="font-size:13px;font-weight:500;padding:8px 6px">${l.Material}</td>
       <td style="text-align:center;font-size:13px;padding:8px 6px">${l.Cantidad_Pedida}</td>
       <td style="padding:8px 6px">
-        <input type="number" min="0" step="0.01" class="precio-input"
+        <input type="number" min="0" step="any" class="precio-input"
           data-linea-id="${l.ID_Linea}" data-cant="${cantNum}" data-media="${hist.media.toFixed(4)}"
-          value="${precioAct > 0 ? precioAct.toFixed(2) : ''}"
+          value="${precioAct > 0 ? precioAct : ''}"
           placeholder="${hist.count > 0 ? hist.ultimoPrecio.toFixed(2) : '0.00'}"
           oninput="calcTotalesPrecios(this, ${i})"
           style="width:90px;text-align:right;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
@@ -61,8 +61,9 @@ function calcTotalesPrecios(inputEl, idx) {
   inputs.forEach((inp, i) => {
     const precio = parseFloat(inp.value) || 0;
     const cant   = parseFloat(inp.dataset.cant) || 0;
-    const totalConIVA = precio * cant * 1.21;
-    subtotal += precio * cant;
+    const importe = importeRenglon(precio, cant); // a céntimos por fila, como en la factura
+    const totalConIVA = importe * 1.21;
+    subtotal += importe;
     const el = document.getElementById('total-linea-' + i);
     if (el) el.textContent = totalConIVA > 0 ? totalConIVA.toFixed(2) + ' \u20AC' : '\u2014';
     // Aviso 10% sobre la media
@@ -205,7 +206,7 @@ function _renderContabilidadConAnio(anio) {
     resumen[ciclo][modulo].pedidos.push({ id: p.ID_Pedido, nombre: p.Nombre_Lista, subtotal, comun });
   };
   const importeLineas = ls => ls.reduce((sum, l) =>
-    sum + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
+    sum + importeRenglon(l.Precio_Unitario, l.Cantidad_Pedida), 0);
   for (const p of pedidosAnio) {
     const lineasP = DATA.lineasPedido.filter(l => l.Pedido === p.ID_Pedido);
     const comunes = lineasP.filter(lineaEsComun); // las de servicio/equipo nunca son comunes

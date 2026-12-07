@@ -241,6 +241,12 @@ const ESQUEMA_MATCHING = {
 // el tamaño del envase antes de aplicarlo. Si no encaja ninguna de las dos
 // con margen de error, no se toca nada (mejor dejarlo para revisión manual
 // que ajustar con una suposición sin base).
+// Precios sin redondear a céntimos (2026-12-07): solo se quita el ruido de
+// coma flotante (6 decimales). 32,40 € / 1000 bolsas = 0,0324, no 0,03.
+function sinRuido(n: number): number {
+  return Math.round(n * 1e6) / 1e6;
+}
+
 function ajustarPrecioPorEnvase(
   cantidadPedida: number | null,
   cantidadEnvasesFacturados: number | null,
@@ -254,7 +260,7 @@ function ajustarPrecioPorEnvase(
   const pedidoEnEnvases = Math.abs(cantidadPedida - cantidadEnvasesFacturados) < TOL;
   const pedidoEnUnidadSuelta = Math.abs(cantidadPedida - cantidadEnvasesFacturados * unidadesPorEnvase) < TOL;
   if (pedidoEnUnidadSuelta && !pedidoEnEnvases) {
-    return { precio: Math.round((precioUnitario / unidadesPorEnvase) * 100) / 100, ajustadoPorEnvase: true };
+    return { precio: sinRuido(precioUnitario / unidadesPorEnvase), ajustadoPorEnvase: true };
   }
   return { precio: precioUnitario, ajustadoPorEnvase: false };
 }
@@ -298,7 +304,7 @@ function resolverMatches(
     // entre albaranes, no porque se espere que difieran de verdad.
     const precios = itemsDeLinea.filter((it) => it.precio_unitario != null).map((it) => it.precio_unitario);
     const precioEnvase = precios.length
-      ? Math.round((precios.reduce((suma, p) => suma + p, 0) / precios.length) * 100) / 100
+      ? sinRuido(precios.reduce((suma, p) => suma + p, 0) / precios.length)
       : null;
     const unidad = itemsDeLinea.find((it) => it.unidad)?.unidad || "";
     const unidades_por_envase = itemsDeLinea.find((it) => it.unidades_por_envase != null)?.unidades_por_envase ?? null;
@@ -377,20 +383,15 @@ Deno.serve(async (req) => {
     return jsonError(`Error extrayendo el documento: ${(e as Error).message}`, 502);
   }
 
-  // La factura a veces imprime el precio unitario con 3 decimales. El
-  // importe que se cobra es precio × cantidad redondeado a céntimos:
-  //   44,745 × 1 → 44,75 €: se puede redondear el precio (2026-08-20).
-  //   0,234 × 100 → 23,40 €: NO; con 0,23 la hoja salía 0,40 € por debajo de
-  //   la factura (2026-12-07). La hoja tiene que sumar lo mismo que la factura.
-  // Solo se redondea a 2 si el importe del renglón no cambia.
-  const items = (Array.isArray(extraido.items) ? extraido.items : []).map((it) => {
-    if (it.precio_unitario == null) return { ...it, precio_unitario: null };
-    const p = Number(it.precio_unitario);
-    const q = it.cantidad != null ? Number(it.cantidad) : 1;
-    const p2 = Math.round(p * 100) / 100;
-    const mismoImporte = Math.abs(p2 * q - p * q) < 0.006;
-    return { ...it, precio_unitario: mismoImporte ? p2 : Math.round(p * 10000) / 10000 };
-  });
+  // El precio unitario se guarda TAL CUAL lo imprime la factura (0,234 €):
+  // como en las facturas, el único redondeo a céntimos es el del importe de
+  // cada renglón (precio × cantidad), y lo hace quien suma (importeRenglon en
+  // js/config.js). Redondearlo aquí a 2 decimales dejaba la hoja 0,40 € por
+  // debajo de la factura (torniquete 0,234 × 100, 2026-12-07).
+  const items = (Array.isArray(extraido.items) ? extraido.items : []).map((it) => ({
+    ...it,
+    precio_unitario: it.precio_unitario != null ? sinRuido(Number(it.precio_unitario)) : null,
+  }));
 
   let matches: any[] = [];
   let sinMatch = items;

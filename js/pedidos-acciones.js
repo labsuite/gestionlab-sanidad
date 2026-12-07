@@ -773,7 +773,7 @@ function _abrirEditorConceptos(modo, pedidoId, lineaId, titulo, subtitulo, conce
 }
 
 function _importeLineas(lineas) {
-  return lineas.reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
+  return lineas.reduce((s, l) => s + importeRenglon(l.Precio_Unitario, l.Cantidad_Pedida), 0);
 }
 
 function openModalConceptoFactura(lineaId, pedidoId) {
@@ -886,7 +886,7 @@ function _pintarConceptosFactura() {
       <div style="display:grid;grid-template-columns:1fr 64px 84px 28px;gap:6px;align-items:center">
         <input type="text" placeholder="Texto de la factura" value="${_escAttr(c.concepto || '')}" oninput="_concFacTemp[${i}].concepto=this.value">
         <input type="number" min="0" step="any" placeholder="Cant." value="${c.cantidad ?? ''}" oninput="_concFacTemp[${i}].cantidad=this.value===''?null:Number(this.value);_sumaConceptosFactura()">
-        <input type="number" min="0" step="0.01" placeholder="€/ud" value="${c.precio_unitario ?? ''}" oninput="_concFacTemp[${i}].precio_unitario=this.value===''?null:Number(this.value);_sumaConceptosFactura();_concFacPintarEstado(${i})">
+        <input type="number" min="0" step="any" placeholder="€/ud" value="${c.precio_unitario ?? ''}" oninput="_concFacTemp[${i}].precio_unitario=this.value===''?null:Number(this.value);_sumaConceptosFactura();_concFacPintarEstado(${i})">
         <button class="icon-btn danger" title="Quitar" onclick="_concFacTemp.splice(${i},1);_pintarConceptosFactura()">✕</button>
       </div>${campoMaterial}
     </div>`;
@@ -926,7 +926,7 @@ function _sumaConceptosFactura() {
   const el = document.getElementById('concfac-suma');
   const conCifras = _concFacTemp.filter(c => c.precio_unitario != null);
   if (!conCifras.length) { el.textContent = ''; return; }
-  const suma = conCifras.reduce((s, c) => s + c.precio_unitario * (c.cantidad != null ? c.cantidad : 1), 0);
+  const suma = conCifras.reduce((s, c) => s + importeRenglon(c.precio_unitario, c.cantidad != null ? c.cantidad : 1), 0);
   const modo = v('concfac-modo');
   const lineas = modo === 'pedido'
     ? DATA.lineasPedido.filter(x => x.Pedido === v('concfac-pedido-id'))
