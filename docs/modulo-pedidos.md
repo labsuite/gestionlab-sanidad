@@ -613,6 +613,9 @@ Las casas comerciales no siempre usan el link, así que **Gestión sube el presu
 desde la ficha** («1 · Documentación del proveedor»: «📑 Subir presupuesto», «📎 Subir factura»).
 `subir-documento` (tipos `presupuesto_proveedor` / `factura_proveedor`, Admin/Gestor) guarda el
 archivo y crea su fila en `documentos_proveedor`; con IA se lee al momento.
+Además, dos zonas («📑 Presupuesto» / «📎 Factura») para **pegar (clic + Ctrl+V) o arrastrar** el
+adjunto desde Outlook sin descargarlo (`pegarDocumentoProveedor` / `soltarDocumentoProveedor`). Si
+llega sin tipo o como genérico, manda la extensión.
 
 - ⚠ **Presupuesto y factura están en la misma tabla.** El presupuesto se reconoce por su carpeta,
   `presupuestos-proveedor/<id_pedido>/…` (la decide el servidor; no hay columna `tipo`, así que no

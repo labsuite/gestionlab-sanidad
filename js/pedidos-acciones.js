@@ -1685,10 +1685,30 @@ function elegirDocumentoProveedor(pedidoId, tipo) {
   inp.click();
 }
 
+// Pegar (Ctrl+V) o arrastrar el adjunto desde Outlook a su zona de la ficha
+// (2026-12-07): sin descargarlo antes. Un archivo cada vez.
+function _archivoDe(lista) { return Array.from(lista || []).find(f => f && f.size > 0) || null; }
+function pegarDocumentoProveedor(ev, pedidoId, tipo) {
+  const file = _archivoDe(ev.clipboardData?.files)
+    || _archivoDe(Array.from(ev.clipboardData?.items || []).filter(i => i.kind === 'file').map(i => i.getAsFile()));
+  ev.preventDefault();
+  if (!file) { showToast('En el portapapeles no hay ningún archivo. En Outlook: clic derecho en el adjunto → Copiar, y vuelve a pegar aquí. Si no funciona, arrástralo hasta aquí.', 'info'); return; }
+  subirDocumentoProveedor(pedidoId, tipo, file);
+}
+function soltarDocumentoProveedor(ev, pedidoId, tipo) {
+  ev.preventDefault();
+  ev.currentTarget?.classList.remove('encima');
+  const file = _archivoDe(ev.dataTransfer?.files);
+  if (!file) { showToast('No ha llegado ningún archivo. Si arrastras desde Outlook, suelta el adjunto (no el correo).', 'info'); return; }
+  subirDocumentoProveedor(pedidoId, tipo, file);
+}
+
 async function subirDocumentoProveedor(pedidoId, tipo, file) {
   const nombre = tipo === 'presupuesto' ? 'el presupuesto' : 'la factura';
   if (file.size > 10 * 1024 * 1024) { showToast(`El archivo pesa ${(file.size / 1048576).toFixed(1)} MB; el máximo es 10 MB`, 'error'); return; }
-  const tipoMime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : '');
+  // Pegado o arrastrado desde Outlook a veces llega sin tipo: se mira la extensión.
+  const porExtension = ({ pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' })[String(file.name).split('.').pop().toLowerCase()];
+  const tipoMime = ['application/pdf', 'image/jpeg', 'image/png'].includes(file.type) ? file.type : (porExtension || file.type || '');
   if (!['application/pdf', 'image/jpeg', 'image/png'].includes(tipoMime)) { showToast('Tiene que ser un PDF o una foto (JPEG o PNG)', 'error'); return; }
   showLoading(`Subiendo ${nombre}...`);
   let documento;
