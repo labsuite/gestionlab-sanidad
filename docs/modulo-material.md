@@ -148,8 +148,9 @@ se envía.** Tarea INV-2 de la Ayuda.
 
 Dato **informativo**, para las cuentas: `material.contenido_envase` (número > 0 o null) y
 `material.contenido_unidad` (`ud`, `mL`, `L`, `g`, `kg`, `mg`, `µL`), migración
-`20261207150000_material_contenido_envase.sql`. En la ficha, plegado en «Más datos (para comparar
-precios)»: «Cada envase trae [N] [unidad]». `gestionar-material` solo lo toca si llega.
+`20261207150000_material_contenido_envase.sql` (aplicada a la base real el 7/12, con el visto bueno
+de Paloma). En la ficha, a la vista (Paloma: ya hay que pulsar ✏️ para llegar, sin desplegable):
+«Cada envase trae [N] [unidad]». `gestionar-material` solo lo toca si llega.
 
 - **No es un bote ni una ubicación** (Paloma): dos bolsas con distinto contenido en el mismo sitio
   siguen siendo el mismo bote. Para eso está `unidad_lote`; esto no lo sustituye.
@@ -157,7 +158,7 @@ precios)»: «Cada envase trae [N] [unidad]». `gestionar-material` solo lo toca
   renglón, `_unidadesSueltasDeLineaPasada`); la ficha es lo habitual, para cuando no hay factura.
   Sin el campo, también se lee «caja de 10», «500 uds por bolsa» o «c/100 uds» de la unidad o las
   observaciones (`_unidadesPorEnvaseDeMaterial`, en `js/pedidos-render.js`).
-- **Dónde se ve:** en el historial del material (🕐), plegado, «🧾 Compras y precio por unidad»
+- **Dónde se ve:** en el historial del material (🕐), a la vista, «🧾 Compras y precio por unidad»
   (`_bloqueComprasMaterial`): fecha · casa · precio del envase · cada envase trae · precio por
   unidad, sin IVA. Y en la revisión del presupuesto, para comparar por unidad suelta (ver
   `docs/modulo-pedidos.md`). En la tabla del inventario no sale, a propósito.
