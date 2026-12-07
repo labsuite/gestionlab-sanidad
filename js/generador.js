@@ -241,13 +241,15 @@ async function generarHojaPedido() {
     // disolventes), la hoja imprime ESOS en lugar de la línea. Sin cifras
     // propias, un concepto único hereda cantidad y precio de la línea.
     const fmtEur = n => n > 0 ? n.toFixed(2) + ' €' : '';
+    // Precio unitario: con 3 decimales si la factura los trae (0,234 €).
+    const fmtPrecio = n => n > 0 ? (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6 ? n.toFixed(3) : n.toFixed(2)) + ' €' : '';
     // Si la factura sustituye a todo el pedido (p.Hoja_Factura), la hoja lleva
     // esos artículos y no las líneas.
     const hojaFactura = p.Hoja_Factura || [];
     const lineasConPrecios = hojaFactura.length ? hojaFactura.map(c => {
       const cant   = c.cantidad != null ? Number(c.cantidad) : 1;
       const precio = c.precio_unitario != null ? Number(c.precio_unitario) : 0;
-      return { concepto: c.concepto, cantidad: String(cant), precio: fmtEur(precio), total: fmtEur(precio * cant), importe: precio * cant, precioNum: precio };
+      return { concepto: c.concepto, cantidad: String(cant), precio: fmtPrecio(precio), total: fmtEur(precio * cant), importe: precio * cant, precioNum: precio };
     }) : lineas.flatMap(l => {
       const precioLinea = parseFloat(l.Precio_Unitario) || 0;
       const cantLinea   = parseFloat(l.Cantidad_Pedida) || 0;
@@ -257,7 +259,7 @@ async function generarHojaPedido() {
         return conceptos.map(c => {
           const cant   = c.cantidad != null ? Number(c.cantidad) : (uno ? cantLinea : 1);
           const precio = c.precio_unitario != null ? Number(c.precio_unitario) : (uno ? precioLinea : 0);
-          return { concepto: c.concepto, cantidad: c.cantidad != null || uno ? String(cant) : '', precio: fmtEur(precio), total: fmtEur(precio * cant), importe: precio * cant, precioNum: precio };
+          return { concepto: c.concepto, cantidad: c.cantidad != null || uno ? String(cant) : '', precio: fmtPrecio(precio), total: fmtEur(precio * cant), importe: precio * cant, precioNum: precio };
         });
       }
       const mat = DATA.material.find(m => m.Nombre === l.Material || l.Material.startsWith(m.Nombre));
@@ -271,7 +273,7 @@ async function generarHojaPedido() {
         }
       }
       const concepto = unidad ? l.Material + ', ' + unidad : l.Material;
-      return [{ concepto, cantidad: l.Cantidad_Pedida, precio: fmtEur(precioLinea), total: fmtEur(precioLinea * cantLinea), importe: precioLinea * cantLinea, precioNum: precioLinea }];
+      return [{ concepto, cantidad: l.Cantidad_Pedida, precio: fmtPrecio(precioLinea), total: fmtEur(precioLinea * cantLinea), importe: precioLinea * cantLinea, precioNum: precioLinea }];
     });
 
     // ── Gasto extra (transporte, tasas...) — se añade como línea más, entra en la base del IVA ──

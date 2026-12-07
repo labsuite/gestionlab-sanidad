@@ -52,6 +52,8 @@ Regla de Paloma: la hoja de pedido lleva **exactamente** lo que dice la factura 
 - La suma de la hoja se compara con **la factura leída**, no con las líneas (`_comparaConReferenciaHoja`).
 - El material común **nunca va en hoja aparte** (ver «Material común del departamento»): un pedido, una hoja, una factura. Solo cuenta aparte en Contabilidad, que sale de las líneas.
 
+- **Precios con 3 decimales** (2026-12-07): `leer-documento-proveedor` solo redondea el precio unitario a 2 decimales si el importe del renglón no cambia (44,745 × 1 → 44,75). Si cambia (torniquete 0,234 × 100 = 23,40 €; con 0,23 salían 23,00 €), guarda el precio tal cual. La hoja Word lo imprime con 3 decimales (`fmtPrecio`).
+
 ### 1. La factura sustituye a TODO el pedido → `pedidos.hoja_factura`
 Caso real (PED0LWDM51): una línea «Reparación» de 716 € que el proveedor factura como varios artículos que suman exactamente eso.
 - Columna `pedidos.hoja_factura` (jsonb, lista de `{concepto, cantidad, unidad, precio_unitario}`; null = la hoja usa las líneas). Cliente: `Hoja_Factura` en `_pedidoSbToObj`. Servidor: `gestionar-pedido` acción `hoja_factura`.
