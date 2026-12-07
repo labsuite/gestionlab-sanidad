@@ -166,6 +166,42 @@ async function completarRecepcion(supabaseAdmin: any, idLinea: string, cantRec: 
   return { linea: lineaActualizada };
 }
 
+// El precio de una línea en historico_precio (precio medio del material y
+// proveedor más barato). Lo usan «💶 Precios»/revisión de la factura
+// (actualizar_precio) y «Editar línea» (editar): antes, editar cambiaba el
+// precio de la línea y el histórico se quedaba con el viejo (2026-12-07).
+async function registrarPrecioHistorico(supabaseAdmin: any, linea: any, pedidoId: string, precio: number, proveedor: string | null) {
+  const idLinea = linea.id_linea;
+  const idMaterial = linea.id_material ?? await resolverIdMaterial(supabaseAdmin, linea.material);
+  // Un precio por LÍNEA: volver a aplicar la misma factura (o corregir el
+  // precio) actualiza su fila en vez de añadir otra — antes se duplicaba y
+  // el «(n=…)» del precio medio salía inflado (PED-MVA66C, 2026-11-23). Por
+  // línea y no por material: dos líneas del mismo material pueden ser una
+  // ampliación con otro precio. La fecha original se conserva.
+  const { data: suya } = await supabaseAdmin.from("historico_precio").select("id_historico")
+    .eq("id_pedido", pedidoId).eq("id_linea", idLinea).limit(1);
+  let idHist = suya?.[0]?.id_historico;
+  if (!idHist) {
+    // Filas de antes de existir id_linea: se adopta una del mismo material
+    // en este pedido que no sea de otra línea (ni de la hoja de la factura).
+    const { data: ped } = await supabaseAdmin.from("pedidos").select("hoja_factura").eq("id_pedido", pedidoId).maybeSingle();
+    const deHoja = new Set((Array.isArray(ped?.hoja_factura) ? ped.hoja_factura : []).map((c: any) => c?.id_historico).filter(Boolean));
+    let q = supabaseAdmin.from("historico_precio").select("id_historico").eq("id_pedido", pedidoId).is("id_linea", null);
+    q = idMaterial ? q.eq("id_material", idMaterial) : q.is("id_material", null).eq("nombre_material", linea.material);
+    const { data: antiguas } = await q;
+    idHist = (antiguas || []).map((h: any) => h.id_historico).find((id: string) => !deHoja.has(id));
+  }
+  if (idHist) {
+    await supabaseAdmin.from("historico_precio")
+      .update({ precio_unitario: precio, proveedor, id_linea: idLinea, id_material: idMaterial }).eq("id_historico", idHist);
+  } else {
+    await supabaseAdmin.from("historico_precio").insert({
+      id_historico: genId("HP"), nombre_material: linea.material, id_material: idMaterial,
+      id_pedido: pedidoId, id_linea: idLinea, proveedor, fecha: hoy(), precio_unitario: precio,
+    });
+  }
+}
+
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
@@ -396,6 +432,18 @@ Deno.serve(async (req) => {
     const { data, error } = await supabaseAdmin.from("lineas_pedido").update(datos).eq("id_linea", idLinea).select().single();
     if (error) return jsonError(`No se pudo guardar: ${error.message}`, 400);
 
+    // Precio cambiado a mano: el histórico, igual que desde 💶 Precios. Sin
+    // precio, la fila de esta línea sale del histórico.
+    const precioAntes = linea.precio_unitario == null ? null : Number(linea.precio_unitario);
+    if ("precio_unitario" in datos && datos.precio_unitario !== precioAntes) {
+      if (datos.precio_unitario == null || !(Number(datos.precio_unitario) > 0)) {
+        await supabaseAdmin.from("historico_precio").delete().eq("id_pedido", linea.pedido).eq("id_linea", idLinea);
+      } else {
+        const { data: ped } = await supabaseAdmin.from("pedidos").select("proveedor").eq("id_pedido", linea.pedido).maybeSingle();
+        await registrarPrecioHistorico(supabaseAdmin, data, linea.pedido, Number(datos.precio_unitario), ped?.proveedor || null);
+      }
+    }
+
     // La solicitud de origen se renombra igual: así quien la pidió ve el
     // nombre corregido y la recepción la sigue encontrando por nombre.
     let solicitud = null;
@@ -538,34 +586,7 @@ Deno.serve(async (req) => {
       if (!idLinea || !precio) continue;
       const { data: linea, error } = await supabaseAdmin.from("lineas_pedido").update({ precio_unitario: Number(precio) }).eq("id_linea", idLinea).select().single();
       if (error || !linea) continue;
-      const idMaterial = linea.id_material ?? await resolverIdMaterial(supabaseAdmin, linea.material);
-      // Un precio por LÍNEA: volver a aplicar la misma factura (o corregir el
-      // precio) actualiza su fila en vez de añadir otra — antes se duplicaba y
-      // el «(n=…)» del precio medio salía inflado (PED-MVA66C, 2026-11-23). Por
-      // línea y no por material: dos líneas del mismo material pueden ser una
-      // ampliación con otro precio. La fecha original se conserva.
-      const { data: suya } = await supabaseAdmin.from("historico_precio").select("id_historico")
-        .eq("id_pedido", pedidoId).eq("id_linea", idLinea).limit(1);
-      let idHist = suya?.[0]?.id_historico;
-      if (!idHist) {
-        // Filas de antes de existir id_linea: se adopta una del mismo material
-        // en este pedido que no sea de otra línea (ni de la hoja de la factura).
-        const { data: ped } = await supabaseAdmin.from("pedidos").select("hoja_factura").eq("id_pedido", pedidoId).maybeSingle();
-        const deHoja = new Set((Array.isArray(ped?.hoja_factura) ? ped.hoja_factura : []).map((c: any) => c?.id_historico).filter(Boolean));
-        let q = supabaseAdmin.from("historico_precio").select("id_historico").eq("id_pedido", pedidoId).is("id_linea", null);
-        q = idMaterial ? q.eq("id_material", idMaterial) : q.is("id_material", null).eq("nombre_material", linea.material);
-        const { data: antiguas } = await q;
-        idHist = (antiguas || []).map((h: any) => h.id_historico).find((id: string) => !deHoja.has(id));
-      }
-      if (idHist) {
-        await supabaseAdmin.from("historico_precio")
-          .update({ precio_unitario: Number(precio), proveedor, id_linea: idLinea, id_material: idMaterial }).eq("id_historico", idHist);
-      } else {
-        await supabaseAdmin.from("historico_precio").insert({
-          id_historico: genId("HP"), nombre_material: linea.material, id_material: idMaterial,
-          id_pedido: pedidoId, id_linea: idLinea, proveedor, fecha: hoy(), precio_unitario: Number(precio),
-        });
-      }
+      await registrarPrecioHistorico(supabaseAdmin, linea, pedidoId, Number(precio), proveedor);
       actualizadas.push(linea);
     }
     for (const idInt of new Set(actualizadas.map((l: any) => l.id_intervencion).filter(Boolean))) {
