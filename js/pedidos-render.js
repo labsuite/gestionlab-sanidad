@@ -706,8 +706,21 @@ function _lineaQueYaIncluye(item, pedidoId, r) {
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
   const porTexto = lineas.find(l => (l.Conceptos_Factura || []).some(c => parecido(c.concepto, item.material)));
   if (porTexto) return porTexto;
+  // Líneas a las que la IA no asignó ningún artículo: la creada con «+ Añadir
+  // línea nueva» o una que la IA no reconoció. Si una de ellas se llama como el
+  // artículo, o tiene guardado justo su precio, es la suya (2026-12-07:
+  // Tartrazina añadida desde la factura y asignada a mano seguía en rojo,
+  // porque la regla de la suma de abajo necesita un precio leído en esa línea).
+  const emparejadas = new Set((r.matches || []).map(m => m.id_linea));
+  const libres = lineas.filter(l => !emparejadas.has(l.ID_Linea));
+  const porNombre = libres.find(l => parecido(l.Material, item.material));
+  if (porNombre) return porNombre;
   const precioItem = Number(item.precio_unitario);
   if (!(precioItem > 0)) return null;
+  // Por precio solo si ningún otro artículo sin pareja cuesta lo mismo.
+  const mismoPrecio = (r.sin_match || []).filter(s => Math.abs(Number(s.precio_unitario) - precioItem) < 0.01).length;
+  const porPrecio = mismoPrecio <= 1 && libres.find(l => Math.abs(parseFloat(l.Precio_Unitario) - precioItem) < 0.01);
+  if (porPrecio) return porPrecio;
   return lineas.find(l => {
     const guardado = parseFloat(l.Precio_Unitario);
     const leido = (r.matches || []).find(m => m.id_linea === l.ID_Linea)?.item_detectado?.precio_unitario;
@@ -761,11 +774,13 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       // casilla sigue bloqueada (su precio suelto pisaría la suma guardada)
       // hasta que se vuelva a elegir línea en el desplegable.
       const yaEn = _lineaQueYaIncluye(itemFactura, pedidoId, r);
+      // Reconocida por el nombre pero sin precio aún: casilla marcada para guardarlo.
+      const faltaPrecio = yaEn && !(parseFloat(yaEn.Precio_Unitario) > 0) && precioItem != null;
       const notaInicial = yaEn
-        ? `✓ Ya va con esta línea${yaEn.Precio_Unitario ? ` (guardado: ${Number(yaEn.Precio_Unitario).toFixed(2)} €)` : ''}. No hace falta volver a asignarlo.`
+        ? (faltaPrecio ? '✓ Va con esta línea, que aún no tiene precio: se guardará este.' : `✓ Ya va con esta línea${yaEn.Precio_Unitario ? ` (guardado: ${Number(yaEn.Precio_Unitario).toFixed(2)} €)` : ''}. No hace falta volver a asignarlo.`)
         : sumadoAOtra ? '⚠ La IA lo ha juntado con otro artículo en una línea, promediando el precio. Revisa esa fila o asígnalo aquí a su línea.' : '';
       return `<tr style="border-bottom:1px solid var(--border)${yaEn ? '' : ';background:var(--danger-light,#fdf0f0)'}">
-        <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}" disabled style="width:16px;height:16px"></td>
+        <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}" ${faltaPrecio ? 'checked' : 'disabled'} style="width:16px;height:16px"></td>
         <td style="padding:6px 8px;vertical-align:top">${factura}</td>
         <td style="padding:6px 8px;vertical-align:top">
           <select class="revext-asig-linea" data-n="${n}" onchange="_revextAsignarLinea(${n})" style="width:100%;font-size:12px">
