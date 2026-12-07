@@ -377,16 +377,20 @@ Deno.serve(async (req) => {
     return jsonError(`Error extrayendo el documento: ${(e as Error).message}`, 502);
   }
 
-  // La factura a veces imprime el precio unitario con 3 decimales (p.ej.
-  // 44,745 €) pero el importe de línea que de verdad se cobra (columna de
-  // más a la derecha) siempre está redondeado a 2 — confirmado a mano contra
-  // una factura real (2026-08-20): 44,745 × 1 ud → importe 44,75 €. Se
-  // redondea aquí, antes de cualquier otro uso, para no arrastrar el
-  // tercer decimal a precios/costes que sí deben ir a 2.
-  const items = (Array.isArray(extraido.items) ? extraido.items : []).map((it) => ({
-    ...it,
-    precio_unitario: it.precio_unitario != null ? Math.round(it.precio_unitario * 100) / 100 : null,
-  }));
+  // La factura a veces imprime el precio unitario con 3 decimales. El
+  // importe que se cobra es precio × cantidad redondeado a céntimos:
+  //   44,745 × 1 → 44,75 €: se puede redondear el precio (2026-08-20).
+  //   0,234 × 100 → 23,40 €: NO; con 0,23 la hoja salía 0,40 € por debajo de
+  //   la factura (2026-12-07). La hoja tiene que sumar lo mismo que la factura.
+  // Solo se redondea a 2 si el importe del renglón no cambia.
+  const items = (Array.isArray(extraido.items) ? extraido.items : []).map((it) => {
+    if (it.precio_unitario == null) return { ...it, precio_unitario: null };
+    const p = Number(it.precio_unitario);
+    const q = it.cantidad != null ? Number(it.cantidad) : 1;
+    const p2 = Math.round(p * 100) / 100;
+    const mismoImporte = Math.abs(p2 * q - p * q) < 0.006;
+    return { ...it, precio_unitario: mismoImporte ? p2 : Math.round(p * 10000) / 10000 };
+  });
 
   let matches: any[] = [];
   let sinMatch = items;
