@@ -41,9 +41,9 @@
           <label>Unidades adicionales (opcional)</label>
           <input id="mat-unidades-extra" placeholder="Ej: gotero — si también se pide en otro formato">
         </div>
-        <details class="form-group full" id="mat-mas-datos" style="font-size:13px">
-          <summary style="cursor:pointer;color:var(--text-muted)">Más datos (para comparar precios)</summary>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
+        <div class="form-group full" id="mat-mas-datos">
+          <label>Contenido del envase (opcional, para comparar precios)</label>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px">
             <span>Cada envase trae</span>
             <input id="mat-contenido-envase" type="number" min="0" step="any" placeholder="?" style="width:90px">
             <select id="mat-contenido-unidad" style="width:auto">
@@ -52,7 +52,7 @@
             </select>
           </div>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Solo informativo: no crea botes ni ubicaciones. Sirve para comparar precios cuando una casa trae cajas de 10 y otra de 100. Lo que trajo cada compra sale de su factura; esto es lo habitual.</div>
-        </details>
+        </div>
         <div class="form-group full">
           <label>Ubicaciones y stock por ubicación</label>
           <div class="search-material-wrap" style="margin-bottom:8px">

@@ -768,14 +768,14 @@ function _bloqueComprasMaterial(mat) {
       <td style="padding:5px 6px;text-align:right;white-space:nowrap;font-weight:500">${porUnidad}</td>
     </tr>`;
   }).join('');
-  return `<details style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px">
-    <summary style="font-size:12px;font-weight:600;cursor:pointer">🧾 Compras y precio por unidad (${hist.length})</summary>
+  return `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px">
+    <div style="font-size:12px;font-weight:600">🧾 Compras y precio por unidad${hist.length > 12 ? ` (las 12 últimas de ${hist.length})` : ''}</div>
     <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px">
       <thead><tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px">Casa</th><th style="padding:4px 6px;text-align:right">Precio</th><th style="padding:4px 6px">Cada envase trae</th><th style="padding:4px 6px;text-align:right">Por unidad</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de la ficha del material (✏️ → «Más datos»).</div>
-  </details>`;
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de la ficha del material (✏️).</div>
+  </div>`;
 }
 
 function openModalHistorialMaterial(idMaterial) {
@@ -1114,7 +1114,6 @@ function openModalMaterial() {
   const comunChkNuevo = document.getElementById('mat-comun'); if (comunChkNuevo) comunChkNuevo.checked = false;
   const reutChkNuevo = document.getElementById('mat-reutilizable'); if (reutChkNuevo) reutChkNuevo.checked = false;
   sv('mat-contenido-envase', ''); sv('mat-contenido-unidad', 'ud');
-  const masDatosNuevo = document.getElementById('mat-mas-datos'); if (masDatosNuevo) masDatosNuevo.open = false;
   clearUbicacionMat();
   const sel = document.getElementById('mat-proveedor');
   if (sel) sel.innerHTML = '<option value="">Seleccionar...</option>' + DATA.proveedores.filter(p => p.Activo !== 'FALSE').map(p => `<option value="${p.Nombre_Proveedor}">${p.Nombre_Proveedor}</option>`).join('');
@@ -1189,7 +1188,6 @@ function editMaterial(idx) {
   const comunChk = document.getElementById('mat-comun'); if (comunChk) comunChk.checked = m.Material_Comun === true;
   const reutChk = document.getElementById('mat-reutilizable'); if (reutChk) reutChk.checked = m.Reutilizable === true;
   sv('mat-contenido-envase', m.Contenido_Envase ?? ''); sv('mat-contenido-unidad', m.Contenido_Unidad || 'ud');
-  const masDatos = document.getElementById('mat-mas-datos'); if (masDatos) masDatos.open = false;
   if (m.Ubicacion) {
     document.getElementById('mat-ubicacion').value = m.Ubicacion;
   }
