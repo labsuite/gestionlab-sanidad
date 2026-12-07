@@ -126,11 +126,12 @@ Deno.serve(async (req) => {
     }));
   };
 
-  // ── Material común: va en una hoja aparte (misma factura) ─────────────
-  // Guantes, papel… los usa todo el departamento aunque se pidan desde los
-  // laboratorios. Las líneas que lo son (marca de la línea o, si no tiene,
-  // la de la ficha del material) viajan como un SEGUNDO pedido de Trebello,
-  // con ciclo "Material común", para que la jefa no las impute a Laboratorios.
+  // ── Material común: UN pedido = UNA hoja = UNA factura (2026-12-07) ──
+  // Nunca se parte un pedido en dos hojas: la hoja tiene que ser igual que la
+  // factura. Si el pedido mezcla material común (guantes, papel…) con material
+  // del laboratorio, va todo en la hoja del laboratorio; el material común solo
+  // cuenta aparte en Contabilidad (sale de las líneas). Solo si TODAS las líneas
+  // son comunes, la única hoja va con ciclo "Material común".
   const { data: materiales } = await supabaseAdmin.from("material").select("id_material, nombre, material_comun");
   const lineaEsComun = (l: any): boolean => {
     if (l.tipo_linea && l.tipo_linea !== "Material") return false; // equipo o servicio: nunca material común
@@ -142,10 +143,9 @@ Deno.serve(async (req) => {
   };
   let lineasComunes = (lineas || []).filter(lineaEsComun);
   let lineasPropias = (lineas || []).filter((l: any) => !lineasComunes.includes(l));
+  if (lineasPropias.length) { lineasPropias = lineas || []; lineasComunes = []; }
 
   // ── La factura sustituye a todas las líneas (pedidos.hoja_factura) ─────
-  // Una sola hoja con los artículos de la factura: la de material común solo
-  // si TODAS las líneas lo son; si no, la del laboratorio.
   const hojaFactura = Array.isArray(pedido.hoja_factura) ? pedido.hoja_factura : [];
   const todoRecibido = (lineas || []).every((l: any) => {
     const pedida = parseFloat(l.cantidad_pedida) || 0;
@@ -161,9 +161,6 @@ Deno.serve(async (req) => {
     solicitude_id: null,
     requester_name: null,
   }));
-  if (hojaFactura.length) {
-    if (lineasPropias.length) { lineasPropias = lineas || []; lineasComunes = []; }
-  }
   const itemsDe = (ls: any[]) => hojaFactura.length ? itemsFactura : ls.flatMap(aItems);
 
   // Portes/tasas: con la parte del laboratorio, salvo que todo sea común.

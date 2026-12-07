@@ -50,12 +50,12 @@ Regla de Paloma: la hoja de pedido lleva **exactamente** lo que dice la factura 
 - La ficha no ofrece «Las líneas del pedido»: o «Preparar la hoja con la factura →» (si aún no hay `hoja_factura`) o el resumen de la hoja de la factura con «✏️ Revisar».
 - «📤 Enviar a Trebello» y «📄 Generar hoja» no siguen sin `hoja_factura` guardada (`_faltaHojaDeFactura`): abren el editor relleno con la factura para revisarlo (la IA puede leer mal) y guardarlo.
 - La suma de la hoja se compara con **la factura leída**, no con las líneas (`_comparaConReferenciaHoja`).
-- El material común **no va en hoja aparte** cuando viene en un pedido con más cosas: con `hoja_factura`, Trebello recibe una sola hoja. Solo cuenta en Contabilidad, que sale de las líneas y no cambia.
+- El material común **nunca va en hoja aparte** (ver «Material común del departamento»): un pedido, una hoja, una factura. Solo cuenta aparte en Contabilidad, que sale de las líneas.
 
 ### 1. La factura sustituye a TODO el pedido → `pedidos.hoja_factura`
 Caso real (PED0LWDM51): una línea «Reparación» de 716 € que el proveedor factura como varios artículos que suman exactamente eso.
 - Columna `pedidos.hoja_factura` (jsonb, lista de `{concepto, cantidad, unidad, precio_unitario}`; null = la hoja usa las líneas). Cliente: `Hoja_Factura` en `_pedidoSbToObj`. Servidor: `gestionar-pedido` acción `hoja_factura`.
-- Si tiene algo, la hoja lleva esos artículos **en lugar de todas las líneas**, y manda también sobre los conceptos por línea del caso 2. En Trebello va **una sola hoja** (ids `<id_pedido>-fac<n>`): la de material común solo si todas las líneas lo son.
+- Si tiene algo, la hoja lleva esos artículos **en lugar de todas las líneas**, y manda también sobre los conceptos por línea del caso 2. En Trebello va **una sola hoja** (ids `<id_pedido>-fac<n>`), como siempre: la de material común solo si todas las líneas lo son.
 - Se gestiona en la ficha → **2 · Hoja de pedido**, selector «¿Qué artículos salen en la hoja? Las líneas del pedido / Los de la factura» (`elegirArticulosHoja`). Es una **decisión**, no un botón de acción: «Los de la factura» abre el editor (`openModalHojaFactura`); volver a «Las líneas» pide confirmación y guarda la lista vacía. Con la opción activa sale la franja «🧾 En la hoja salen los N artículos de la factura…» con la suma, si cuadra con las líneas y «✏️ Revisar». Si no hay nada guardado y una factura leída trae artículos sin línea, el editor los **precarga**.
 - En el editor de la hoja, los artículos que en la revisión ya van con una línea (`_lineasDeRenglones`) no piden el material del catálogo: «🔗 Va con la línea …», con «cambiar» por si se quiere enlazar a otro (2026-12-07).
 - Desde la **revisión de la factura leída con IA**: bajo los artículos sin línea coincidente, el recuadro «🧾 ¿La factura sustituye a todo el pedido?» (`_bloqueSinMatchEnHoja` → `asignarSinMatchAHoja`), con la suma en vivo. El botón **no guarda**: abre el editor con esos artículos ya puestos, para enlazarlos al catálogo antes de Guardar.
@@ -442,10 +442,14 @@ enteros a "Laboratorios".
 - **Contabilidad** (`js/contabilidad.js`): las líneas comunes salen del ciclo del pedido y van a la
   partida `CICLO_MATERIAL_COMUN` ("Material común"), al final. Los portes (`gasto_extra`) se quedan
   en la parte del laboratorio salvo que todo el pedido sea común.
-- **Trebello: dos hojas, una factura.** `enviar-a-trebello` manda la parte del laboratorio con la
-  clave de siempre (`ID_Pedido`, ciclo/módulo del pedido) y la parte común como **otro** pedido
-  con clave `ID_Pedido-COMUN`, ciclo `"Material común"`, sin módulo y las mismas facturas. Su uuid
-  va en `pedidos.trebello_pedido_comun_id`. La jefa firma dos hojas y cada una suma a lo suyo.
+- ⚠ **Trebello: UN pedido = UNA hoja = UNA factura (2026-12-07). Nunca partir un pedido en dos
+  hojas.** La hoja tiene que ser igual que la factura (mismo total). Hasta 2026-12-07
+  `enviar-a-trebello` mandaba el material común como un segundo pedido (`ID_Pedido-COMUN`); no
+  llegó a enviarse ninguno así (`trebello_pedido_comun_id` vacío en todos). Ahora, si el pedido
+  mezcla material común y del laboratorio, va **todo** en la hoja del laboratorio (`ID_Pedido`,
+  ciclo/módulo del pedido); solo si **todas** las líneas son comunes, la única hoja va con clave
+  `ID_Pedido-COMUN` y ciclo `"Material común"`. El material común de un pedido mixto cuenta aparte
+  **solo en la Contabilidad de GestionLab** (sale de las líneas); en la de Trebello va con el ciclo del pedido.
 - Si al reenviar una de las dos partes se ha quedado vacía, la hoja que ya estaba en Trebello
   **no se borra** (el endpoint no tiene baja): el envío avisa para borrarla allí.
 - **Lado Trebello (migración 075, 2026-10-04):** Contabilidade agrupa por `ciclo_id`, así que
