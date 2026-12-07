@@ -2331,7 +2331,7 @@ function _pintarRevisionPresupuesto() {
         <div>${una && pendiente ? `<button ${btn} onclick="_revpresCantidadLinea('${l.ID_Linea}', ${f.Q}, 'caja/s', this)">Contar envases: ${f.Q} ${f.Q === 1 ? 'caja' : 'cajas'}</button>` : ''}${esLoMismo(`Está bien: cuento ${esc(u)} sueltas`)}</div>`);
     else if (f.estado === 'distinta') unidades = aviso('#92400e', `⚠ Pides ${pides} y el presupuesto ofrece ${f.Q}${f.U ? ` envase(s) de ${f.U} (${f.Q * f.U} en total)` : ''}${_unidadRenglonesPresupuesto(f, items)}. ¿Es otra forma de contar lo mismo, o hay que corregir algo?
         <div>${esLoMismo(`Es lo mismo: ${f.C} ${esc(u)} = ${f.Q}`)}${una && pendiente ? (() => { const uPres = f.U ? 'caja/s' : String(f.ns.map(n => items[n]?.unidad).find(Boolean) || '').replace(/['"\<>&]/g, ''); return `<button ${btn} onclick="_revpresCantidadLinea('${l.ID_Linea}', ${f.Q}, '${esc(uPres)}', this)">Poner la línea en ${f.Q}${uPres ? ' ' + esc(uPres) : ''}</button>`; })() : ''}</div>
-        <div style="color:var(--text-muted)">Si el presupuesto está mal, pídele a la casa comercial que lo corrija.</div>`);
+        <div style="color:var(--text-muted)">${pendiente ? 'Si el presupuesto está mal, pídele a la casa comercial que lo corrija.' : 'La línea ya está recibida: su cantidad no se cambia desde aquí. Si cuadra, pulsa «Es lo mismo»; si no, escribe a la derecha el precio por ' + esc(u) + '.'}</div>`);
     else if (f.U && !_UNIDAD_ENVASE.test(u)) unidades = aviso('var(--text-muted)', `ℹ️ Cada una es un envase de ${f.U} (${f.Q * f.U} en total). Si querías ${f.C} ${esc(u)} sueltas, sobran.`);
     let precio = '';
     if (f.val) {
@@ -2353,7 +2353,8 @@ function _pintarRevisionPresupuesto() {
       <td style="padding:8px 6px;vertical-align:top"><div style="font-weight:500;font-size:13px">${nombre}</div>
         <div style="font-size:12px;color:var(--text-muted)">pides ${pides}${l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(l.Precio_Unitario)} €` : ''}</div>
         ${renglones}${unidades}${precio}</td>
-      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio}" style="width:90px;text-align:right"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.T.toFixed(2)} € en total</div>` : `<span style="font-size:12px;color:${f.estado === 'falta' ? 'var(--text-muted)' : '#92400e'}">${f.estado === 'falta' ? '—' : 'Sin precio hasta<br>que cuadre la cantidad'}</span>`}</td>
+      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio}" style="width:90px;text-align:right"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.T.toFixed(2)} € en total</div>` : f.estado === 'falta' ? '<span style="font-size:12px;color:var(--text-muted)">—</span>'
+        : `<input type="number" class="revpres-precio" min="0" step="any" value="" placeholder="¿precio?" style="width:90px;text-align:right;border-color:#f59e0b"> €/${esc(u)}<div style="font-size:11px;color:#92400e;white-space:normal;max-width:170px;margin-left:auto">${f.T != null ? `El presupuesto suma ${f.T.toFixed(2)} €. ` : ''}Pulsa «Es lo mismo» o escribe tú el precio por ${esc(u)}.</div>`}</td>
     </tr>`;
   };
 

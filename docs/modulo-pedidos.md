@@ -652,8 +652,8 @@ tipo o como genérico, manda la extensión.
     (Dasan); caja con caja parecía más barato y era casi el triple. Si solo se sabe de un lado,
     se avisa de que la comparación puede no valer.
   - Al aprobar, **todos** los precios pasan a sus líneas y al histórico (Paloma: sin casillas para
-    elegir). Solo se quedan sin precio los artículos cuya cantidad no cuadra (no se sabe a cuánto
-    sale cada uno) y los que no están.
+    elegir). Si la cantidad no cuadra, la app no calcula el precio: «Es lo mismo» lo calcula, o se
+    escribe a mano en la fila. Una línea ya recibida no cambia su cantidad desde aquí.
 - **Aprobar** (`aprobarPresupuesto`): los precios marcados en «Pasar» van a sus líneas y al
   histórico (`actualizar_precio`), el pedido pasa a «Presupuesto aprobado» con el número del
   presupuesto si aún no lo estaba, y el documento guarda `aprobado_en`
