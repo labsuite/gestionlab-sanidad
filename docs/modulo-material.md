@@ -104,6 +104,18 @@ sale igual en la lista; uno con sitios no se borra. Renombrarlo arrastra sus sit
   laboratorio**: no sustituye al «Lab. teoría / prácticas» de cada módulo (tabla `modulos` o
   Trebello), que sigue decidiendo qué laboratorios ve cada docente o grupo. Renombrar o borrar un
   ciclo o módulo en Usuarios → Ciclos y módulos lo arrastra / lo comprueba también aquí.
+- **Zonas (2026-12-07, migración `20261207120000_zonas_laboratorio.sql`, aplicada a la base real
+  el mismo día):** `laboratorios.zonas` = lista ordenada `[{nombre, descripcion}]`, editable en la
+  ficha (↑ ↓, + Añadir zona; 🔒 en las que tienen sitios). La zona de un sitio sigue siendo el
+  **primer tramo de `ubicaciones.zona`** (sin columna nueva): en la ficha del sitio se elige de un
+  desplegable (`_rellenarZonasUbi`) y la posición va aparte; se guardan juntas «Zona · posición».
+  `guardar_laboratorio` recibe cada zona con `original`: si cambia el nombre, reescribe ese primer
+  tramo en sus sitios (devuelve `sitios_cambiados`); dos con el mismo nombre se juntan; rechaza
+  quitar una zona con sitios. `crear`/`actualizar` de un sitio rechazan una zona que no esté en la
+  ficha (si la ficha tiene zonas). En pantalla: `zonasLaboratorio(lab)`, `ordenarZonas(lab, nombres)`
+  y `descripcionZona(lab, zona)` (`js/config.js`); el selector de ubicaciones y los desplegables
+  agrupados siguen el orden de la ficha, y el buscador encuentra por la descripción de la zona. La
+  migración dio a cada laboratorio las zonas que ya usaban sus sitios, en el orden de sus códigos.
 - El desplegable «Laboratorio / Aula» de la ficha de un sitio sale de `listaLaboratorios()`
   (`js/config.js`): ya no hay lista escrita a mano. Sin la tabla, salen los que usan los sitios.
 - Siguen fijas a propósito otras listas de laboratorios que son otra cosa: contenedores de residuos
