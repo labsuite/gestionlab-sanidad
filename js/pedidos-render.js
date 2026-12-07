@@ -1237,7 +1237,11 @@ function _filaLineaPedido(l, p, puedeEditar) {
   const infoServicio = !esServicio ? '' : interv
     ? `<div style="font-size:11px;margin-top:2px"><a href="#" onclick="openFichaIntervencion(${intIdx});return false">🔧 ${interv.ID_Intervencion} · ${_escAttr(interv.Tipo || '')} · ${_escAttr(interv.Estado || '')}</a> <span style="color:var(--text-muted)">— se da por realizado al cerrar la actuación</span></div>`
     : `<div style="font-size:11px;margin-top:2px;color:var(--warning,#b45309)">⚠ Sin intervención${puedeEditar ? ` · <a href="#" onclick="openModalUnirIntervencion('${l.ID_Linea}','${pedidoId}');return false">🔗 Unir</a>` : ''}</div>`;
-  return `<div class="linea-row">
+  // Lo que encuentra el buscador de líneas (_filtrarLineasPedido).
+  const textoBusqueda = [l.Material, l.Observaciones, l.ID_Linea, unidadLinea, l.Estado_Linea, l.Tipo_Linea,
+    (l.Conceptos_Factura || []).map(c => c.concepto).join(' '),
+    equipoVinc ? [equipoVinc.ID_Activo, equipoVinc.Tipo_Equipo, equipoVinc.Marca, equipoVinc.Modelo].join(' ') : ''].filter(Boolean).join(' ');
+  return `<div class="linea-row" data-busca="${_escAttr(textoBusqueda)}">
     <div class="linea-nombre">${l.Material}${(l.Conceptos_Factura || []).length ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px" title="Solo en la hoja de pedido: así figura en la factura">🧾 En la hoja, como en la factura: ${l.Conceptos_Factura.map(c => _escAttr(c.concepto) + (c.cantidad != null ? ` ×${c.cantidad}` : '')).join(' · ')}</div>` : ''}${equipoVinc && !interv ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px">${esEquipo ? '🖥️' : '🔧'} ${equipoVinc.ID_Activo} — ${[equipoVinc.Tipo_Equipo,equipoVinc.Marca,equipoVinc.Modelo].filter(Boolean).join(' ')}</div>` : ''}${infoServicio}</div>
     <div class="linea-meta">
       <span>Ped: ${l.Cantidad_Pedida}${unidadLinea}</span>
@@ -1397,6 +1401,12 @@ function verDetallePedido(pedidoId) {
         </div>
       </div>
       <div style="padding:12px 16px">
+        ${lineas.length > 1 ? `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+          <input type="search" id="buscar-lineas-pedido" placeholder="🔍 Buscar en las líneas (nombre, observaciones, texto de la factura…)" value="${_escAttr(_busqLineasPedido[pedidoId] || '')}"
+                 oninput="_busqLineasPedido['${pedidoId}']=this.value;_filtrarLineasPedido(this.value)" style="flex:1">
+          <span id="buscar-lineas-pedido-cuenta" style="font-size:12px;color:var(--text-muted);white-space:nowrap"></span>
+        </div>
+        <div id="buscar-lineas-pedido-nada" class="empty-state" style="padding:16px;display:none">Ninguna línea coincide con la búsqueda.</div>` : ''}
         ${!lineas.length ? `<div class="empty-state" style="padding:24px"><div class="empty-state-icon">📝</div><div class="empty-state-title">Sin líneas todavía</div></div>` :
           lineasSolicitadas.map(l => _filaLineaPedido(l, p, puedeEditar)).join('')}
         ${lineasPendientes.length ? `<div style="margin-top:${lineasSolicitadas.length ? '18px' : '0'};border:1px solid var(--warning);border-radius:var(--radius-sm);overflow:hidden">
@@ -1416,7 +1426,28 @@ function verDetallePedido(pedidoId) {
         </div>` : ''}
       </div>
     </div>`;
+  _filtrarLineasPedido(_busqLineasPedido[pedidoId] || '');
   showPage('pedido-detalle');
+}
+
+// Buscador de las líneas de la ficha del pedido (2026-12-07: pedidos de 40+
+// líneas). Filtra en pantalla, sin volver a pintar; la búsqueda se guarda por
+// pedido para que siga puesta tras editar una línea (verDetallePedido repinta).
+const _busqLineasPedido = {};
+function _filtrarLineasPedido(query) {
+  const cont = document.getElementById('pedido-detalle-contenido');
+  if (!cont) return;
+  const filas = Array.from(cont.querySelectorAll('.linea-row[data-busca]'));
+  let visibles = 0;
+  filas.forEach(f => {
+    const ok = coincideBusqueda([f.dataset.busca || ''], query);
+    f.style.display = ok ? '' : 'none';
+    if (ok) visibles++;
+  });
+  const cuenta = document.getElementById('buscar-lineas-pedido-cuenta');
+  if (cuenta) cuenta.textContent = String(query || '').trim() ? `${visibles} de ${filas.length}` : '';
+  const nada = document.getElementById('buscar-lineas-pedido-nada');
+  if (nada) nada.style.display = filas.length && !visibles ? '' : 'none';
 }
 
 // ============================================================
