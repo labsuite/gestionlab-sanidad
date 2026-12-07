@@ -397,7 +397,7 @@
 
 <!-- Modal Contar Stock (alumnos con permiso de revisión de inventario) -->
 <div class="modal-overlay" id="modal-contar-stock">
-  <div class="modal" style="max-width:440px">
+  <div class="modal" style="max-width:520px">
     <div class="modal-header">
       <div class="modal-title">Contar stock</div>
       <button class="modal-close" onclick="closeModal('modal-contar-stock')">✕</button>
@@ -411,7 +411,8 @@
         </div>
         <div class="form-group">
           <label>¿Dónde lo has contado? *</label>
-          <select id="contar-ubic-sel" onchange="_contarActualizarStockApp()"></select>
+          <div id="contar-ubic-picker"></div>
+          <select id="contar-lote-sel" style="display:none;margin-top:6px" onchange="_contarActualizarStockApp()"></select>
           <div style="font-size:11px;color:var(--text-muted);margin-top:4px;line-height:1.5">
             Cuenta solo lo que hay en ese sitio, no lo de otros armarios.
           </div>
