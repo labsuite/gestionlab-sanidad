@@ -47,6 +47,24 @@ const TREBELLO_URL = CENTRO.trebelloUrl || null;
 // nombre no conecta con nada.
 // El icono se elige con `icono:`: una palabra del catálogo (iconos.html lo enseña, con la
 // palabra exacta de cada uno) o un icono propio en config/. Ver js/iconos.js.
+// ── Precios e importes (2026-12-07) ─────────────────────────────────────
+// Como en las facturas: el precio unitario NUNCA se redondea (0,234 €;
+// 87,24 € / 36 escobillones); el único redondeo a céntimos es el del importe
+// de cada renglón (precio × cantidad), y el total es la suma de esos importes.
+function importeRenglon(precio, cantidad) {
+  const x = (Number(precio) || 0) * (Number(cantidad) || 0);
+  return Math.round(Number((x * 100).toFixed(6))) / 100;
+}
+// Precio que sale de dividir (importe ÷ cantidad): 6 decimales, solo para
+// quitar el ruido de coma flotante.
+function precioSinRedondear(n) { return Math.round(Number(n) * 1e6) / 1e6; }
+// Para enseñar un precio unitario: 2 decimales si no tiene más; si no, hasta 4.
+function fmtPrecioUnit(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v * 100 - Math.round(v * 100)) < 1e-6) return v.toFixed(2);
+  return v.toFixed(4).replace(/0+$/, '');
+}
+
 const _sinTildes = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const NOMBRE_APP = String(CENTRO.nombreApp || '').trim() || 'GestionLab';
 const ICONO_APP = iconoDeInstalacion(CENTRO.icono);
