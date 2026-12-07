@@ -650,7 +650,13 @@ tipo o como genérico, manda la extensión.
     leído: `_unidadesSueltasDeLineaPasada`), se compara precio por unidad suelta. Caso real
     (2026-12-07): batas a 13,71 € la caja de 10 (Leboriz) frente a 46,60 € la bolsa de 100
     (Dasan); caja con caja parecía más barato y era casi el triple. Si solo se sabe de un lado,
-    se avisa de que la comparación puede no valer.
+    se avisa de que la comparación puede no valer. Si la vez anterior no tiene documento leído,
+    se toma de la ficha del material (`_unidadesPorEnvaseDeMaterial`: «caja de 10», «500 uds por
+    bolsa», «c/100 uds» en su unidad u observaciones; «bote/s 500 g» no cuenta) — Paloma lo apunta
+    al inventariar. Solo para la referencia: la oferta nueva puede traer otro envase.
+  - En cada fila se puede **corregir** cuántas trae cada envase (aquí y la vez anterior) y el
+    precio; la comparación se recalcula al momento. Valen para esa revisión
+    (`_revPresupuestoActual.envases` / `.precios`); el precio escrito es el que se aprueba.
   - Al aprobar, **todos** los precios pasan a sus líneas y al histórico (Paloma: sin casillas para
     elegir). Si la cantidad no cuadra, la app no calcula el precio: «Es lo mismo» lo calcula, o se
     escribe a mano en la fila. Una línea ya recibida no cambia su cantidad desde aquí.

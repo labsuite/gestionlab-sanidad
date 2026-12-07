@@ -1796,6 +1796,25 @@ function _revpresAnadirLinea(n) {
 
 // «Es lo mismo» / «Está bien»: las cantidades cuadran aunque no lo parezca
 // (1 caja de torniquete = 100 gomas). Solo para esta revisión: no cambia nada.
+// Correcciones en la fila de la revisión del presupuesto (valen para esta
+// revisión): el precio, y cuántas unidades trae cada envase aquí ('aqui') y
+// la vez anterior ('antes'), para comparar por unidad suelta (las batas).
+function _revpresPrecio(i, valor) {
+  const clave = _revPresupuestoActual?.claves?.[i];
+  if (clave == null) return;
+  const v = parseFloat(valor);
+  if (v > 0) _revPresupuestoActual.precios[clave] = v; else delete _revPresupuestoActual.precios[clave];
+  _pintarRevisionPresupuesto();
+}
+function _revpresEnvase(i, cual, valor) {
+  const clave = _revPresupuestoActual?.claves?.[i];
+  if (clave == null) return;
+  const e = (_revPresupuestoActual.envases[clave] = _revPresupuestoActual.envases[clave] || {});
+  const v = parseFloat(valor);
+  if (v > 0) e[cual] = v; else delete e[cual];
+  _pintarRevisionPresupuesto();
+}
+
 function _revpresEsLoMismo(i) {
   const clave = _revPresupuestoActual?.claves?.[i];
   if (clave == null) return;
