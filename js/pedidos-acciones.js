@@ -1816,12 +1816,12 @@ async function aprobarPresupuesto() {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   if (!p || !doc?.Datos_Extraidos) return;
+  // TODOS los precios pasan a sus líneas y al histórico (Paloma, 2026-12-07).
   // Una fila por grupo de líneas del mismo material: el precio va a todas.
   const lineasBody = [];
   document.querySelectorAll('#revpres-contenido .revpres-fila').forEach(tr => {
-    const ok = tr.querySelector('.revpres-ok');
     const precio = parseFloat(tr.querySelector('.revpres-precio')?.value);
-    if (ok?.checked && precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
+    if (precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
       .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio }));
   });
   const r = doc.Datos_Extraidos;
@@ -1833,7 +1833,7 @@ async function aprobarPresupuesto() {
   const nCaro = filas.filter(f => f.val?.nivel === 'muy-caro').length;
   if (nFaltan) avisos.push(`${nFaltan} artículo(s) del pedido no están en el presupuesto`);
   if (nSobran) avisos.push(`${nSobran} renglón(es) del presupuesto no son de ninguna línea`);
-  if (nUnid) avisos.push(`${nUnid} artículo(s) con otras cantidades o unidades`);
+  if (nUnid) avisos.push(`${nUnid} artículo(s) con otras cantidades o unidades: se quedan SIN precio hasta que cuadren`);
   if (nCaro) avisos.push(`${nCaro} precio(s) un 20 % o más por encima de la última vez`);
   const pasaEstado = ['Abierto', 'Presupuesto solicitado'].includes(p.Estado);
   const que = [lineasBody.length ? `pasar ${lineasBody.length} precio(s) a sus líneas y al histórico` : '', pasaEstado ? 'marcar el pedido como «Presupuesto aprobado»' : ''].filter(Boolean).join(' y ');
