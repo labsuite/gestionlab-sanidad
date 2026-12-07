@@ -960,14 +960,24 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       // 32,40 € / 1000 = 0,0324 → 0,03).
       const margen = grupo.cantPedida * 0.005 + 0.01;
       if (Math.abs(importeLineas - grupo.importeFactura) > margen) {
-        // El botón solo si factura y línea cuentan en la misma unidad (mismo
-        // precio): entonces lo que falla es la cantidad, no el precio.
-        const mismaUnidad = grupo.lineas.length === 1 && cantFactura > 0 && Math.abs(Number(itemFactura.precio_unitario) - Number(precioPropuesto)) < 0.005;
-        const editable = lineaObj?.Estado_Linea === 'Pendiente';
-        notaCantidad = `<div class="revext-cant-aviso" style="font-size:11px;margin-top:3px;color:var(--warning,#b45309)">⚠ La factura cobra ${grupo.importeFactura.toFixed(2)} € y la línea cuenta ${importeLineas.toFixed(2)} € (${grupo.cantPedida} pedidas × precio): Contabilidad usa lo de la línea.${mismaUnidad
-          ? (editable
-            ? ` <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin-left:4px" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this)">Poner ${cantFactura} en la línea</button>`
-            : ' La línea ya tiene recepción, así que su cantidad no se puede cambiar aquí.')
+        // Dos lecturas posibles, y desde la factura no se sabe cuál es: o la
+        // línea tiene mal la cantidad (asas: 5 bolsas, no 1), o cuenta en otra
+        // unidad y lo que falla es el precio (torniquete: 1 caja de 100 gomas
+        // a 23,00 €, no 100 cajas a 0,23). Antes solo se ofrecía la primera
+        // cuando el precio coincidía, y ese precio lo había copiado la propia
+        // revisión de la factura: se pusieron 100 cajas (2026-12-07).
+        const unidad = _unidadLineaPedido(lineaObj) || 'ud';
+        const btn = 'class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin:3px 4px 0 0"';
+        const precioPorPedida = Math.round(grupo.importeFactura / pedidaLinea * 100) / 100;
+        const opciones = [];
+        if (grupo.lineas.length === 1 && cantFactura > 0 && lineaObj?.Estado_Linea === 'Pendiente') {
+          opciones.push(`<button ${btn} title="Cambia la cantidad pedida de la línea a ${cantFactura} ${_escAttr(unidad)} (es lo que se recibirá y lo que cuenta Contabilidad)" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this)">Son ${cantFactura} ${_escAttr(unidad)}</button>`);
+        }
+        if (grupo.lineas.length === 1 && pedidaLinea > 0) {
+          opciones.push(`<button ${btn} title="Deja la cantidad en ${pedidaLinea} y pone en esta fila el precio que sale de la factura: ${grupo.importeFactura.toFixed(2)} € ÷ ${pedidaLinea}. Se guarda al pulsar 💾 Guardar" onclick="_revextPrecioPorPedida('${m.id_linea}', ${precioPorPedida}, this)">${pedidaLinea === 1 ? 'Es' : 'Son'} ${pedidaLinea} ${_escAttr(unidad)} a ${precioPorPedida.toFixed(2)} €</button>`);
+        }
+        notaCantidad = `<div class="revext-cant-aviso" style="font-size:11px;margin-top:3px;color:var(--warning,#b45309)">⚠ La factura cobra ${grupo.importeFactura.toFixed(2)} € y la línea cuenta ${importeLineas.toFixed(2)} € (${grupo.cantPedida} ${_escAttr(unidad)} × precio): Contabilidad usa lo de la línea.${opciones.length
+          ? `<div>¿Qué es lo correcto?</div><div>${opciones.join('')}</div>`
           : ' Revisa la cantidad o el precio de la línea.'}</div>`;
       }
     }
@@ -1114,7 +1124,8 @@ function _revextPropuestaLinea(idLinea) {
 async function _revextCantidadLinea(idLinea, cant, btn) {
   const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
   if (!linea) return;
-  if (!confirm(`¿Cambiar la cantidad pedida de «${linea.Material}» de ${linea.Cantidad_Pedida} a ${cant}?\n\nEs la cantidad que se recibirá en el inventario y la que cuenta Contabilidad. Hazlo si la factura cuenta en la misma unidad que la línea.`)) return;
+  const unidad = _unidadLineaPedido(linea) || 'ud';
+  if (!confirm(`¿Cambiar la cantidad pedida de «${linea.Material}» de ${linea.Cantidad_Pedida} ${unidad} a ${cant} ${unidad}?\n\nEs la cantidad que se recibirá en el inventario y la que cuenta Contabilidad. Si en realidad es ${linea.Cantidad_Pedida} ${unidad} con más unidades dentro (una caja de 100), cancela y usa el otro botón, el del precio.`)) return;
   showLoading('Guardando...');
   try {
     const { linea: nueva } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'editar', id_linea: idLinea, cantidad_pedida: cant });
@@ -1128,6 +1139,20 @@ async function _revextCantidadLinea(idLinea, cant, btn) {
     showToast(`Cantidad pedida cambiada a ${cant}`, 'success');
   } catch (e) { showToast(e.message || 'No se pudo cambiar la cantidad', 'error'); console.error(e); }
   hideLoading();
+}
+
+// «Es 1 caja a 23,00 €»: la cantidad se queda y el precio de la fila pasa a
+// ser el importe facturado ÷ lo pedido. Se guarda con 💾 Guardar, como los
+// demás precios (así también va al histórico).
+function _revextPrecioPorPedida(idLinea, precio, btn) {
+  const cont = document.getElementById('revision-extraccion-contenido');
+  const inp = cont.querySelector(`.revext-precio[data-id-linea="${idLinea}"]`);
+  const chk = cont.querySelector(`.revext-check[data-id-linea="${idLinea}"]`);
+  if (!inp || !chk) return;
+  inp.value = precio;
+  chk.disabled = false;
+  chk.checked = true;
+  btn.closest('.revext-cant-aviso').outerHTML = `<div style="font-size:11px;margin-top:3px;color:var(--success,#15803d)">✓ Se guardará ${Number(precio).toFixed(2)} €/ud al pulsar 💾 Guardar.</div>`;
 }
 
 // Pone el precio propuesto en todos los renglones asignados a esa línea (si
