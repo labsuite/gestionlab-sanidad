@@ -422,6 +422,10 @@ Deno.serve(async (req) => {
     // Qué modelo leyó la factura: si no es el principal, fue el de respaldo
     // (más ligero) por saturación — conviene revisar con más cuidado.
     modelo_ia: modeloExtraccion,
+    // Al releer (🔄) se conservan los renglones asignados a mano en la revisión
+    // (asignar_renglones de gestionar-pedido) que sigan en la nueva lectura.
+    asignaciones_manuales: (Array.isArray(doc.datos_extraidos?.asignaciones_manuales) ? doc.datos_extraidos.asignaciones_manuales : [])
+      .filter((a: { material?: string; k?: number }) => items.filter((i: { material?: string }) => i?.material === a?.material).length > (a?.k ?? 0)),
   };
 
   const { error: updateErr } = await supabaseAdmin

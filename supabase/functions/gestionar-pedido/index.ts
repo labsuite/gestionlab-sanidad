@@ -257,6 +257,32 @@ Deno.serve(async (req) => {
     return jsonOk({ eliminado: idPedido });
   }
 
+  if (accion === "asignar_renglones") {
+    // Renglones de la factura que en la revisión de la lectura con IA se
+    // asignan a mano a una línea (la IA no los emparejó, o los juntó con
+    // otro). Se guardan dentro de datos_extraidos para que la revisión los
+    // vuelva a mostrar asignados al reabrirla. Solo dice qué va con qué: el
+    // precio de la línea va aparte (actualizar_precio de gestionar-linea-pedido).
+    // Cada renglón: su texto en la factura y cuántos iguales van antes (k).
+    const idDocumento = String(body.id_documento || "").trim();
+    if (!idDocumento) return jsonError("id_documento es obligatorio", 400);
+    if (!Array.isArray(body.asignaciones)) return jsonError("asignaciones debe ser una lista", 400);
+    const { data: doc } = await supabaseAdmin.from("documentos_proveedor").select("datos_extraidos")
+      .eq("id_documento", idDocumento).eq("pedido", idPedido).maybeSingle();
+    if (!doc) return jsonError("Documento no encontrado", 404);
+    if (!doc.datos_extraidos) return jsonError("Ese documento aún no se ha leído con IA", 400);
+    const { data: lineas } = await supabaseAdmin.from("lineas_pedido").select("id_linea").eq("pedido", idPedido);
+    const idsLineas = new Set((lineas || []).map((l: { id_linea: string }) => l.id_linea));
+    const asignaciones = (body.asignaciones as Array<Record<string, unknown>>)
+      .map(a => ({ material: String(a?.material ?? ""), k: Number(a?.k), id_linea: String(a?.id_linea ?? "") }))
+      .filter(a => a.material && Number.isInteger(a.k) && a.k >= 0 && idsLineas.has(a.id_linea))
+      .slice(0, 500);
+    const datos = { ...doc.datos_extraidos, asignaciones_manuales: asignaciones };
+    const { error } = await supabaseAdmin.from("documentos_proveedor").update({ datos_extraidos: datos }).eq("id_documento", idDocumento);
+    if (error) return jsonError(`No se pudieron guardar las asignaciones: ${error.message}`, 400);
+    return jsonOk({ datos_extraidos: datos });
+  }
+
   if (accion === "eliminar_documento") {
     // Para cuando el proveedor sube el archivo equivocado (o duplicado) por
     // el link público — borra el archivo de Storage además de la fila.

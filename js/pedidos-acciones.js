@@ -979,7 +979,7 @@ async function asignarSinMatchAHoja() {
     .filter(chk => chk.checked).map(chk => r.sin_match[Number(chk.dataset.idx)]).filter(Boolean);
   if (!items.length) { showToast('Marca los artículos de la factura que deben salir en la hoja', 'info'); return; }
   const sel = _recogerRevisionExtraccion();
-  if (sel.lineasBody.length || sel.conceptos.length) {
+  if (sel.lineasBody.length || sel.conceptos.length || sel.asignaciones) {
     showLoading('Guardando precios...');
     try { showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success'); }
     catch (e) { hideLoading(); showToast('Error guardando precios: ' + e.message, 'error'); console.error(e); return; }
@@ -1251,7 +1251,16 @@ function _recogerRevisionExtraccion() {
       const texto = input ? input.value.trim() : '';
       return { id_linea: chk.dataset.idLinea, conceptos: texto ? [{ concepto: texto }] : [] };
     });
-  return { lineasBody, conceptos };
+  // A qué línea va cada renglón de la factura sin pareja de la IA (también los
+  // que la revisión dedujo): se guarda en el documento para que, al reabrir,
+  // salgan asignados sin depender de adivinarlo (asignar_renglones).
+  const selects = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-asig-linea'));
+  const lista = selects.filter(s => s.value).map(s => ({ material: s.dataset.material || '', k: Number(s.dataset.k) || 0, id_linea: s.value }));
+  const clave = l => l.map(a => `${a.material}|${a.k}|${a.id_linea}`).sort().join('\n');
+  const asignaciones = clave(lista) !== clave(_revExtraccionActual?.r?.asignaciones_manuales || []) ? lista : null;
+  // Cambiadas a mano en el desplegable (para avisar al cerrar sin guardar).
+  const asignacionesTocadas = selects.filter(s => s.value !== (s.dataset.inicial || '')).length;
+  return { lineasBody, conceptos, asignaciones, asignacionesTocadas };
 }
 
 // Precios marcados que todavía no están en su línea (los ya guardados no cuentan).
@@ -1263,13 +1272,17 @@ function _preciosSinGuardarRevision() {
 }
 
 // Guarda lo marcado sin cerrar nada; devuelve el texto del resumen ('' si no había nada).
-async function _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos }) {
+async function _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos, asignaciones }) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (asignaciones && _revExtraccionActual?.idDocumento) {
+    await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: _revExtraccionActual.idDocumento, asignaciones });
+  }
   if (lineasBody.length) await callEdgeFunction('gestionar-linea-pedido', { accion: 'actualizar_precio', pedido: pedidoId, proveedor: p?.Proveedor || '', lineas: lineasBody });
   if (conceptos.length) await callEdgeFunction('gestionar-linea-pedido', { accion: 'concepto_factura', lineas: conceptos });
-  if (!lineasBody.length && !conceptos.length) return '';
+  if (!lineasBody.length && !conceptos.length && !asignaciones) return '';
   await loadAllData();
   const partes = [];
+  if (asignaciones) partes.push('qué renglones de la factura van con cada línea');
   if (lineasBody.length) partes.push(`${lineasBody.length} precio(s) en sus líneas y en el histórico`);
   if (conceptos.length) partes.push(`${conceptos.length} texto(s) de factura para la hoja`);
   return `Guardado: ${partes.join(' y ')}`;
@@ -1279,7 +1292,7 @@ async function aplicarPreciosExtraccion() {
   const pedidoId = v('revext-pedido-id');
   if (!DATA.pedidos.some(x => x.ID_Pedido === pedidoId)) return;
   const sel = _recogerRevisionExtraccion();
-  if (!sel.lineasBody.length && !sel.conceptos.length) { showToast('No has marcado nada para guardar', 'info'); return; }
+  if (!sel.lineasBody.length && !sel.conceptos.length && !sel.asignaciones) { showToast('No has marcado nada para guardar', 'info'); return; }
   showLoading('Guardando...');
   try {
     showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success');
@@ -1293,7 +1306,11 @@ async function aplicarPreciosExtraccion() {
 // Cerrar sin perder precios: si hay marcados que aún no están en su línea, se pregunta.
 async function cerrarRevisionExtraccion() {
   const pendientes = _preciosSinGuardarRevision();
-  if (pendientes.length && confirm(`Hay ${pendientes.length} precio(s) marcados que todavía no se han guardado en sus líneas ni en el histórico de precios.\n\nAceptar = guardarlos y cerrar\nCancelar = cerrar sin guardar`)) {
+  const tocadas = _recogerRevisionExtraccion().asignacionesTocadas;
+  const avisos = [];
+  if (pendientes.length) avisos.push(`${pendientes.length} precio(s) marcados que todavía no se han guardado en sus líneas ni en el histórico de precios`);
+  if (tocadas) avisos.push(`${tocadas} renglón(es) de la factura que has asignado a una línea y aún no se han guardado`);
+  if (avisos.length && confirm(`Hay ${avisos.join(' y ')}.\n\nAceptar = guardarlo y cerrar\nCancelar = cerrar sin guardar`)) {
     await aplicarPreciosExtraccion();
     return;
   }
