@@ -821,6 +821,23 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
       precargado = `<div style="margin-top:6px;font-size:12px;color:var(--warning,#b45309)">La factura subida aún no se ha leído con IA. Cancela, pulsa 🤖 en la factura (Documentación del proveedor) y vuelve aquí: los artículos saldrán ya rellenos.</div>`;
     }
   }
+  // Los artículos que en la revisión de la factura ya van con una línea no
+  // piden el material del catálogo: su precio se registra por la línea
+  // (2026-12-07). Se reconocen por su texto, renglón a renglón.
+  const docLeido = DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop();
+  if (docLeido) {
+    const r = docLeido.Datos_Extraidos;
+    const lineaDe = _lineasDeRenglones(r, pedidoId);
+    const libres = r.items.map((it, n) => ({ material: it.material, idLinea: lineaDe[n] }));
+    const norm = s => String(s || '').normalize('NFC').trim().toLowerCase();
+    conceptos = conceptos.map(c => {
+      const i = libres.findIndex(x => x && norm(x.material) === norm(c.concepto));
+      if (i === -1) return c;
+      const { idLinea } = libres[i];
+      libres[i] = null;
+      return idLinea && !c.id_material ? { ...c, _linea: idLinea } : c;
+    });
+  }
   _abrirEditorConceptos('pedido', pedidoId, '', '🧾 Hoja como la factura',
     `Pedido: <strong>${_escAttr(p.Nombre_Lista)}</strong>${imp ? ` · las líneas suman ${imp.toFixed(2)} € sin IVA` : ''}${precargado}`,
     conceptos,
@@ -855,7 +872,11 @@ function _pintarConceptosFactura() {
   const etiqueta = m => `${m.Nombre} · ${m.ID_Material}`;
   const filas = _concFacTemp.map((c, i) => {
     const mat = c.id_material && DATA.material.find(m => m.ID_Material === c.id_material);
-    const campoMaterial = conMaterial ? `<div style="display:flex;align-items:center;gap:6px;margin-top:-2px">
+    const lineaDeLaFila = conMaterial && c._linea && DATA.lineasPedido.find(l => l.ID_Linea === c._linea);
+    const campoMaterial = lineaDeLaFila ? `<div style="display:flex;align-items:center;gap:6px;margin-top:-2px;font-size:12px;color:var(--text-muted)">
+        <span style="flex:1">🔗 Va con la línea «${_escAttr(lineaDeLaFila.Material)}»: su precio ya se registra con la línea.</span>
+        <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px" title="Enlazarlo a otro material del catálogo" onclick="_concFacTemp[${i}]._linea=null;_pintarConceptosFactura()">cambiar</button>
+      </div>` : conMaterial ? `<div style="display:flex;align-items:center;gap:6px;margin-top:-2px">
         <input type="text" list="concfac-materiales" style="flex:1;font-size:12px;padding:4px 8px" placeholder="📦 Material del catálogo (opcional, para el precio medio)"
                value="${_escAttr(mat ? etiqueta(mat) : '')}" oninput="_concFacMaterial(${i}, this.value)">
         <span id="concfac-mat-estado-${i}" style="font-size:11px;white-space:nowrap">${_concFacEstadoMaterial(c)}</span>
@@ -1229,6 +1250,11 @@ function _recogerRevisionExtraccion() {
     const precio = input ? input.value.trim() : '';
     if (!precio) continue;
     lineasBody.push({ id_linea: idLinea, precio_unitario: precio });
+    // Líneas del mismo material que la factura cobra en este mismo renglón
+    // (guantes talla L: 15 + 5 → un renglón de 20): el mismo precio.
+    (chk.dataset.hermanas || '').split(',').filter(Boolean).forEach(id => {
+      if (!lineasBody.some(l => l.id_linea === id)) lineasBody.push({ id_linea: id, precio_unitario: precio });
+    });
   }
   // Artículos sin pareja asignados a mano a una línea (_revextAsignarLinea):
   // mandan sobre el precio de la fila emparejada de esa misma línea, porque ya
@@ -1315,6 +1341,8 @@ async function cerrarRevisionExtraccion() {
     return;
   }
   closeModal('modal-revision-extraccion');
+  // Se cambió una cantidad pedida («Poner N en la línea»): la ficha, al día.
+  if (_revExtraccionActual?.cambiada) verDetallePedido(_revExtraccionActual.pedidoId);
 }
 
 // ============================================================
