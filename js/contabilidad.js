@@ -194,8 +194,8 @@ function _renderContabilidadConAnio(anio) {
   });
 
   // Agregar por ciclo → módulo. Las líneas de material común (lineaEsComun)
-  // salen del ciclo del pedido y van a su propia partida, igual que en
-  // Trebello van en una hoja aparte. Los portes se quedan con la parte del
+  // salen del ciclo del pedido y van a su propia partida (solo aquí: en
+  // Trebello el pedido va en una sola hoja). Los portes se quedan con la parte del
   // laboratorio, salvo que el pedido sea todo material común.
   const resumen = {};
   const sumar = (ciclo, modulo, p, subtotal, comun) => {

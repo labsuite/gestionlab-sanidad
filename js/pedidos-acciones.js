@@ -1145,8 +1145,8 @@ async function enviarPedidoATrebello(pedidoId) {
 
     // Las que no viajaron no son un error del envío: el pedido ya está allí y
     // la factura se puede subir a mano. Pero hay que decirlo, no tragárselo.
-    // Con material común el pedido llega a Trebello como dos hojas (misma factura).
-    const hojas = r.hojas > 1 ? ' en dos hojas (laboratorio + material común)' : (r.lineas_comunes ? ' como material común' : '');
+    // Un pedido = una hoja (2026-12-07); «como material común» solo si todo lo es.
+    const hojas = r.lineas_comunes ? ' como material común' : '';
     const problemas = [...(r.facturas_no_enviadas || []), ...(r.facturas_rechazadas || [])];
     if (r.avisos?.length) {
       showToast(`Pedido enviado${hojas}. Ojo: ${r.avisos.join('; ')}.`, 'warning');
