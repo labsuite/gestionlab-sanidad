@@ -728,6 +728,32 @@ function _lineaQueYaIncluye(item, pedidoId, r) {
   }) || null;
 }
 
+// Renglones de la factura que la IA metió en una línea emparejada con OTRO
+// texto (tipos o tallas de un mismo artículo: escobillones tipo 4, 7 y 8 →
+// una línea de 36, PEDNIYCOU3, 2026-12-07). No figuran ni en matches ni en
+// sin_match, pero se nota: esa línea lleva más cantidad que su propio renglón.
+// Entre las que la llevan, la que más palabras comparte con el renglón.
+function _matchQueAbsorbio(itemFactura, r) {
+  const items = r.items || [];
+  const cantDe = (lista, mat) => lista.filter(x => x.material === mat).reduce((s, x) => s + (Number(x.cantidad) || 0), 0);
+  const tokens = s => new Set(_normConcepto(s).split(' ').filter(t => t.length > 1 && !/^\d+$/.test(t)));
+  const A = tokens(itemFactura.material);
+  const candidatos = [];
+  const vistos = new Set();
+  for (const m of r.matches || []) {
+    const mat = m.item_detectado?.material;
+    if (!mat || vistos.has(mat)) continue;
+    vistos.add(mat);
+    if (!(cantDe((r.matches || []).map(x => x.item_detectado || {}), mat) > cantDe(items, mat))) continue;
+    let comunes = 0; tokens(mat).forEach(t => { if (A.has(t)) comunes++; });
+    candidatos.push({ m, comunes });
+  }
+  candidatos.sort((a, b) => b.comunes - a.comunes);
+  const mejor = candidatos[0];
+  if (!mejor) return null;
+  return (candidatos.length === 1 || mejor.comunes >= 2) ? mejor.m : null;
+}
+
 function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   const r = doc?.Datos_Extraidos;
@@ -745,6 +771,29 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     usados.add(i); return true;
   });
   const items = (r.items || []).length ? r.items : (r.matches || []).map(m => m.item_detectado || {});
+  // Renglones que la IA juntó en otra línea (_matchQueAbsorbio) y, por línea,
+  // todos sus renglones, para dar la media ponderada en su fila.
+  const absorbidos = new Map();
+  const renglonesDeLinea = {};
+  items.forEach((it, n) => {
+    const conTexto = (r.matches || []).find(mm => mm.item_detectado?.material === it.material);
+    if (conTexto) { (renglonesDeLinea[conTexto.id_linea] ||= []).push(n); return; }
+    if ((r.sin_match || []).some(s => s.material === it.material)) return;
+    const m = _matchQueAbsorbio(it, r);
+    if (m) { absorbidos.set(n, m); (renglonesDeLinea[m.id_linea] ||= []).push(n); }
+  });
+  const mediaDeLinea = (idLinea) => {
+    const ns = renglonesDeLinea[idLinea] || [];
+    const cant = ns.reduce((s, n) => s + (Number(items[n].cantidad) || 0), 0);
+    const total = ns.reduce((s, n) => s + (Number(items[n].cantidad) || 0) * (Number(items[n].precio_unitario) || 0), 0);
+    return { ns, cant, media: cant ? Math.round(total / cant * 100) / 100 : null };
+  };
+  const notaRenglones = (idLinea) => {
+    if (![...absorbidos.values()].some(m => m.id_linea === idLinea)) return '';
+    const { ns, cant, media } = mediaDeLinea(idLinea);
+    const txtMedia = media != null ? `; media ponderada: <strong>${media.toFixed(2)} €/ud</strong> (${cant} uds)` : '';
+    return `<div style="font-size:11px;color:var(--text-muted);margin-top:3px">La IA ha juntado aquí los renglones ${ns.map(n => n + 1).join(', ')} de la factura${txtMedia}.</div>`;
+  };
   const filasMatch = items.map((itemFactura, n) => {
     const m = matchDe(itemFactura);
     const it = m?.item_detectado || itemFactura;
@@ -773,17 +822,22 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       // Ya sumado antes a una línea: sale con esa línea elegida y sin rojo; la
       // casilla sigue bloqueada (su precio suelto pisaría la suma guardada)
       // hasta que se vuelva a elegir línea en el desplegable.
-      const yaEn = _lineaQueYaIncluye(itemFactura, pedidoId, r);
+      const absorbe = absorbidos.get(n);
+      const yaEn = _lineaQueYaIncluye(itemFactura, pedidoId, r)
+        || (absorbe ? DATA.lineasPedido.find(l => l.ID_Linea === absorbe.id_linea) : null);
       // Reconocida por el nombre pero sin precio aún: casilla marcada para guardarlo.
-      const faltaPrecio = yaEn && !(parseFloat(yaEn.Precio_Unitario) > 0) && precioItem != null;
-      const notaInicial = yaEn
+      const faltaPrecio = yaEn && !absorbe && !(parseFloat(yaEn.Precio_Unitario) > 0) && precioItem != null;
+      const filaDeLaLinea = absorbe ? items.findIndex(x => x.material === absorbe.item_detectado?.material) + 1 : 0;
+      const notaInicial = absorbe && yaEn
+        ? `✓ La IA lo ha sumado a esta línea, con el renglón ${filaDeLaLinea}. El precio de la línea va en esa fila.`
+        : yaEn
         ? (faltaPrecio ? '✓ Va con esta línea, que aún no tiene precio: se guardará este.' : `✓ Ya va con esta línea${yaEn.Precio_Unitario ? ` (guardado: ${Number(yaEn.Precio_Unitario).toFixed(2)} €)` : ''}. No hace falta volver a asignarlo.`)
         : sumadoAOtra ? '⚠ La IA lo ha juntado con otro artículo en una línea, promediando el precio. Revisa esa fila o asígnalo aquí a su línea.' : '';
       return `<tr style="border-bottom:1px solid var(--border)${yaEn ? '' : ';background:var(--danger-light,#fdf0f0)'}">
         <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}" ${faltaPrecio ? 'checked' : 'disabled'} style="width:16px;height:16px"></td>
         <td style="padding:6px 8px;vertical-align:top">${factura}</td>
         <td style="padding:6px 8px;vertical-align:top">
-          <select class="revext-asig-linea" data-n="${n}" onchange="_revextAsignarLinea(${n})" style="width:100%;font-size:12px">
+          <select class="revext-asig-linea" data-n="${n}"${absorbe && mediaDeLinea(absorbe.id_linea).media != null ? ` data-linea-absorbe="${absorbe.id_linea}" data-media="${mediaDeLinea(absorbe.id_linea).media}"` : ''} onchange="_revextAsignarLinea(${n})" style="width:100%;font-size:12px">
             <option value="">Sin línea — ¿asignar a una línea?</option>
             ${lineasPed.map(l => `<option value="${l.ID_Linea}"${yaEn?.ID_Linea === l.ID_Linea ? ' selected' : ''}>${_escAttr(String(l.Material || '').slice(0, 60))}${l.Precio_Unitario ? ` · ${Number(l.Precio_Unitario).toFixed(2)} €` : ' · sin precio'}</option>`).join('')}
           </select>
@@ -812,7 +866,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}" ${marcado ? 'checked' : ''} ${tienePrecio ? '' : 'disabled'} style="width:16px;height:16px"></td>
       <td style="padding:6px 8px;vertical-align:top">${factura}</td>
       <td style="padding:6px 8px;vertical-align:top">→ ${_escAttr(m.material_linea)}
-        <div class="revext-fila-factura">pedido ${m.cantidad_pedida ?? '—'} · recibido ${m.cantidad_recibida || 0}</div>${_celdaConceptoFactura(m)}</td>
+        <div class="revext-fila-factura">pedido ${m.cantidad_pedida ?? '—'} · recibido ${m.cantidad_recibida || 0}</div>${notaRenglones(m.id_linea)}${_celdaConceptoFactura(m)}</td>
       <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="0.01" value="${tienePrecio ? it.precio_unitario : ''}" style="width:90px;text-align:right">${precioPorUnidad}${notaGuardado}</td>
     </tr>`;
   }).join('');
@@ -881,6 +935,15 @@ function _revextAsignarLinea(n) {
   chk.checked = !!idLinea;
   nota.textContent = '';
   if (!idLinea) { inp.value = isNaN(base) ? '' : base; return; }
+  // Tipos, tallas o colores de un mismo artículo que la IA juntó en esta línea
+  // (escobillones, cinta de 4 colores): su precio es la media de sus renglones,
+  // no la suma, que sirve para piezas de una misma unidad (termómetro + sonda).
+  // La suma dejó la cinta a 32,64 € el rollo en vez de 16,32 (PEDNIYCOU3).
+  if (sel.dataset.lineaAbsorbe === idLinea && sel.dataset.media) {
+    inp.value = sel.dataset.media;
+    nota.textContent = `La IA juntó en esta línea varios renglones de la factura: se guarda su media ponderada (${Number(sel.dataset.media).toFixed(2)} €/ud). Cambia la cifra si no es así.`;
+    return;
+  }
   const arriba = cont.querySelector(`.revext-precio[data-id-linea="${idLinea}"]`);
   const precioArriba = arriba ? parseFloat(arriba.value) : NaN;
   if (!isNaN(precioArriba) && !isNaN(base)) {
