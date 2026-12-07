@@ -645,6 +645,14 @@ tipo o como genérico, manda la extensión.
     comercial si lo hay; `_referenciaPrecioLinea`) y, si otra casa lo dejó más barato, se dice.
     Avisos (Paloma): 🟠 +10 %, 🔴 +20 %, 🟢 −10 %, 💚 −20 % (ganga). Más de ×4 o menos de ¼ no es
     el precio: «❓ ¿es otra unidad?».
+  - **Por unidad suelta** cuando el envase cambia: si se sabe cuántas trae el envase aquí
+    (`unidades_por_envase` del renglón) y en el pedido de referencia (su factura o presupuesto
+    leído: `_unidadesSueltasDeLineaPasada`), se compara precio por unidad suelta. Caso real
+    (2026-12-07): batas a 13,71 € la caja de 10 (Leboriz) frente a 46,60 € la bolsa de 100
+    (Dasan); caja con caja parecía más barato y era casi el triple. Si solo se sabe de un lado,
+    se avisa de que la comparación puede no valer.
+  - La casilla de cada fila («pasar precio»): marcada, al aprobar ese precio pasa a la línea y al
+    histórico.
 - **Aprobar** (`aprobarPresupuesto`): los precios marcados en «Pasar» van a sus líneas y al
   histórico (`actualizar_precio`), el pedido pasa a «Presupuesto aprobado» con el número del
   presupuesto si aún no lo estaba, y el documento guarda `aprobado_en`
