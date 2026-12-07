@@ -1380,17 +1380,16 @@ function verDetallePedido(pedidoId) {
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-top:14px;flex-wrap:wrap;gap:8px">
           ${tit('1 · Documentación del proveedor')}
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${puedeEditar ? `<button ${btn} onclick="elegirDocumentoProveedor('${pedidoId}','presupuesto')" title="Sube el presupuesto de la casa comercial: se lee con IA y se comprueba contra las líneas">📑 Subir presupuesto</button>
-            <button ${btn} onclick="elegirDocumentoProveedor('${pedidoId}','factura')" title="Sube tú la factura, sin esperar a la casa comercial">📎 Subir factura</button>` : ''}
             <button data-accion="pedidos.link-proveedor" ${btn} onclick="abrirModalLinkProveedor('${pedidoId}')">🔗 Link para proveedor</button>
           </div>
         </div>
         ${puedeEditar ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:12px">
-          ${[['presupuesto', '📑 Presupuesto'], ['factura', '📎 Factura']].map(([tipo, txt]) => `<div class="zona-pegar" tabindex="0" title="Clic aquí y Ctrl+V para pegar el adjunto copiado en Outlook, o arrástralo hasta aquí"
+          ${[['presupuesto', '📑 Presupuesto', 'se lee con IA y se comprueba contra las líneas'], ['factura', '📎 Factura', 'súbela tú, sin esperar a la casa comercial']].map(([tipo, txt, para]) => `<div class="zona-pegar" tabindex="0" title="Arrastra aquí el adjunto desde Outlook, o haz clic para buscar el archivo: ${para}"
+            onclick="elegirDocumentoProveedor('${pedidoId}','${tipo}')"
             onpaste="pegarDocumentoProveedor(event,'${pedidoId}','${tipo}')"
             ondragover="event.preventDefault();this.classList.add('encima')" ondragleave="this.classList.remove('encima')"
             ondrop="soltarDocumentoProveedor(event,'${pedidoId}','${tipo}')">
-            <strong>${txt}</strong><span class="zona-pegar-ayuda">Haz clic aquí y pega (Ctrl+V), o arrástralo</span><span class="zona-pegar-listo">Ahora pulsa Ctrl+V</span>
+            <strong>${txt}</strong><span>Arrástralo aquí o haz clic para buscarlo</span>
           </div>`).join('')}
         </div>` : ''}
         ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? 's' : ''}</div>
@@ -1401,7 +1400,7 @@ function verDetallePedido(pedidoId) {
         </label>
         ${docsProv.length ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
             ${docsProv.map(filaDocProv).join('')}
-          </div>` : `<div style="font-size:12px;color:var(--text-muted);margin-top:6px">Pulsa "🔗 Link para proveedor" y compártelo con la casa comercial${puedeEditar ? ', o súbela tú con "📎 Subir factura"' : ''}.</div>`}
+          </div>` : `<div style="font-size:12px;color:var(--text-muted);margin-top:6px">Pulsa "🔗 Link para proveedor" y compártelo con la casa comercial${puedeEditar ? ', o arrástrala tú al recuadro «📎 Factura»' : ''}.</div>`}
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding-top:14px;margin-top:16px;border-top:1px solid var(--border);flex-wrap:wrap;gap:8px">
           ${tit('2 · Hoja de pedido')}

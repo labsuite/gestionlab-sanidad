@@ -1685,8 +1685,10 @@ function elegirDocumentoProveedor(pedidoId, tipo) {
   inp.click();
 }
 
-// Pegar (Ctrl+V) o arrastrar el adjunto desde Outlook a su zona de la ficha
-// (2026-12-07): sin descargarlo antes. Un archivo cada vez.
+// Zona de la ficha (presupuesto / factura): arrastrar el adjunto desde Outlook
+// sin descargarlo, clic para buscar el archivo, o Ctrl+V si el portapapeles
+// trae un archivo (el Outlook de Paloma no lo copia como archivo: 2026-12-07,
+// pero se deja). Un archivo cada vez.
 function _archivoDe(lista) { return Array.from(lista || []).find(f => f && f.size > 0) || null; }
 function pegarDocumentoProveedor(ev, pedidoId, tipo) {
   const file = _archivoDe(ev.clipboardData?.files)
