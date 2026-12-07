@@ -3,6 +3,8 @@
 // ============================================================
 
 function abrirGeneradorHoja(pedidoId) {
+  // Con factura leída, la hoja es la factura (_faltaHojaDeFactura, pedidos-acciones.js).
+  if (_faltaHojaDeFactura(pedidoId)) return;
   sv('gen-pedido-id', pedidoId);
   sv('gen-modulo','');
   sv('gen-num-factura',''); sv('gen-fecha-factura','');

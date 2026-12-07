@@ -839,7 +839,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
     });
   }
   _abrirEditorConceptos('pedido', pedidoId, '', '🧾 Hoja como la factura',
-    `Pedido: <strong>${_escAttr(p.Nombre_Lista)}</strong>${imp ? ` · las líneas suman ${imp.toFixed(2)} € sin IVA` : ''}${precargado}`,
+    `Pedido: <strong>${_escAttr(p.Nombre_Lista)}</strong>${_totalFacturaLeida(pedidoId) != null ? ` · la factura leída suma ${_totalFacturaLeida(pedidoId).toFixed(2)} € sin IVA` : (imp ? ` · las líneas suman ${imp.toFixed(2)} € sin IVA` : '')}${precargado}`,
     conceptos,
     'Para cuando la casa comercial factura el pedido con otros artículos: en la hoja de pedido (Word y Trebello) salen estos en lugar de todas las líneas. Las líneas y el inventario no cambian. Si enlazas un artículo a su material del catálogo, su precio pasa al histórico de precios (precio medio del material y proveedor más barato). Sin filas = la hoja vuelve a usar las líneas.');
 }
@@ -853,6 +853,7 @@ async function elegirArticulosHoja(pedidoId, opcion) {
   const conHojaFactura = (p.Hoja_Factura || []).length > 0;
   if (opcion === 'factura') { openModalHojaFactura(pedidoId); return; }
   if (!conHojaFactura) return;
+  if (_facturaLeidaDe(pedidoId)) { showToast('Este pedido tiene la factura leída: la hoja tiene que llevar lo mismo que la factura.', 'info'); return; }
   const nPrecios = p.Hoja_Factura.filter(c => c.id_historico).length;
   const avisoPrecios = nPrecios ? `\n\nTambién se quitan del histórico de precios los ${nPrecios} precio(s) que venían de estos artículos.` : '';
   if (!confirm(`La hoja dejará de llevar los ${p.Hoja_Factura.length} artículos de la factura y volverá a usar las líneas del pedido. Se pierden los artículos tecleados.${avisoPrecios}\n\n¿Seguir?`)) return;
@@ -930,9 +931,9 @@ function _sumaConceptosFactura() {
   const lineas = modo === 'pedido'
     ? DATA.lineasPedido.filter(x => x.Pedido === v('concfac-pedido-id'))
     : DATA.lineasPedido.filter(x => x.ID_Linea === v('concfac-id'));
+  if (modo === 'pedido') { el.innerHTML = `Suma: <strong>${suma.toFixed(2)} €</strong> sin IVA${_comparaConReferenciaHoja(v('concfac-pedido-id'), suma)}`; return; }
   const imp = _importeLineas(lineas);
-  const ref = modo === 'pedido' ? 'las líneas suman' : 'la línea es de';
-  el.innerHTML = `Suma: <strong>${suma.toFixed(2)} €</strong> sin IVA${imp ? (Math.abs(suma - imp) < 0.01 ? ` · ✓ cuadra con ${modo === 'pedido' ? 'las líneas' : 'la línea'}` : ` · ⚠ ${ref} ${imp.toFixed(2)} €`) : ''}`;
+  el.innerHTML = `Suma: <strong>${suma.toFixed(2)} €</strong> sin IVA${imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con la línea' : ` · ⚠ la línea es de ${imp.toFixed(2)} €`) : ''}`;
 }
 
 function anadirFilaConceptoFactura() {
@@ -1103,9 +1104,26 @@ async function _darPedidoPorTerminado(pedidoId) {
 // Trebello, que es donde la jefa tramita todos los pedidos del departamento.
 // Ella genera allí la hoja en PDF, la firma y la tramita — aquí no se firma ni
 // se envía ningún correo. Ver docs/modulo-pedidos.md.
+// La hoja de pedido tiene que llevar EXACTAMENTE lo que dice la factura
+// (2026-12-07): con una factura leída con IA, la hoja son sus artículos
+// (pedidos.hoja_factura), nunca las líneas (precio × cantidad, con redondeos).
+// Si aún no está guardada, se abre el editor relleno con la factura para
+// revisarlo y guardarlo, y no se sigue. true = hay que esperar a eso.
+function _facturaLeidaDe(pedidoId) {
+  return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop() || null;
+}
+function _faltaHojaDeFactura(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p || (p.Hoja_Factura || []).length || !_facturaLeidaDe(pedidoId)) return false;
+  showToast('La hoja de pedido tiene que llevar lo mismo que la factura: revisa sus artículos, pulsa Guardar y vuelve a pulsar el botón.', 'info');
+  openModalHojaFactura(pedidoId);
+  return true;
+}
+
 async function enviarPedidoATrebello(pedidoId) {
   const idx = DATA.pedidos.findIndex(p => p.ID_Pedido === pedidoId);
   if (idx === -1) return;
+  if (_faltaHojaDeFactura(pedidoId)) return;
   const p = DATA.pedidos[idx];
 
   // Reenviar actualiza el pedido que ya está en Trebello; se avisa porque si la
