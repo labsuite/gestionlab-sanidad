@@ -1285,11 +1285,25 @@ function _filaLineaPedido(l, p, puedeEditar) {
 // "716.00 € · ✓ cuadra con las líneas" — para la franja de "Hoja de pedido".
 function _resumenHojaFactura(p) {
   const suma = (p.Hoja_Factura || []).reduce((s, c) => s + (Number(c.precio_unitario) || 0) * (c.cantidad != null ? Number(c.cantidad) : 1), 0);
-  const imp = DATA.lineasPedido.filter(l => l.Pedido === p.ID_Pedido)
-    .reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
   const conPrecio = (p.Hoja_Factura || []).filter(c => c.id_historico).length;
   const precios = conPrecio ? ` · 📦 ${conPrecio} con precio en el histórico` : '';
-  return `${suma.toFixed(2)} € sin IVA${imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con las líneas' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : ''}${precios}`;
+  return `${suma.toFixed(2)} € sin IVA${_comparaConReferenciaHoja(p.ID_Pedido, suma, 'factura')}${precios}`;
+}
+
+// Con qué se compara la suma de la hoja como la factura: con la factura leída
+// con IA si la hay (la hoja tiene que ser la factura, 2026-12-07), y si no,
+// con las líneas (precio × cantidad pedida, que lleva redondeos).
+function _totalFacturaLeida(pedidoId) {
+  const doc = DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && (d.Datos_Extraidos?.items || []).length).pop();
+  if (!doc) return null;
+  return doc.Datos_Extraidos.items.reduce((s, i) => s + (Number(i.precio_unitario) || 0) * (i.cantidad != null ? Number(i.cantidad) : 1), 0);
+}
+function _comparaConReferenciaHoja(pedidoId, suma) {
+  const fact = _totalFacturaLeida(pedidoId);
+  if (fact != null) return Math.abs(suma - fact) < 0.01 ? ' · ✓ igual que la factura leída' : ` · ⚠ la factura leída suma ${fact.toFixed(2)} €`;
+  const imp = DATA.lineasPedido.filter(l => l.Pedido === pedidoId)
+    .reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
+  return imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con las líneas' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : '';
 }
 
 function verDetallePedido(pedidoId) {
@@ -1334,6 +1348,8 @@ function verDetallePedido(pedidoId) {
         const hojaGenerada = p.Doc_Hoja_Generada === 'TRUE';
         const enviadaAMano = !enTrebello && p.Doc_Enviada_Jefatura === 'TRUE';
         const conHojaFactura = (p.Hoja_Factura || []).length > 0;
+        // Con factura leída, la hoja es la factura: sin elegir (2026-12-07).
+        const facturaLeida = docsProv.some(d => (d.Datos_Extraidos?.items || []).length);
         const tit = t => `<div style="font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.05em">${t}</div>`;
         const btn = 'class="btn btn-secondary" style="font-size:12px;padding:4px 12px"';
         // Con una vía hecha, la otra se atenúa (sigue usable).
@@ -1365,11 +1381,16 @@ function verDetallePedido(pedidoId) {
           ${tit('2 · Hoja de pedido')}
           ${lineas.length ? `<button ${btn} onclick="abrirModalPrecios('${p.ID_Pedido}')">💶 Precios</button>` : ''}
         </div>
-        ${lineas.length ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">¿Qué artículos salen en la hoja?</div>
+        ${lineas.length && facturaLeida && !conHojaFactura ? `<div style="font-size:13px;padding:8px 12px;margin-bottom:14px;background:#fef3c7;color:#92400e;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <span>🧾 La hoja de pedido tiene que llevar lo mismo que la factura. Revisa sus artículos y guárdalos antes de enviarla.</span>
+          <button class="btn btn-primary" style="font-size:12px;padding:4px 12px" onclick="openModalHojaFactura('${p.ID_Pedido}')">Preparar la hoja con la factura →</button>
+        </div>` : ''}
+        ${lineas.length && !facturaLeida ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">¿Qué artículos salen en la hoja?</div>
         <div class="toggle-source" style="max-width:460px;margin-bottom:${conHojaFactura ? '8px' : '14px'}">
           <button class="${conHojaFactura ? '' : 'active'}" onclick="elegirArticulosHoja('${p.ID_Pedido}','lineas')">Las líneas del pedido</button>
           <button class="${conHojaFactura ? 'active' : ''}" onclick="elegirArticulosHoja('${p.ID_Pedido}','factura')" title="Cuando la casa comercial factura el pedido con otros artículos">Los de la factura</button>
-        </div>
+        </div>` : ''}
+        ${lineas.length ? `
         ${conHojaFactura ? `<div style="font-size:13px;padding:8px 12px;margin-bottom:14px;background:var(--accent-light);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <span>🧾 <strong>${p.Hoja_Factura.length} artículos de la factura</strong> en lugar de las líneas · ${_resumenHojaFactura(p)}</span>
           <button class="btn btn-secondary" style="font-size:11px;padding:2px 10px" onclick="openModalHojaFactura('${p.ID_Pedido}')">✏️ Revisar</button>

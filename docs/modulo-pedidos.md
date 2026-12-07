@@ -45,6 +45,13 @@ Ya en un pedido, el nombre se corrige en **✏️ Editar línea** del detalle (c
 ## La hoja de pedido como la factura (2026-11-03)
 Dos casos, los dos **solo en la hoja de pedido** (Excel de `generarHojaPedido` y la de Trebello vía `enviar-a-trebello`). Inventario, stock, solicitudes, contabilidad (precio de las líneas) y email al proveedor siguen con las líneas tal cual. Si el pedido ya se envió a Trebello, hay que pulsar **↻ Actualizar en Trebello**.
 
+### 0. Con factura leída, la hoja ES la factura (2026-12-07)
+Regla de Paloma: la hoja de pedido lleva **exactamente** lo que dice la factura (cantidades y precios de cada artículo). Con las líneas (precio × cantidad pedida) salían céntimos de redondeo (escobillones 36 × 2,42 = 87,12 € frente a 87,24 € facturados). Por eso, si el pedido tiene una factura leída con IA (`_facturaLeidaDe`):
+- La ficha no ofrece «Las líneas del pedido»: o «Preparar la hoja con la factura →» (si aún no hay `hoja_factura`) o el resumen de la hoja de la factura con «✏️ Revisar».
+- «📤 Enviar a Trebello» y «📄 Generar hoja» no siguen sin `hoja_factura` guardada (`_faltaHojaDeFactura`): abren el editor relleno con la factura para revisarlo (la IA puede leer mal) y guardarlo.
+- La suma de la hoja se compara con **la factura leída**, no con las líneas (`_comparaConReferenciaHoja`).
+- El material común **no va en hoja aparte** cuando viene en un pedido con más cosas: con `hoja_factura`, Trebello recibe una sola hoja. Solo cuenta en Contabilidad, que sale de las líneas y no cambia.
+
 ### 1. La factura sustituye a TODO el pedido → `pedidos.hoja_factura`
 Caso real (PED0LWDM51): una línea «Reparación» de 716 € que el proveedor factura como varios artículos que suman exactamente eso.
 - Columna `pedidos.hoja_factura` (jsonb, lista de `{concepto, cantidad, unidad, precio_unitario}`; null = la hoja usa las líneas). Cliente: `Hoja_Factura` en `_pedidoSbToObj`. Servidor: `gestionar-pedido` acción `hoja_factura`.
