@@ -916,7 +916,12 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     // sale marcada con la cifra buena y lo dice.
     const conj = yaConjunto.has(m.id_linea) ? null : conjuntoDeLinea(m.id_linea);
     if (conj) yaConjunto.add(m.id_linea);
-    const precioPropuesto = conj ? conj.precio : it.precio_unitario;
+    // Al leer la factura, el servidor reparte el precio del envase entre sus
+    // unidades si la línea pedía unidades sueltas (ajustarPrecioPorEnvase). Si
+    // la línea ya cuenta envases (bolsas ZIP: de 1000 bolsas a 1 caja), vale
+    // el precio del envase: se mira con la cantidad de la línea de AHORA.
+    const enEnvases = it.precio_envase_original != null && Math.abs(pedidaLinea - Number(it.cantidad)) < 0.01;
+    const precioPropuesto = conj ? conj.precio : (enEnvases ? it.precio_envase_original : it.precio_unitario);
     const tienePrecio = precioPropuesto != null;
     // Si la línea ya tiene precio guardado (otra revisión o una corrección a
     // mano, p. ej. termómetro + sonda), la fila sale DESMARCADA: volver a
@@ -953,9 +958,12 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     if (cuadranHermanas) {
       notaCantidad = `<div style="font-size:11px;margin-top:3px;color:var(--text-muted)">La factura cobra ${grupo.cantFactura} entre esta línea (${pedidaLinea}) y ${hermanas.map(l => `«${_escAttr(l.Material)}» (${l.Cantidad_Pedida})`).join(', ')}: el precio se guarda también en ${hermanas.length > 1 ? 'esas' : 'esa'}.</div>`;
     } else if (grupo && precioPropuesto != null) {
-      // Importe de las líneas con el precio que se va a guardar (o el guardado).
+      // Importe de las líneas con el precio con que se quedará esta: el de la
+      // fila si va marcada; si no, el guardado (torniquete ya a 23 € por caja:
+      // con el leído por la IA, 0,23, avisaba sin motivo).
+      const precioQueQueda = marcado || !yaGuardado ? Number(precioPropuesto) : precioGuardado;
       const importeLineas = grupo.lineas.reduce((s, l) => s + (parseFloat(l.Cantidad_Pedida) || 0)
-        * (l.ID_Linea === m.id_linea ? Number(precioPropuesto) : (parseFloat(l.Precio_Unitario) || 0)), 0);
+        * (l.ID_Linea === m.id_linea ? precioQueQueda : (parseFloat(l.Precio_Unitario) || 0)), 0);
       // Margen del redondeo a céntimos del precio por unidad (bolsas ZIP:
       // 32,40 € / 1000 = 0,0324 → 0,03).
       const margen = grupo.cantPedida * 0.005 + 0.01;
@@ -985,7 +993,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     // línea se cuenta por unidad suelta o por envase (eso es un criterio tuyo).
     // Si el servidor dividió el precio del envase entre sus unidades
     // (ajustarPrecioPorEnvase en leer-documento-proveedor) se explica aquí.
-    const precioPorUnidad = it.precio_envase_original != null
+    const precioPorUnidad = it.precio_envase_original != null && !enEnvases
       ? `<div style="font-size:11px;color:var(--success,#16a34a)">${it.precio_envase_original.toFixed(2)} € ÷ ${it.unidades_por_envase} = ${it.precio_unitario.toFixed(2)} €/ud</div>`
       : '';
     return `<tr class="revext-fijo" ${datosRenglon(n, m.id_linea)} style="border-bottom:1px solid var(--border)">
