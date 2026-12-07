@@ -2150,8 +2150,37 @@ function _lineasDeRenglonesPresupuesto(r, pedidoId) {
   });
 }
 
+// Cuántas unidades sueltas había en cada unidad de una línea de OTRO pedido,
+// según su factura (o presupuesto) leída: el renglón de esa línea dice «c/100
+// uds» (unidades_por_envase). 100 si la línea contaba envases; 1 si ya
+// contaba unidades sueltas; null si no se sabe. Sirve para comparar precios
+// por unidad suelta: batas a 46,60 € la bolsa de 100 (Dasan) frente a 13,71 €
+// la caja de 10 (Leboriz) no se comparan caja con caja (2026-12-07).
+function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
+  const l = DATA.lineasPedido.find(x => x.ID_Linea === idLinea);
+  const C = parseFloat(l?.Cantidad_Pedida) || 0;
+  if (!(C > 0)) return null;
+  const casi = (a, b) => Math.abs(a - b) < 0.01;
+  const docs = [...facturasProveedorDe(idPedido), ...presupuestosProveedorDe(idPedido)].filter(d => (d.Datos_Extraidos?.items || []).length);
+  for (const d of docs) {
+    const r = d.Datos_Extraidos;
+    const lineaDe = esPresupuestoDoc(d) ? _lineasDeRenglonesPresupuesto(r, idPedido)
+      : (Array.isArray(r.linea_por_item) && r.linea_por_item.length === r.items.length ? r.linea_por_item : _lineasDeRenglones(r, idPedido));
+    const its = r.items.filter((_, n) => lineaDe[n] === idLinea);
+    if (!its.length) continue;
+    const U = its.map(it => Number(it.unidades_por_envase)).find(u => u > 1);
+    if (!U || its.some(it => it.cantidad == null)) return null;
+    const Q = its.reduce((s, it) => s + Number(it.cantidad), 0);
+    if (casi(Q, C)) return U;
+    if (casi(Q * U, C)) return 1;
+    return null;
+  }
+  return null;
+}
+
 // Con qué precio se compara: el último pagado en OTRO pedido, de la misma
 // casa comercial si lo hay; y el último de cada otra casa, el más barato.
+// Cada uno con su precio por unidad suelta, si se sabe (porSuelta).
 function _referenciaPrecioLinea(linea, proveedor, pedidoId) {
   const norm = s => (s || '').normalize('NFC').trim().toLowerCase();
   const validos = (DATA.historicoPrecio || []).filter(h => h.ID_Pedido !== pedidoId && parseFloat(h.Precio_Unitario) > 0);
@@ -2159,13 +2188,19 @@ function _referenciaPrecioLinea(linea, proveedor, pedidoId) {
   let hist = idMat ? validos.filter(h => h.ID_Material === idMat) : [];
   if (!hist.length) hist = validos.filter(h => norm(h.Nombre_Material) === norm(linea.Material));
   if (!hist.length) return null;
+  const obj = h => {
+    const precio = parseFloat(h.Precio_Unitario);
+    const factor = _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido);
+    return { precio, fecha: h.Fecha, proveedor: h.Proveedor, factor, porSuelta: factor ? precio / factor : null };
+  };
   const porFecha = [...hist].sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
   const mismo = porFecha.find(h => norm(h.Proveedor) === norm(proveedor));
   const ultimoDe = {};
-  porFecha.forEach(h => { if (h.Proveedor && norm(h.Proveedor) !== norm(proveedor) && !ultimoDe[h.Proveedor]) ultimoDe[h.Proveedor] = h; });
-  const mejorOtro = Object.values(ultimoDe).sort((a, b) => parseFloat(a.Precio_Unitario) - parseFloat(b.Precio_Unitario))[0] || null;
-  const obj = h => ({ precio: parseFloat(h.Precio_Unitario), fecha: h.Fecha, proveedor: h.Proveedor });
-  return { ref: obj(mismo || porFecha[0]), mismaCasa: !!mismo, mejorOtro: mejorOtro ? obj(mejorOtro) : null };
+  porFecha.forEach(h => { if (h.Proveedor && norm(h.Proveedor) !== norm(proveedor) && !ultimoDe[h.Proveedor]) ultimoDe[h.Proveedor] = obj(h); });
+  const otros = Object.values(ultimoDe);
+  // El más barato de otra casa: por unidad suelta si todos lo saben; si no, tal cual.
+  const mejorOtro = otros.sort((a, b) => otros.every(o => o.porSuelta != null) ? a.porSuelta - b.porSuelta : a.precio - b.precio)[0] || null;
+  return { ref: obj(mismo || porFecha[0]), mismaCasa: !!mismo, mejorOtro };
 }
 
 // Avisos de precio: al 10 % y al 20 %, en los dos sentidos (decisión de
@@ -2227,7 +2262,17 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
     f.confirmada = mismas.has(clave) && f.estado !== 'igual';
     if (f.T != null && C > 0 && (f.estado === 'igual' || f.estado === 'sueltas' || f.confirmada)) f.precio = precioSinRedondear(f.T / C);
     f.ref = _referenciaPrecioLinea(ls[0], p?.Proveedor, pedidoId);
-    f.val = f.precio != null && f.ref ? _valoracionPrecio(f.precio, f.ref.ref) : null;
+    // Unidades sueltas en cada unidad de la línea: si se saben aquí y en la
+    // referencia, se compara por unidad suelta (cajas de 10 frente a 100).
+    f.factor = f.estado === 'sueltas' ? 1 : (f.estado === 'igual' && f.U ? f.U : null);
+    f.porSuelta = f.precio != null && f.factor ? f.precio / f.factor : null;
+    const ref = f.ref?.ref;
+    f.porUnidad = !!(ref && f.porSuelta != null && ref.porSuelta != null && f.factor !== ref.factor);
+    f.val = f.precio == null || !ref ? null
+      : f.porUnidad ? _valoracionPrecio(f.porSuelta, { precio: ref.porSuelta })
+      : _valoracionPrecio(f.precio, ref);
+    // Sin saber cuántas traía uno de los dos, la comparación puede no valer.
+    f.envaseDudoso = !!(ref && !f.porUnidad && ((f.factor > 1 && ref.factor == null) || (ref.factor > 1 && f.factor == null)));
     return f;
   });
   return { items, lineaDe, filas, avisoUnidades: f => !f.confirmada && ['sueltas', 'distinta', 'sin-cantidad'].includes(f.estado) };
@@ -2291,13 +2336,21 @@ function _pintarRevisionPresupuesto() {
     let precio = '';
     if (f.val) {
       const ref = f.ref.ref;
-      precio = aviso(f.val.color, `${f.val.icono} ${f.val.texto}: ${fmtPrecioUnit(ref.precio)} €${f.ref.mismaCasa ? '' : ` en ${esc(ref.proveedor || 'otra casa')}`} (${formatDate(ref.fecha) || ref.fecha}).${f.val.fin || ''}`);
+      const donde = `${f.ref.mismaCasa ? '' : ` en ${esc(ref.proveedor || 'otra casa')}`} (${formatDate(ref.fecha) || ref.fecha})`;
+      precio = f.porUnidad
+        ? aviso(f.val.color, `${f.val.icono} Por unidad suelta, ${f.val.texto.charAt(0).toLowerCase() + f.val.texto.slice(1)}: ${fmtPrecioUnit(ref.porSuelta)} € cada una (${fmtPrecioUnit(ref.precio)} € el envase de ${ref.factor}${f.ref.mismaCasa ? '' : `, ${esc(ref.proveedor || 'otra casa')}`}, ${formatDate(ref.fecha) || ref.fecha}). Ahora: ${fmtPrecioUnit(f.porSuelta)} € cada una (${fmtPrecioUnit(f.precio)} € el envase de ${f.factor}).${f.val.fin || ''}`)
+        : aviso(f.val.color, `${f.val.icono} ${f.val.texto}: ${fmtPrecioUnit(ref.precio)} €${donde}.${f.val.fin || ''}`);
+      if (f.envaseDudoso) precio += aviso('#92400e', `⚠ No sé cuántas unidades traía ${f.factor > 1 ? 'el envase de la última vez' : 'este envase'}: si son distintos, esta comparación no vale.`);
       const mo = f.ref.mejorOtro;
-      if (mo && mo.precio < f.precio * 0.95) precio += aviso('var(--text-muted)', `💡 En ${esc(mo.proveedor)} lo pagaste a ${fmtPrecioUnit(mo.precio)} € (${formatDate(mo.fecha) || mo.fecha}).`);
+      if (mo && f.porSuelta != null && mo.porSuelta != null) {
+        if (mo.porSuelta < f.porSuelta * 0.95) precio += aviso('var(--text-muted)', `💡 En ${esc(mo.proveedor)} te salió a ${fmtPrecioUnit(mo.porSuelta)} € cada una (${fmtPrecioUnit(mo.precio)} € el envase de ${mo.factor}, ${formatDate(mo.fecha) || mo.fecha}).`);
+      } else if (mo && mo.precio < f.precio * 0.95 && mo.factor == null && f.factor == null) {
+        precio += aviso('var(--text-muted)', `💡 En ${esc(mo.proveedor)} lo pagaste a ${fmtPrecioUnit(mo.precio)} € (${formatDate(mo.fecha) || mo.fecha}).`);
+      }
     } else if (f.precio != null) precio = aviso('var(--text-muted)', 'Sin precios anteriores con los que comparar.');
     const conPrecio = f.precio != null;
     return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
-      <td style="padding:8px 6px;vertical-align:top"><input type="checkbox" class="revpres-ok" ${conPrecio && pendiente ? 'checked' : ''} ${conPrecio ? '' : 'disabled'} title="Pasar este precio a la línea al aprobar"></td>
+      <td style="padding:8px 6px;vertical-align:top"><label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;line-height:1.1;color:var(--text-muted);text-align:center;cursor:${conPrecio ? 'pointer' : 'default'}" title="Marcada: al aprobar, este precio pasa a la línea y al histórico de precios"><input type="checkbox" class="revpres-ok" ${conPrecio && pendiente ? 'checked' : ''} ${conPrecio ? '' : 'disabled'}>pasar<br>precio</label></td>
       <td style="padding:8px 6px;vertical-align:top"><div style="font-weight:500;font-size:13px">${nombre}</div>
         <div style="font-size:12px;color:var(--text-muted)">pides ${pides}${l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(l.Precio_Unitario)} €` : ''}</div>
         ${renglones}${unidades}${precio}</td>
@@ -2315,7 +2368,7 @@ function _pintarRevisionPresupuesto() {
 
   cont.innerHTML = resumen + `
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="font-size:11px;color:var(--text-muted);text-align:left;border-bottom:1px solid var(--border)"><th style="padding:4px 6px" title="Pasar el precio a la línea al aprobar">Pasar</th><th style="padding:4px 6px">Pedido y lo que dice el presupuesto</th><th style="padding:4px 6px;text-align:right">Precio</th></tr></thead>
+      <thead><tr style="font-size:11px;color:var(--text-muted);text-align:left;border-bottom:1px solid var(--border)"><th style="padding:4px 6px" title="Marcada: al aprobar, el precio pasa a la línea y al histórico de precios">A la línea</th><th style="padding:4px 6px">Pedido y lo que dice el presupuesto</th><th style="padding:4px 6px;text-align:right">Precio</th></tr></thead>
       <tbody>${filas.map(filaGrupo).join('')}</tbody>
     </table>
     <div style="font-weight:600;font-size:13px;margin:18px 0 6px">Renglones del presupuesto</div>
