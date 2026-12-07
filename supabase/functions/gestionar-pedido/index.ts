@@ -275,11 +275,28 @@ Deno.serve(async (req) => {
     const idsLineas = new Set((lineas || []).map((l: { id_linea: string }) => l.id_linea));
     const asignaciones = (body.asignaciones as Array<Record<string, unknown>>)
       .map(a => ({ material: String(a?.material ?? ""), k: Number(a?.k), id_linea: String(a?.id_linea ?? "") }))
-      .filter(a => a.material && Number.isInteger(a.k) && a.k >= 0 && idsLineas.has(a.id_linea))
+      // "__ninguna__": el renglón no va con ninguna línea (revisión del
+      // presupuesto, 2026-12-07: «sobra en el presupuesto» aunque la IA lo emparejara).
+      .filter(a => a.material && Number.isInteger(a.k) && a.k >= 0 && (idsLineas.has(a.id_linea) || a.id_linea === "__ninguna__"))
       .slice(0, 500);
     const datos = { ...doc.datos_extraidos, asignaciones_manuales: asignaciones };
     const { error } = await supabaseAdmin.from("documentos_proveedor").update({ datos_extraidos: datos }).eq("id_documento", idDocumento);
     if (error) return jsonError(`No se pudieron guardar las asignaciones: ${error.message}`, 400);
+    return jsonOk({ datos_extraidos: datos });
+  }
+
+  if (accion === "marcar_presupuesto_aprobado") {
+    // Revisión del presupuesto (2026-12-07): queda constancia de cuándo se
+    // aprobó, dentro de su lectura con IA. Solo para presupuestos.
+    const idDocumento = String(body.id_documento || "").trim();
+    const { data: doc } = await supabaseAdmin.from("documentos_proveedor").select("path, datos_extraidos")
+      .eq("id_documento", idDocumento).eq("pedido", idPedido).maybeSingle();
+    if (!doc) return jsonError("Documento no encontrado", 404);
+    if (!String(doc.path || "").startsWith("presupuestos-proveedor/")) return jsonError("Ese documento no es un presupuesto", 400);
+    if (!doc.datos_extraidos) return jsonError("Ese presupuesto aún no se ha leído con IA", 400);
+    const datos = { ...doc.datos_extraidos, aprobado_en: new Date().toISOString() };
+    const { error } = await supabaseAdmin.from("documentos_proveedor").update({ datos_extraidos: datos }).eq("id_documento", idDocumento);
+    if (error) return jsonError(`No se pudo marcar como aprobado: ${error.message}`, 400);
     return jsonOk({ datos_extraidos: datos });
   }
 

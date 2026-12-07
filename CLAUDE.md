@@ -117,6 +117,10 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
   GestionLab.
 - Email al proveedor: se copia y se pega, no se envía desde la app; el saludo termina en **punto**
   («Hola, Lucía.»). Ver `docs/modulo-pedidos.md`.
+- Presupuesto y factura del proveedor comparten `documentos_proveedor`: lo que es de la factura usa
+  `facturasProveedorDe()`, nunca `DATA.documentosProveedor` a secas (un presupuesto acabaría en la
+  hoja o en Trebello). Precios: nunca redondear el unitario, solo el importe (`importeRenglon()`).
+  Ver `docs/modulo-pedidos.md`.
 
 ### Scripts de base de datos (`scripts/`)
 - Credenciales en `scripts/supabase_credentials.json` (fuera de git): usarlas **sin imprimir nunca

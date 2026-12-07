@@ -607,6 +607,46 @@ como mucho cada 2 min por pestaña) → `gestionar-solicitud` acción `sincroniz
 - El aviso 📉 del panel principal (ver «Visibilidad de notificaciones» en `docs/patrones-ui.md`)
   lista lo bajo mínimo sin pedir y lleva cada solicitud a un pedido.
 
+## Presupuesto: subirlo, leerlo y revisarlo antes de aprobar (2026-12-07)
+
+Las casas comerciales no siempre usan el link, así que **Gestión sube el presupuesto y la factura
+desde la ficha** («1 · Documentación del proveedor»: «📑 Subir presupuesto», «📎 Subir factura»).
+`subir-documento` (tipos `presupuesto_proveedor` / `factura_proveedor`, Admin/Gestor) guarda el
+archivo y crea su fila en `documentos_proveedor`; con IA se lee al momento.
+
+- ⚠ **Presupuesto y factura están en la misma tabla.** El presupuesto se reconoce por su carpeta,
+  `presupuestos-proveedor/<id_pedido>/…` (la decide el servidor; no hay columna `tipo`, así que no
+  hizo falta migración). En el navegador, `esPresupuestoDoc()`; todo lo que es de la FACTURA
+  (hoja de pedido, Trebello, revisión de precios cobrados, aviso de facturas sin leer, adjuntos de
+  una intervención) usa `facturasProveedorDe(pedidoId)`, **nunca** `DATA.documentosProveedor` a
+  secas. En el servidor, `enviar-a-trebello` salta los presupuestos.
+- **Lectura** (`leer-documento-proveedor`): con el presupuesto usa `PROMPT_PRESUPUESTO` (precio
+  ya descontado) y guarda `numero_presupuesto` / `fecha_presupuesto`, **sin tocar** el número ni
+  la fecha de factura del pedido. Para los dos tipos guarda `linea_por_item` (la línea de cada
+  renglón según la IA, en orden).
+- **Revisión** (`abrirModalRevisionPresupuesto`, pantalla partida como la de la factura): una fila
+  por **grupo de líneas del mismo material** (guantes de una talla en dos líneas, 15 + 5, frente a
+  un renglón de 20: se compara la suma; `_gruposRevisionPresupuesto`).
+  - **Ni más ni menos:** «❌ No está en el presupuesto» y renglones que sobran. Abajo, cada renglón
+    con su línea en un desplegable: corregir a la IA se guarda al momento (`asignar_renglones`;
+    `__ninguna__` = sobra). Un renglón que no es de ninguna línea: «+ Añadir al pedido» (la línea
+    nueva se llama como el renglón y la revisión la empareja sola).
+  - **Unidades:** `igual`, `sueltas` (pides 1000 bolsas y ofrecen 1 caja de 1000: «Contar
+    envases») o `distinta` («Poner la línea en 100 unidad»: cambia cantidad **y** unidad, nunca
+    «100 cajas»). «Es lo mismo» / «Está bien» dice que cuadra sin cambiar nada (1 caja de torniquete
+    = 100 gomas); vale solo para esa revisión.
+  - **Precio** = importe ofertado ÷ cantidad pedida, sin redondear, solo si las cantidades cuadran.
+    Se compara con el **último precio pagado en otro pedido** (`historico_precio`, misma casa
+    comercial si lo hay; `_referenciaPrecioLinea`) y, si otra casa lo dejó más barato, se dice.
+    Avisos (Paloma): 🟠 +10 %, 🔴 +20 %, 🟢 −10 %, 💚 −20 % (ganga). Más de ×4 o menos de ¼ no es
+    el precio: «❓ ¿es otra unidad?».
+- **Aprobar** (`aprobarPresupuesto`): los precios marcados en «Pasar» van a sus líneas y al
+  histórico (`actualizar_precio`), el pedido pasa a «Presupuesto aprobado» con el número del
+  presupuesto si aún no lo estaba, y el documento guarda `aprobado_en`
+  (`marcar_presupuesto_aprobado` de `gestionar-pedido`). Si quedan avisos, se enumeran antes.
+- Con los precios del presupuesto ya en las líneas, la revisión de la factura enseña lo que
+  cambie («guardado: X €»).
+
 ## Email al proveedor (detalle de pedido)
 
 Botón **✉️ Email al proveedor** en la cabecera de "Líneas del pedido" en `verDetallePedido` (`js/pedidos-render.js`), para Administrador/Gestor cuando el pedido tiene al menos una línea. Abre `modal-email-pedido` (`html/modales-pedidos.html`).

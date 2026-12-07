@@ -24,7 +24,20 @@ const CARPETAS: Record<string, string> = {
   actuacion: "actuaciones", // adjunto/factura de una intervención (id = ID_Intervencion)
   documento: "documentos-generados", // hoja de pedido generada desde la app (id = ID_Pedido)
   etiqueta: "etiquetas-material",    // foto de la etiqueta de un bote al proponer material (fase B)
+  // Documentos del proveedor que sube Gestión desde la ficha del pedido
+  // (2026-12-07; id = ID_Pedido). Además del archivo, crean su fila en
+  // documentos_proveedor. La carpeta dice qué es: el presupuesto se reconoce
+  // por "presupuestos-proveedor/" (esPresupuestoDoc en js/config.js); las
+  // facturas van a la misma carpeta que las que sube la casa comercial por el
+  // link (pedido-publico).
+  presupuesto_proveedor: "presupuestos-proveedor",
+  factura_proveedor: "facturas-proveedor",
 };
+const TIPOS_DOC_PROVEEDOR = ["presupuesto_proveedor", "factura_proveedor"];
+
+function genId(prefix: string): string {
+  return prefix + Date.now().toString(36).toUpperCase().slice(-6) + Math.floor(Math.random() * 36).toString(36).toUpperCase();
+}
 const TIPOS_STAFF = ["actuacion"];
 // "etiqueta": la sube el alumnado al proponer un material, así que va abierto a
 // cualquier sesión válida. Solo imagen — es una foto hecha con el móvil.
@@ -84,6 +97,15 @@ Deno.serve(async (req) => {
     return jsonError(`El archivo pesa ${mb} MB, el máximo es 10 MB`, 400);
   }
 
+  const esDocProveedor = TIPOS_DOC_PROVEEDOR.includes(tipo);
+  if (esDocProveedor) {
+    if (!["application/pdf", "image/jpeg", "image/png"].includes(tipo_mime)) {
+      return jsonError("El presupuesto o la factura tiene que ser PDF, JPEG o PNG", 400);
+    }
+    const { data: pedido } = await supabaseAdmin.from("pedidos").select("id_pedido").eq("id_pedido", id).maybeSingle();
+    if (!pedido) return jsonError(`No se encontró el pedido "${id}"`, 404);
+  }
+
   const nombreSaneado = nombre_archivo.replace(/[^a-zA-Z0-9_.-]/g, "_");
   const carpetaId = `${CARPETAS[tipo]}/${id}`;
 
@@ -104,6 +126,21 @@ Deno.serve(async (req) => {
 
   if (uploadErr) {
     return jsonError(`No se pudo subir el archivo: ${uploadErr.message}`, 400);
+  }
+
+  if (esDocProveedor) {
+    const { data: documento, error: insertErr } = await supabaseAdmin.from("documentos_proveedor").insert({
+      id_documento: genId("DOCP"),
+      pedido: id,
+      nombre_archivo,
+      path,
+      tamano_bytes: bytes.byteLength,
+    }).select().single();
+    if (insertErr) {
+      await supabaseAdmin.storage.from("documentos").remove([path]);
+      return jsonError(`No se pudo registrar el documento: ${insertErr.message}`, 400);
+    }
+    return jsonOk({ path, tamano_bytes: bytes.byteLength, documento });
   }
 
   return jsonOk({ path, tamano_bytes: bytes.byteLength });

@@ -176,6 +176,8 @@ Deno.serve(async (req) => {
   const facturas: { nombre: string; mime: string; base64: string }[] = [];
   const noEnviados: string[] = [];
   for (const d of docs || []) {
+    // El presupuesto no es la factura: no viaja a Trebello (2026-12-07).
+    if (String(d.path || "").startsWith("presupuestos-proveedor/")) continue;
     const nombre = String(d.nombre_archivo || "documento");
     const mime = mimeDesdeNombre(nombre);
     if (!MIME_OK.includes(mime)) { noEnviados.push(`${nombre} (formato no admitido)`); continue; }

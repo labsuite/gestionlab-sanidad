@@ -696,6 +696,32 @@
   </div>
 </div>
 
+<!-- Revisión del presupuesto (2026-12-07): abrirModalRevisionPresupuesto -->
+<div class="modal-overlay" id="modal-revision-presupuesto">
+  <div class="modal revext-modal">
+    <div class="modal-header">
+      <div>
+        <div class="modal-title">📑 Presupuesto: revisión antes de aprobarlo</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Comprueba que estén todas las líneas (ni más ni menos), las unidades y los precios frente a la última vez. Al aprobar, los precios marcados en «Pasar» van a sus líneas y al histórico.</div>
+      </div>
+      <button class="modal-close" onclick="cerrarRevisionPresupuesto()">✕</button>
+    </div>
+    <div class="modal-body revext-body">
+      <div class="revext-split">
+        <div class="revext-visor" id="revpres-visor"></div>
+        <div class="revext-datos">
+          <div id="revpres-abrir-movil" class="revext-abrir-movil"></div>
+          <div id="revpres-contenido"></div>
+        </div>
+      </div>
+      <div class="form-footer">
+        <button class="btn btn-secondary" onclick="cerrarRevisionPresupuesto()">Cerrar</button>
+        <button class="btn btn-primary" onclick="aprobarPresupuesto()" title="Pasa los precios marcados a sus líneas y al histórico, y marca el pedido como «Presupuesto aprobado»">✅ Aprobar presupuesto</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Modal Recepción Masiva (albarán) -->
 <div class="modal-overlay" id="modal-recepcion-masiva">
   <div class="modal" style="max-width:700px">
