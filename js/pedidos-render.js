@@ -1385,6 +1385,14 @@ function verDetallePedido(pedidoId) {
             <button data-accion="pedidos.link-proveedor" ${btn} onclick="abrirModalLinkProveedor('${pedidoId}')">🔗 Link para proveedor</button>
           </div>
         </div>
+        ${puedeEditar ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-bottom:12px">
+          ${[['presupuesto', '📑 Presupuesto'], ['factura', '📎 Factura']].map(([tipo, txt]) => `<div class="zona-pegar" tabindex="0" title="Clic aquí y Ctrl+V para pegar el adjunto copiado en Outlook, o arrástralo hasta aquí"
+            onpaste="pegarDocumentoProveedor(event,'${pedidoId}','${tipo}')"
+            ondragover="event.preventDefault();this.classList.add('encima')" ondragleave="this.classList.remove('encima')"
+            ondrop="soltarDocumentoProveedor(event,'${pedidoId}','${tipo}')">
+            <strong>${txt}</strong><span class="zona-pegar-ayuda">Haz clic aquí y pega (Ctrl+V), o arrástralo</span><span class="zona-pegar-listo">Ahora pulsa Ctrl+V</span>
+          </div>`).join('')}
+        </div>` : ''}
         ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? 's' : ''}</div>
           <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${presupuestosProv.map(filaDocProv).join('')}</div>` : ''}
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:default">
