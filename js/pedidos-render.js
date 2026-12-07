@@ -754,6 +754,33 @@ function _matchQueAbsorbio(itemFactura, r) {
   return (candidatos.length === 1 || mejor.comunes >= 2) ? mejor.m : null;
 }
 
+// A qué línea va cada renglón de la factura (índice = renglón; null = sin
+// línea), con las reglas de la revisión: lo que emparejó la IA (por texto, en
+// orden), los repetidos que sumó, lo guardado a mano, lo deducido y lo que la
+// IA juntó con otro. Lo usan la revisión (precio de las líneas con varios
+// renglones) y el editor de la hoja como la factura (no pedir el catálogo).
+function _lineasDeRenglones(r, pedidoId) {
+  if (!r) return [];
+  const items = (r.items || []).length ? r.items : (r.matches || []).map(m => m.item_detectado || {});
+  const usados = new Set();
+  const vistos = {};
+  const deEstePedido = id => DATA.lineasPedido.some(l => l.ID_Linea === id && l.Pedido === pedidoId);
+  return items.map(it => {
+    const k = vistos[it.material] || 0;
+    vistos[it.material] = k + 1;
+    const i = (r.matches || []).findIndex((m, j) => !usados.has(j) && m.item_detectado?.material === it.material);
+    if (i !== -1) { usados.add(i); return r.matches[i].id_linea; }
+    const mismo = (r.matches || []).find(m => m.item_detectado?.material === it.material);
+    if (mismo) return mismo.id_linea;
+    const g = (r.asignaciones_manuales || []).find(a => a.material === it.material && a.k === k);
+    if (g && deEstePedido(g.id_linea)) return g.id_linea;
+    const deducida = _lineaQueYaIncluye(it, pedidoId, r);
+    if (deducida) return deducida.ID_Linea;
+    if ((r.sin_match || []).some(s => s.material === it.material)) return null;
+    return _matchQueAbsorbio(it, r)?.id_linea || null;
+  });
+}
+
 function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   const r = doc?.Datos_Extraidos;
@@ -771,22 +798,48 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     usados.add(i); return true;
   });
   const items = (r.items || []).length ? r.items : (r.matches || []).map(m => m.item_detectado || {});
-  // Renglones que la IA juntó en otra línea (_matchQueAbsorbio) y, por línea,
-  // todos sus renglones, para dar la media ponderada en su fila.
+  // Renglones que la IA juntó en otra línea (_matchQueAbsorbio).
   const absorbidos = new Map();
-  const renglonesDeLinea = {};
   items.forEach((it, n) => {
-    const conTexto = (r.matches || []).find(mm => mm.item_detectado?.material === it.material);
-    if (conTexto) { (renglonesDeLinea[conTexto.id_linea] ||= []).push(n); return; }
+    if ((r.matches || []).some(mm => mm.item_detectado?.material === it.material)) return;
     if ((r.sin_match || []).some(s => s.material === it.material)) return;
     const m = _matchQueAbsorbio(it, r);
-    if (m) { absorbidos.set(n, m); (renglonesDeLinea[m.id_linea] ||= []).push(n); }
+    if (m) absorbidos.set(n, m);
   });
-  const mediaDeLinea = (idLinea) => {
-    const ns = renglonesDeLinea[idLinea] || [];
-    const cant = ns.reduce((s, n) => s + (Number(items[n].cantidad) || 0), 0);
-    const total = ns.reduce((s, n) => s + (Number(items[n].cantidad) || 0) * (Number(items[n].precio_unitario) || 0), 0);
-    return { ns, cant, media: cant ? Math.round(total / cant * 100) / 100 : null };
+  // Todos los renglones de cada línea y su precio conjunto: importe total
+  // facturado ÷ cantidad pedida (como _revextPropuestaLinea). Con eso la fila
+  // de la línea avisa si lo guardado no cuadra (cinta guardada a 32,64 € con
+  // cuatro renglones de 16,32: las asignaciones se guardaban, el precio no).
+  const lineaDe = _lineasDeRenglones(r, pedidoId);
+  const conjuntoDeLinea = (idLinea) => {
+    const ns = lineaDe.map((id, i) => id === idLinea ? i : -1).filter(i => i !== -1);
+    const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
+    const pedida = parseFloat(linea?.Cantidad_Pedida) || 0;
+    if (ns.length < 2 || !(pedida > 0) || ns.some(i => items[i].cantidad == null || items[i].precio_unitario == null)) return null;
+    const total = ns.reduce((s, i) => s + Number(items[i].cantidad) * Number(items[i].precio_unitario), 0);
+    return { ns, total, pedida, precio: Math.round(total / pedida * 100) / 100 };
+  };
+  const yaConjunto = new Set(); // una sola fila por línea lleva el aviso
+  // Líneas del mismo material (mismo material del catálogo o mismo nombre) y
+  // sus renglones de la factura: cantidades e importe facturado del grupo, y
+  // las que no tienen renglón (guantes talla L: líneas de 15 y 5, la factura en
+  // un renglón de 20; la IA solo empareja una y la otra se quedaba sin precio).
+  const yaGrupo = new Set();
+  const grupoDeLinea = (idLinea) => {
+    const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
+    if (!linea) return null;
+    const igual = l => l.ID_Linea === idLinea || (linea.ID_Material && l.ID_Material === linea.ID_Material) || _normConcepto(l.Material) === _normConcepto(linea.Material);
+    const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && igual(l));
+    const ids = new Set(lineas.map(l => l.ID_Linea));
+    const ns = lineaDe.map((id, i) => ids.has(id) ? i : -1).filter(i => i !== -1);
+    if (ns.some(i => items[i].cantidad == null || items[i].precio_unitario == null)) return null;
+    return {
+      lineas,
+      sinRenglon: lineas.filter(l => !lineaDe.includes(l.ID_Linea)),
+      cantPedida: lineas.reduce((s, l) => s + (parseFloat(l.Cantidad_Pedida) || 0), 0),
+      cantFactura: ns.reduce((s, i) => s + Number(items[i].cantidad), 0),
+      importeFactura: ns.reduce((s, i) => s + Number(items[i].cantidad) * Number(items[i].precio_unitario), 0),
+    };
   };
   // Asignaciones guardadas (asignar_renglones de gestionar-pedido): cada
   // renglón se reconoce por su texto y cuántos renglones iguales van antes.
@@ -799,12 +852,6 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   // Lo que cuenta para proponer el precio de una línea con varios renglones
   // (_revextPropuestaLinea): cantidad y precio de cada renglón tal como vienen.
   const datosRenglon = (n, idLinea) => `data-cant="${items[n].cantidad ?? ''}" data-precio="${items[n].precio_unitario ?? ''}"${idLinea ? ` data-id-linea="${idLinea}"` : ''}`;
-  const notaRenglones = (idLinea) => {
-    if (![...absorbidos.values()].some(m => m.id_linea === idLinea)) return '';
-    const { ns, cant, media } = mediaDeLinea(idLinea);
-    const txtMedia = media != null ? `; media ponderada: <strong>${media.toFixed(2)} €/ud</strong> (${cant} uds)` : '';
-    return `<div style="font-size:11px;color:var(--text-muted);margin-top:3px">La IA ha juntado aquí los renglones ${ns.map(n => n + 1).join(', ')} de la factura${txtMedia}.</div>`;
-  };
   const filasMatch = items.map((itemFactura, n) => {
     const m = matchDe(itemFactura);
     const it = m?.item_detectado || itemFactura;
@@ -861,16 +908,67 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
         <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" min="0" step="0.01" value="${precioItem ?? ''}" style="width:90px;text-align:right"></td>
       </tr>`;
     }
-    const tienePrecio = it.precio_unitario != null;
+    const lineaObj = DATA.lineasPedido.find(l => l.ID_Linea === m.id_linea);
+    const pedidaLinea = parseFloat(lineaObj?.Cantidad_Pedida);
+    // Línea con varios renglones de la factura: su precio es el conjunto, no
+    // el que leyó la IA para este renglón. Si lo guardado no cuadra, la fila
+    // sale marcada con la cifra buena y lo dice.
+    const conj = yaConjunto.has(m.id_linea) ? null : conjuntoDeLinea(m.id_linea);
+    if (conj) yaConjunto.add(m.id_linea);
+    const precioPropuesto = conj ? conj.precio : it.precio_unitario;
+    const tienePrecio = precioPropuesto != null;
     // Si la línea ya tiene precio guardado (otra revisión o una corrección a
     // mano, p. ej. termómetro + sonda), la fila sale DESMARCADA: volver a
-    // guardar lo leído por la IA desharía esa corrección.
-    const precioGuardado = parseFloat(DATA.lineasPedido.find(l => l.ID_Linea === m.id_linea)?.Precio_Unitario);
+    // guardar lo leído por la IA desharía esa corrección. Salvo que no cuadre
+    // con el conjunto de sus renglones (eso no es una corrección, es un error).
+    const precioGuardado = parseFloat(lineaObj?.Precio_Unitario);
     const yaGuardado = !isNaN(precioGuardado) && precioGuardado > 0;
-    const marcado = tienePrecio && !yaGuardado;
+    const noCuadra = conj && yaGuardado && Math.abs(precioGuardado - conj.precio) >= 0.005;
+    // Lo que cobra la factura frente a lo que cuenta Contabilidad (precio ×
+    // cantidad pedida), por grupo de líneas del mismo material: guantes XL en
+    // dos líneas (10 + 15) y dos renglones (15 + 10) que la IA cruzó cuadran
+    // en conjunto. Se comparan importes, no cantidades: la factura cuenta a
+    // veces cajas y la línea unidades (frascos 6 cajas × 8,57 = 30 × 1,71).
+    const grupo = conj || yaGrupo.has(m.id_linea) ? null : grupoDeLinea(m.id_linea);
+    if (grupo) grupo.lineas.forEach(l => yaGrupo.add(l.ID_Linea));
+    // Hermanas sin renglón (guantes L: líneas de 5 y 15, renglón de 20): mismo
+    // precio, si las cantidades del grupo cuadran con las de la factura.
+    const cuadranHermanas = !!grupo && grupo.sinRenglon.length > 0 && Math.abs(grupo.cantPedida - grupo.cantFactura) < 0.001;
+    const hermanas = cuadranHermanas ? grupo.sinRenglon : [];
+    const hermanasSinPrecio = cuadranHermanas && hermanas.some(l => Math.abs((parseFloat(l.Precio_Unitario) || 0) - (precioPropuesto ?? NaN)) >= 0.005);
+    const cantFactura = Number(itemFactura.cantidad);
+    const marcado = tienePrecio && (!yaGuardado || noCuadra || hermanasSinPrecio);
     const notaGuardado = yaGuardado
-      ? `<div style="font-size:11px;color:var(--text-muted)">${Math.abs(precioGuardado - (it.precio_unitario ?? NaN)) < 0.005 ? '✓ ya guardado' : `guardado: ${precioGuardado.toFixed(2)} €`}</div>`
+      ? `<div style="font-size:11px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${Math.abs(precioGuardado - (precioPropuesto ?? NaN)) < 0.005 ? '✓ ya guardado' : `guardado: ${precioGuardado.toFixed(2)} €`}</div>`
       : '';
+    const notaConjunto = conj
+      ? `<div style="font-size:11px;margin-top:3px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${noCuadra ? '⚠ ' : ''}Esta línea lleva los renglones ${conj.ns.map(i => i + 1).join(', ')} de la factura: ${conj.total.toFixed(2)} € ÷ ${conj.pedida} pedidas = <strong>${conj.precio.toFixed(2)} €/ud</strong>.${noCuadra ? ` Lo guardado (${precioGuardado.toFixed(2)} €) no cuadra: se guardará la cifra nueva (desmarca si no).` : ''}</div>`
+      : '';
+    // Cantidad facturada ≠ pedida (asas: factura 5, línea 1). Contabilidad
+    // cuenta precio × cantidad pedida, así que lo facturado no llega. No se
+    // compara si el servidor pasó envases a unidades (cuentan distinto).
+    let notaCantidad = '';
+    if (cuadranHermanas) {
+      notaCantidad = `<div style="font-size:11px;margin-top:3px;color:var(--text-muted)">La factura cobra ${grupo.cantFactura} entre esta línea (${pedidaLinea}) y ${hermanas.map(l => `«${_escAttr(l.Material)}» (${l.Cantidad_Pedida})`).join(', ')}: el precio se guarda también en ${hermanas.length > 1 ? 'esas' : 'esa'}.</div>`;
+    } else if (grupo && precioPropuesto != null) {
+      // Importe de las líneas con el precio que se va a guardar (o el guardado).
+      const importeLineas = grupo.lineas.reduce((s, l) => s + (parseFloat(l.Cantidad_Pedida) || 0)
+        * (l.ID_Linea === m.id_linea ? Number(precioPropuesto) : (parseFloat(l.Precio_Unitario) || 0)), 0);
+      // Margen del redondeo a céntimos del precio por unidad (bolsas ZIP:
+      // 32,40 € / 1000 = 0,0324 → 0,03).
+      const margen = grupo.cantPedida * 0.005 + 0.01;
+      if (Math.abs(importeLineas - grupo.importeFactura) > margen) {
+        // El botón solo si factura y línea cuentan en la misma unidad (mismo
+        // precio): entonces lo que falla es la cantidad, no el precio.
+        const mismaUnidad = grupo.lineas.length === 1 && cantFactura > 0 && Math.abs(Number(itemFactura.precio_unitario) - Number(precioPropuesto)) < 0.005;
+        const editable = lineaObj?.Estado_Linea === 'Pendiente';
+        notaCantidad = `<div class="revext-cant-aviso" style="font-size:11px;margin-top:3px;color:var(--warning,#b45309)">⚠ La factura cobra ${grupo.importeFactura.toFixed(2)} € y la línea cuenta ${importeLineas.toFixed(2)} € (${grupo.cantPedida} pedidas × precio): Contabilidad usa lo de la línea.${mismaUnidad
+          ? (editable
+            ? ` <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin-left:4px" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this)">Poner ${cantFactura} en la línea</button>`
+            : ' La línea ya tiene recepción, así que su cantidad no se puede cambiar aquí.')
+          : ' Revisa la cantidad o el precio de la línea.'}</div>`;
+      }
+    }
     // Sin semáforo rojo/verde: no hay forma de saber desde la factura si esta
     // línea se cuenta por unidad suelta o por envase (eso es un criterio tuyo).
     // Si el servidor dividió el precio del envase entre sus unidades
@@ -879,11 +977,11 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       ? `<div style="font-size:11px;color:var(--success,#16a34a)">${it.precio_envase_original.toFixed(2)} € ÷ ${it.unidades_por_envase} = ${it.precio_unitario.toFixed(2)} €/ud</div>`
       : '';
     return `<tr class="revext-fijo" ${datosRenglon(n, m.id_linea)} style="border-bottom:1px solid var(--border)">
-      <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}" ${marcado ? 'checked' : ''} ${tienePrecio ? '' : 'disabled'} style="width:16px;height:16px"></td>
+      <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} ${marcado ? 'checked' : ''} ${tienePrecio ? '' : 'disabled'} style="width:16px;height:16px"></td>
       <td style="padding:6px 8px;vertical-align:top">${factura}</td>
       <td style="padding:6px 8px;vertical-align:top">→ ${_escAttr(m.material_linea)}
-        <div class="revext-fila-factura">pedido ${m.cantidad_pedida ?? '—'} · recibido ${m.cantidad_recibida || 0}</div>${notaRenglones(m.id_linea)}${_celdaConceptoFactura(m)}</td>
-      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="0.01" value="${tienePrecio ? it.precio_unitario : ''}" style="width:90px;text-align:right">${precioPorUnidad}${notaGuardado}</td>
+        <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}</td>
+      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="0.01" value="${tienePrecio ? precioPropuesto : ''}" style="width:90px;text-align:right">${precioPorUnidad}${notaGuardado}</td>
     </tr>`;
   }).join('');
 
@@ -988,6 +1086,28 @@ function _revextPropuestaLinea(idLinea) {
   if (!(pedida > 0)) return null;
   const precio = Math.round(total / pedida * 100) / 100;
   return { precio, explicacion: `Esta línea lleva ${renglones.length} renglones de la factura: ${total.toFixed(2)} € en total ÷ ${pedida} pedidas = ${precio.toFixed(2)} €/ud. Cambia la cifra si no es así.` };
+}
+
+// «Poner N en la línea»: la cantidad pedida pasa a ser la facturada (asas:
+// factura 5 bolsas, línea 1). Es lo que se recibirá y lo que cuenta
+// Contabilidad, por eso se pregunta. Solo líneas sin recepción (editar).
+async function _revextCantidadLinea(idLinea, cant, btn) {
+  const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
+  if (!linea) return;
+  if (!confirm(`¿Cambiar la cantidad pedida de «${linea.Material}» de ${linea.Cantidad_Pedida} a ${cant}?\n\nEs la cantidad que se recibirá en el inventario y la que cuenta Contabilidad. Hazlo si la factura cuenta en la misma unidad que la línea.`)) return;
+  showLoading('Guardando...');
+  try {
+    const { linea: nueva } = await callEdgeFunction('gestionar-linea-pedido', { accion: 'editar', id_linea: idLinea, cantidad_pedida: cant });
+    const idx = DATA.lineasPedido.findIndex(l => l.ID_Linea === idLinea);
+    if (idx !== -1) DATA.lineasPedido[idx] = _lineaPedidoSbToObj(nueva);
+    const fila = btn.closest('tr');
+    const pedida = fila?.querySelector('.revext-pedida');
+    if (pedida) pedida.textContent = cant;
+    btn.closest('.revext-cant-aviso').outerHTML = `<div style="font-size:11px;margin-top:3px;color:var(--success,#15803d)">✓ La línea ahora es de ${cant}.</div>`;
+    if (_revExtraccionActual) _revExtraccionActual.cambiada = true;
+    showToast(`Cantidad pedida cambiada a ${cant}`, 'success');
+  } catch (e) { showToast(e.message || 'No se pudo cambiar la cantidad', 'error'); console.error(e); }
+  hideLoading();
 }
 
 // Pone el precio propuesto en todos los renglones asignados a esa línea (si
