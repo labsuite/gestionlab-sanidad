@@ -2178,6 +2178,24 @@ function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
   return null;
 }
 
+// Cuántas unidades trae el envase según la ficha del material en el
+// inventario: su unidad o sus observaciones («caja de 10», «500 uds por
+// bolsa», «c/100 uds»). Es lo que se recibió la última vez, así que sirve
+// para la referencia, no para la oferta nueva (otra casa puede traer otro
+// envase). Las medidas no cuentan: «bote/s 500 g» no son 500 unidades.
+function _unidadesPorEnvaseDeMaterial(idMat) {
+  const m = idMat ? DATA.material.find(x => x.ID_Material === idMat) : null;
+  if (!m) return null;
+  const txt = `${m.Unidad || ''} · ${m.Observaciones || ''}`;
+  const pats = [
+    /\b(?:caja|bolsa|paquete|pack|envase|rollo|estuche|blister)s?\s*(?:de|c\/)\s*(\d+)\b(?!\s*(?:[mµu]?[lg]|kg|mm|cm|m)\b)/i,
+    /\b(\d+)\s*(?:uds?|unidades|unds?|piezas|tubos|tiras)\.?\s*(?:por|\/|cada)\s*(?:caja|bolsa|paquete|pack|envase|rollo|estuche)/i,
+    /\bc\/\s*(\d+)\s*(?:uds?|unidades|unds?)\b/i,
+  ];
+  for (const re of pats) { const n = parseInt((txt.match(re) || [])[1], 10); if (n > 1) return n; }
+  return null;
+}
+
 // Con qué precio se compara: el último pagado en OTRO pedido, de la misma
 // casa comercial si lo hay; y el último de cada otra casa, el más barato.
 // Cada uno con su precio por unidad suelta, si se sabe (porSuelta).
@@ -2188,10 +2206,12 @@ function _referenciaPrecioLinea(linea, proveedor, pedidoId) {
   let hist = idMat ? validos.filter(h => h.ID_Material === idMat) : [];
   if (!hist.length) hist = validos.filter(h => norm(h.Nombre_Material) === norm(linea.Material));
   if (!hist.length) return null;
+  const envaseInventario = _unidadesPorEnvaseDeMaterial(idMat);
   const obj = h => {
     const precio = parseFloat(h.Precio_Unitario);
-    const factor = _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido);
-    return { precio, fecha: h.Fecha, proveedor: h.Proveedor, factor, porSuelta: factor ? precio / factor : null };
+    let factor = _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido), delInventario = false;
+    if (factor == null && envaseInventario) { factor = envaseInventario; delInventario = true; }
+    return { precio, fecha: h.Fecha, proveedor: h.Proveedor, factor, delInventario, porSuelta: factor ? precio / factor : null };
   };
   const porFecha = [...hist].sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
   const mismo = porFecha.find(h => norm(h.Proveedor) === norm(proveedor));
@@ -2260,11 +2280,18 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
     else if (f.U && casi(f.Q * f.U, C)) f.estado = 'sueltas';
     else f.estado = 'distinta';
     f.confirmada = mismas.has(clave) && f.estado !== 'igual';
-    if (f.T != null && C > 0 && (f.estado === 'igual' || f.estado === 'sueltas' || f.confirmada)) f.precio = precioSinRedondear(f.T / C);
+    f.cuadra = f.estado === 'igual' || f.estado === 'sueltas' || f.confirmada;
+    if (f.T != null && C > 0 && f.cuadra) f.precio = precioSinRedondear(f.T / C);
+    // Lo que Paloma corrige en la fila (vale para esta revisión): el precio y
+    // cuántas unidades trae cada envase, aquí y la vez anterior.
+    const precioEscrito = _revPresupuestoActual?.precios?.[clave];
+    if (precioEscrito > 0) { f.precio = precioEscrito; f.precioEscrito = true; }
+    const env = _revPresupuestoActual?.envases?.[clave] || {};
     f.ref = _referenciaPrecioLinea(ls[0], p?.Proveedor, pedidoId);
+    if (f.ref && env.antes > 0) f.ref = { ...f.ref, ref: { ...f.ref.ref, factor: env.antes, porSuelta: f.ref.ref.precio / env.antes, escrito: true } };
     // Unidades sueltas en cada unidad de la línea: si se saben aquí y en la
     // referencia, se compara por unidad suelta (cajas de 10 frente a 100).
-    f.factor = f.estado === 'sueltas' ? 1 : (f.estado === 'igual' && f.U ? f.U : null);
+    f.factor = env.aqui > 0 ? env.aqui : f.estado === 'sueltas' ? 1 : (f.estado === 'igual' && f.U ? f.U : null);
     f.porSuelta = f.precio != null && f.factor ? f.precio / f.factor : null;
     const ref = f.ref?.ref;
     f.porUnidad = !!(ref && f.porSuelta != null && ref.porSuelta != null && f.factor !== ref.factor);
@@ -2280,7 +2307,7 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
 
 function abrirModalRevisionPresupuesto(idDocumento, pedidoId) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
-  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set() };
+  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set(), precios: {}, envases: {} };
   openModal('modal-revision-presupuesto');
   _cargarVisorFactura(doc, 'revpres-visor', 'revpres-abrir-movil');
   _pintarRevisionPresupuesto();
@@ -2341,20 +2368,28 @@ function _pintarRevisionPresupuesto() {
         ? aviso(f.val.color, `${f.val.icono} Por unidad suelta, ${f.val.texto.charAt(0).toLowerCase() + f.val.texto.slice(1)}: ${fmtPrecioUnit(ref.porSuelta)} € cada una (${fmtPrecioUnit(ref.precio)} € el envase de ${ref.factor}${f.ref.mismaCasa ? '' : `, ${esc(ref.proveedor || 'otra casa')}`}, ${formatDate(ref.fecha) || ref.fecha}). Ahora: ${fmtPrecioUnit(f.porSuelta)} € cada una (${fmtPrecioUnit(f.precio)} € el envase de ${f.factor}).${f.val.fin || ''}`)
         : aviso(f.val.color, `${f.val.icono} ${f.val.texto}: ${fmtPrecioUnit(ref.precio)} €${donde}.${f.val.fin || ''}`);
       if (f.envaseDudoso) precio += aviso('#92400e', `⚠ No sé cuántas unidades traía ${f.factor > 1 ? 'el envase de la última vez' : 'este envase'}: si son distintos, esta comparación no vale.`);
-      const mo = f.ref.mejorOtro;
+      // El más barato de otra casa, salvo que sea la misma compra con la que ya se compara.
+      const mo = f.ref.mejorOtro && !(f.ref.mejorOtro.proveedor === ref.proveedor && f.ref.mejorOtro.fecha === ref.fecha) ? f.ref.mejorOtro : null;
       if (mo && f.porSuelta != null && mo.porSuelta != null) {
         if (mo.porSuelta < f.porSuelta * 0.95) precio += aviso('var(--text-muted)', `💡 En ${esc(mo.proveedor)} te salió a ${fmtPrecioUnit(mo.porSuelta)} € cada una (${fmtPrecioUnit(mo.precio)} € el envase de ${mo.factor}, ${formatDate(mo.fecha) || mo.fecha}).`);
       } else if (mo && mo.precio < f.precio * 0.95 && mo.factor == null && f.factor == null) {
         precio += aviso('var(--text-muted)', `💡 En ${esc(mo.proveedor)} lo pagaste a ${fmtPrecioUnit(mo.precio)} € (${formatDate(mo.fecha) || mo.fecha}).`);
       }
     } else if (f.precio != null) precio = aviso('var(--text-muted)', 'Sin precios anteriores con los que comparar.');
-    const conPrecio = f.precio != null;
+    if (f.ref && f.precio != null) {
+      const rr = f.ref.ref;
+      const inEnv = (cual, v) => `<input type="number" min="1" step="1" value="${v ?? ''}" placeholder="?" style="width:58px;font-size:12px;padding:1px 4px" onchange="_revpresEnvase(${i}, '${cual}', this.value)">`;
+      precio += `<div style="font-size:12px;color:var(--text-muted);margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center" title="Si la IA no lo ha leído bien, corrígelo: la comparación se recalcula por unidad suelta">
+        <span>📦 Cada ${esc(u)} trae ${inEnv('aqui', f.factor)} unidades</span>
+        <span>· la vez anterior (${fmtPrecioUnit(rr.precio)} €${f.ref.mismaCasa ? '' : `, ${esc(rr.proveedor || 'otra casa')}`}), cada una traía ${inEnv('antes', rr.factor)}${rr.delInventario && !rr.escrito ? ' <em>(según la ficha del inventario)</em>' : ''}</span></div>`;
+    }
+    const conPrecio = f.cuadra || f.precioEscrito;
     return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
       <td style="padding:8px 6px;vertical-align:top"><div style="font-weight:500;font-size:13px">${nombre}</div>
         <div style="font-size:12px;color:var(--text-muted)">pides ${pides}${l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(l.Precio_Unitario)} €` : ''}</div>
         ${renglones}${unidades}${precio}</td>
-      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio}" style="width:90px;text-align:right"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.T.toFixed(2)} € en total</div>` : f.estado === 'falta' ? '<span style="font-size:12px;color:var(--text-muted)">—</span>'
-        : `<input type="number" class="revpres-precio" min="0" step="any" value="" placeholder="¿precio?" style="width:90px;text-align:right;border-color:#f59e0b"> €/${esc(u)}<div style="font-size:11px;color:#92400e;white-space:normal;max-width:170px;margin-left:auto">${f.T != null ? `El presupuesto suma ${f.T.toFixed(2)} €. ` : ''}Pulsa «Es lo mismo» o escribe tú el precio por ${esc(u)}.</div>`}</td>
+      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio ?? ''}" style="width:90px;text-align:right" onchange="_revpresPrecio(${i}, this.value)"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.precioEscrito ? `escrito por ti${f.T != null ? ` · el presupuesto suma ${f.T.toFixed(2)} €` : ''}` : f.T != null ? `${f.T.toFixed(2)} € en total` : ''}</div>` : f.estado === 'falta' ? '<span style="font-size:12px;color:var(--text-muted)">—</span>'
+        : `<input type="number" class="revpres-precio" min="0" step="any" value="" placeholder="¿precio?" onchange="_revpresPrecio(${i}, this.value)" style="width:90px;text-align:right;border-color:#f59e0b"> €/${esc(u)}<div style="font-size:11px;color:#92400e;white-space:normal;max-width:170px;margin-left:auto">${f.T != null ? `El presupuesto suma ${f.T.toFixed(2)} €. ` : ''}Pulsa «Es lo mismo» o escribe tú el precio por ${esc(u)}.</div>`}</td>
     </tr>`;
   };
 
