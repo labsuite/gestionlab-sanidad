@@ -19,6 +19,14 @@ import { requireAdminOrGestor, jsonError, jsonOk, handleCorsPreflight } from "..
 // módulos (ciclo + módulo) se imparten en él. "guardar_laboratorio" crea o edita
 // (renombrar arrastra sus sitios por la FK en cascada) y "eliminar_laboratorio"
 // solo borra uno sin sitios.
+//
+// ZONAS (2026-12-07, columna `laboratorios.zonas`, migración 20261207120000): la ficha
+// del laboratorio lleva la lista ordenada de sus zonas [{nombre, descripcion}]. La zona
+// de un sitio es el primer tramo de `ubicaciones.zona` («Isla central · 2ª balda»).
+// Al guardar la ficha, cada zona puede traer `original` (el nombre que tenía): si cambia,
+// se reescribe ese primer tramo en sus sitios; si el nombre nuevo es el de otra zona, se
+// juntan. Una zona con sitios no se puede quitar. Al guardar un sitio, su zona tiene que
+// ser una de las de su laboratorio (si el laboratorio tiene zonas).
 import { leerExtra } from "../_shared/campos_propios.ts";
 
 const limpio = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
@@ -46,6 +54,40 @@ function leerModulosLab(v: unknown): { ciclo: string; modulo: string }[] | { err
   }
   return out;
 }
+
+// ---- Zonas ----
+const SEP = " · ";
+type Zona = { nombre: string; descripcion: string };
+/** Primer tramo de la localización: la zona («Isla central · 2ª balda» → «Isla central»). */
+const zonaDe = (localizacion: unknown) => limpio(String(localizacion ?? "").split(SEP)[0]);
+const restoDe = (localizacion: unknown) => String(localizacion ?? "").split(SEP).slice(1).join(SEP).trim();
+
+// Zonas que manda la ficha: [{nombre, descripcion, original?}] → lista sin repetidos (dos con
+// el mismo nombre se juntan en la primera) y los renombres original → nombre.
+function leerZonasLab(v: unknown): { zonas: Zona[]; renombres: Map<string, string> } | { error: string } {
+  if (!Array.isArray(v)) return { error: "zonas debe ser una lista" };
+  if (v.length > 100) return { error: "Demasiadas zonas (100 como mucho)" };
+  const zonas: Zona[] = [];
+  const renombres = new Map<string, string>();
+  for (const x of v) {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const nombre = limpio(r.nombre);
+    const original = limpio(r.original);
+    if (!nombre) return { error: "Hay una zona sin nombre" };
+    if (nombre.length > 60) return { error: `El nombre de la zona «${nombre.slice(0, 20)}…» es demasiado largo (60 caracteres como mucho)` };
+    if (nombre.includes("·")) return { error: `El nombre de una zona no puede llevar «·» («${nombre}»): eso separa la zona de la posición` };
+    const descripcion = limpio(r.descripcion).slice(0, 200);
+    const ya = zonas.find((z) => z.nombre === nombre);
+    if (ya) { if (!ya.descripcion && descripcion) ya.descripcion = descripcion; }
+    else zonas.push({ nombre, descripcion });
+    if (original && original !== nombre) renombres.set(original, nombre);
+  }
+  return { zonas, renombres };
+}
+
+// ¿El error es que falta la columna `zonas` (base sin la migración 20261207120000)?
+const sinColumnaZonas = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42703" || e.code === "PGRST204" || /zonas/.test(e.message || ""));
 
 Deno.serve(async (req) => {
   const preflight = handleCorsPreflight(req);
@@ -142,7 +184,36 @@ Deno.serve(async (req) => {
     const descripcion = limpio(body.descripcion).slice(0, 500) || null;
     const modulos = leerModulosLab(body.modulos);
     if ("error" in modulos) return jsonError(modulos.error, 400);
-    const datos = { nombre, descripcion, es_almacen: body.es_almacen === true, modulos, actualizado_en: new Date().toISOString() };
+    const datos: Record<string, unknown> = { nombre, descripcion, es_almacen: body.es_almacen === true, modulos, actualizado_en: new Date().toISOString() };
+
+    // Zonas: solo si vienen (un cliente antiguo no las manda y no se tocan).
+    let renombres = new Map<string, string>();
+    let sitios: { id_ubicacion: string; zona: string | null }[] = [];
+    if (body.zonas !== undefined) {
+      const lz = leerZonasLab(body.zonas);
+      if ("error" in lz) return jsonError(lz.error, 400);
+      datos.zonas = lz.zonas;
+      renombres = lz.renombres;
+      if (original) {
+        const { data: filas, error: errS } = await supabaseAdmin.from("ubicaciones")
+          .select("id_ubicacion, zona").eq("laboratorio_aula", original);
+        if (errS) return jsonError(`No se pudieron leer sus sitios: ${errS.message}`, 400);
+        sitios = filas || [];
+      }
+      // Ningún sitio puede quedarse en una zona que ya no está en la lista.
+      const nombres = new Set(lz.zonas.map((z) => z.nombre));
+      const huerfanos = new Map<string, number>();
+      for (const s of sitios) {
+        const z = zonaDe(s.zona);
+        if (!z) continue;
+        const final = renombres.get(z) ?? z;
+        if (!nombres.has(final)) huerfanos.set(z, (huerfanos.get(z) || 0) + 1);
+      }
+      if (huerfanos.size) {
+        const [z, n] = [...huerfanos.entries()][0];
+        return jsonError(`La zona «${z}» tiene ${n} sitio(s): pásalos a otra zona, o júntala con otra poniéndole su nombre, antes de quitarla.`, 409);
+      }
+    }
 
     if (!original) {
       const { data, error } = await supabaseAdmin.from("laboratorios").insert(datos).select().single();
@@ -157,10 +228,30 @@ Deno.serve(async (req) => {
     if (error) {
       if (sinTablaLaboratorios(error)) return jsonError(MSG_SIN_TABLA, 409);
       if (error.code === "23505") return jsonError(`Ya hay otro laboratorio «${nombre}»`, 409);
+      if (sinColumnaZonas(error)) return jsonError("La base de datos aún no tiene zonas por laboratorio: falta aplicar la migración 20261207120000_zonas_laboratorio.", 409);
       return jsonError(`No se pudo guardar: ${error.message}`, 400);
     }
     if (!data) return jsonError(`No se encontró el laboratorio «${original}»`, 404);
-    return jsonOk({ laboratorio: data, renombrado: original !== nombre });
+
+    // Zonas renombradas o juntadas: se reescribe el primer tramo de la localización de
+    // sus sitios (que ya llevan el nombre nuevo del laboratorio por la FK en cascada).
+    const sitiosCambiados: { id_ubicacion: string; zona: string }[] = [];
+    if (renombres.size) {
+      for (const s of sitios) {
+        const z = zonaDe(s.zona);
+        const nueva = z ? renombres.get(z) : undefined;
+        if (!nueva) continue;
+        const resto = restoDe(s.zona);
+        const zona = resto ? nueva + SEP + resto : nueva;
+        const { error: errU } = await supabaseAdmin.from("ubicaciones").update({ zona }).eq("id_ubicacion", s.id_ubicacion);
+        if (errU) {
+          return jsonError(`La ficha se guardó, pero no se pudo cambiar la zona de ${s.id_ubicacion}: ${errU.message}. ` +
+            "Recarga y vuelve a guardar la ficha para terminar.", 400);
+        }
+        sitiosCambiados.push({ id_ubicacion: s.id_ubicacion, zona });
+      }
+    }
+    return jsonOk({ laboratorio: data, renombrado: original !== nombre, sitios_cambiados: sitiosCambiados });
   }
 
   // ----------------------------------------------------------
@@ -195,6 +286,18 @@ Deno.serve(async (req) => {
     subzona: body.subzona ? String(body.subzona) : null,
     descripcion_completa: body.descripcion_completa ? String(body.descripcion_completa) : null,
   };
+
+  // La zona del sitio tiene que ser una de las de su laboratorio (si tiene zonas en la
+  // ficha; sin la columna, o con la lista vacía, vale cualquiera, como antes).
+  const zonaSitio = zonaDe(datos.zona);
+  if (zonaSitio) {
+    const { data: lab, error: errL } = await supabaseAdmin.from("laboratorios")
+      .select("zonas").eq("nombre", laboratorioAula).maybeSingle();
+    const lista = !errL && Array.isArray(lab?.zonas) ? (lab.zonas as Zona[]) : [];
+    if (lista.length && !lista.some((z) => z?.nombre === zonaSitio)) {
+      return jsonError(`«${laboratorioAula}» no tiene la zona «${zonaSitio}»: añádela en la ficha del laboratorio (✏️ en su cabecera) o elige otra.`, 400);
+    }
+  }
 
   if (accion === "crear") {
     const { data, error } = await supabaseAdmin.from("ubicaciones")

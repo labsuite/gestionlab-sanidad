@@ -1743,7 +1743,7 @@ function _rellenarDestinoUbic(idSelect, idOrigen, lab, matIds) {
   const ubics  = activas.filter(u => labDe(u) === lab);
   const conMat = ubics.filter(u => yaHay.has(u.ID_Ubicacion)).sort(porId);
   const resto  = ubics.filter(u => !yaHay.has(u.ID_Ubicacion));
-  const zonas  = [...new Set(resto.map(u => zonaUbicacion(u) || 'Sin zona'))].sort();
+  const zonas  = ordenarZonas(lab, new Set(resto.map(u => zonaUbicacion(u) || 'Sin zona')));
   selDest.disabled = !lab;
   selDest.innerHTML = `<option value="">${lab ? 'Sitio…' : '← Elige laboratorio'}</option>` +
     (conMat.length ? `<optgroup label="★ Ya hay de este material">${conMat.map(u => opt(u, true)).join('')}</optgroup>` : '') +

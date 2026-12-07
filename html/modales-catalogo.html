@@ -68,14 +68,21 @@
         <div class="form-group">
           <label>Laboratorio / Aula *</label>
           <!-- Se rellena al abrir con los laboratorios (listaLaboratorios en js/config.js) -->
-          <select id="ubi-lab">
+          <select id="ubi-lab" onchange="_rellenarZonasUbi(this.value, v('ubi-zona-sel'))">
             <option value="">Seleccionar...</option>
           </select>
         </div>
+        <!-- Zona: una de las de la ficha del laboratorio (2026-12-07). Se guarda junto con la
+             posición en ubicaciones.zona: «Zona · posición» (guardarUbicacion) -->
         <div class="form-group">
-          <label>Localización</label>
-          <input id="ubi-zona" placeholder="Ej: Izquierda · Armario 2 · Balda 3">
-          <small style="color:var(--text-muted);font-size:11px">Solo dónde está, de lo general a lo concreto, separado por « · »: lado o pared · mueble · balda, cajón o posición. Un equipo como referencia, escrito como posición («Debajo de la incubadora»). Lo primero agrupa los desplegables.</small>
+          <label>Zona</label>
+          <select id="ubi-zona-sel"></select>
+          <small id="ubi-zona-ayuda" style="color:var(--text-muted);font-size:11px">Las zonas se crean en la ficha del laboratorio (✏️ en su cabecera).</small>
+        </div>
+        <div class="form-group">
+          <label>Posición dentro de la zona</label>
+          <input id="ubi-posicion" placeholder="Ej: Armario 2 · Balda 3">
+          <small style="color:var(--text-muted);font-size:11px">De lo general a lo concreto, separado por « · »: mueble · balda, cajón o posición. Un equipo como referencia, escrito como posición («Debajo de la incubadora»).</small>
         </div>
         <div class="form-group">
           <label>Uso / contenido</label>
@@ -119,6 +126,12 @@
         <div class="form-group full">
           <label>Descripción</label>
           <textarea id="lab-desc" maxlength="500" placeholder="Notas (opcional)"></textarea>
+        </div>
+        <div class="form-group full" id="lab-zonas-grupo">
+          <label>Zonas</label>
+          <div id="lab-zonas" style="display:flex;flex-direction:column;gap:6px"></div>
+          <button type="button" class="btn btn-secondary" style="align-self:flex-start;margin-top:6px" onclick="_labZonaAnadir()">+ Añadir zona</button>
+          <small style="color:var(--text-muted);font-size:11px">En el orden en que se recorre la sala (↑ ↓): así salen al elegir un sitio. Si cambias el nombre de una zona, cambia en todos sus sitios; si le pones el nombre de otra, se juntan. Una zona con sitios no se puede quitar.</small>
         </div>
         <div class="form-group full">
           <label>Módulos que se imparten aquí</label>
