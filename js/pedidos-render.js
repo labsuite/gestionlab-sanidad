@@ -2350,11 +2350,10 @@ function _pintarRevisionPresupuesto() {
     } else if (f.precio != null) precio = aviso('var(--text-muted)', 'Sin precios anteriores con los que comparar.');
     const conPrecio = f.precio != null;
     return `<tr class="revpres-fila" data-ids="${f.ls.map(x => x.ID_Linea).join(',')}" style="border-bottom:1px solid var(--border);${f.estado === 'falta' ? 'background:#fef2f2' : ''}">
-      <td style="padding:8px 6px;vertical-align:top"><label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;line-height:1.1;color:var(--text-muted);text-align:center;cursor:${conPrecio ? 'pointer' : 'default'}" title="Marcada: al aprobar, este precio pasa a la línea y al histórico de precios"><input type="checkbox" class="revpres-ok" ${conPrecio && pendiente ? 'checked' : ''} ${conPrecio ? '' : 'disabled'}>pasar<br>precio</label></td>
       <td style="padding:8px 6px;vertical-align:top"><div style="font-weight:500;font-size:13px">${nombre}</div>
         <div style="font-size:12px;color:var(--text-muted)">pides ${pides}${l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(l.Precio_Unitario)} €` : ''}</div>
         ${renglones}${unidades}${precio}</td>
-      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio}" style="width:90px;text-align:right"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.T.toFixed(2)} € en total</div>` : '<span style="font-size:12px;color:var(--text-muted)">—</span>'}</td>
+      <td style="padding:8px 6px;vertical-align:top;text-align:right;white-space:nowrap">${conPrecio ? `<input type="number" class="revpres-precio" min="0" step="any" value="${f.precio}" style="width:90px;text-align:right"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${f.T.toFixed(2)} € en total</div>` : `<span style="font-size:12px;color:${f.estado === 'falta' ? 'var(--text-muted)' : '#92400e'}">${f.estado === 'falta' ? '—' : 'Sin precio hasta<br>que cuadre la cantidad'}</span>`}</td>
     </tr>`;
   };
 
@@ -2368,7 +2367,7 @@ function _pintarRevisionPresupuesto() {
 
   cont.innerHTML = resumen + `
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr style="font-size:11px;color:var(--text-muted);text-align:left;border-bottom:1px solid var(--border)"><th style="padding:4px 6px" title="Marcada: al aprobar, el precio pasa a la línea y al histórico de precios">A la línea</th><th style="padding:4px 6px">Pedido y lo que dice el presupuesto</th><th style="padding:4px 6px;text-align:right">Precio</th></tr></thead>
+      <thead><tr style="font-size:11px;color:var(--text-muted);text-align:left;border-bottom:1px solid var(--border)"><th style="padding:4px 6px">Pedido y lo que dice el presupuesto</th><th style="padding:4px 6px;text-align:right" title="Al aprobar, todos pasan a sus líneas y al histórico de precios">Precio (pasa a la línea)</th></tr></thead>
       <tbody>${filas.map(filaGrupo).join('')}</tbody>
     </table>
     <div style="font-weight:600;font-size:13px;margin:18px 0 6px">Renglones del presupuesto</div>
