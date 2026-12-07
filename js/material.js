@@ -737,6 +737,47 @@ function _resumenAntiguedad(mat) {
   return partes.join(' · ');
 }
 
+// Compras del material (2026-12-07): fecha · casa · precio del envase · lo
+// que traía · precio por unidad. Lo que traía sale de la factura (o el
+// presupuesto) leída de esa compra; si no, de la ficha («Cada envase trae…»,
+// o «caja de 10» en las observaciones). Precios sin IVA.
+function _bloqueComprasMaterial(mat) {
+  const norm = s => (s || '').normalize('NFC').trim().toLowerCase();
+  let hist = (DATA.historicoPrecio || []).filter(h => h.ID_Material === mat.ID_Material && parseFloat(h.Precio_Unitario) > 0);
+  if (!hist.length) hist = (DATA.historicoPrecio || []).filter(h => norm(h.Nombre_Material) === norm(mat.Nombre) && parseFloat(h.Precio_Unitario) > 0);
+  if (!hist.length) return '';
+  hist = [...hist].sort((a, b) => String(b.Fecha).localeCompare(String(a.Fecha)));
+  const fmt = n => typeof fmtPrecioUnit === 'function' ? fmtPrecioUnit(n) : Number(n).toFixed(2);
+  const fichaN = mat.Contenido_Envase > 0 ? mat.Contenido_Envase : (typeof _unidadesPorEnvaseDeMaterial === 'function' ? _unidadesPorEnvaseDeMaterial(mat.ID_Material) : null);
+  const fichaU = mat.Contenido_Envase > 0 ? (mat.Contenido_Unidad || 'ud') : 'ud';
+  const filas = hist.slice(0, 12).map(h => {
+    const precio = parseFloat(h.Precio_Unitario);
+    const l = DATA.lineasPedido.find(x => x.ID_Linea === h.ID_Linea);
+    const uLinea = l && typeof _unidadLineaPedido === 'function' ? (_unidadLineaPedido(l) || '') : '';
+    const deDoc = h.ID_Linea && typeof _unidadesSueltasDeLineaPasada === 'function' ? _unidadesSueltasDeLineaPasada(h.ID_Linea, h.ID_Pedido) : null;
+    let trae = '', porUnidad = '';
+    if (deDoc > 1) { trae = `${deDoc} ud`; porUnidad = `${fmt(precio / deDoc)} €/ud`; }
+    else if (deDoc === 1) { trae = 'sueltas'; porUnidad = `${fmt(precio)} €/ud`; }
+    else if (fichaN > 0) { trae = `${String(fichaN).replace('.', ',')} ${_esc(fichaU)} <span title="Sin factura leída: según la ficha del material" style="color:var(--text-muted)">(ficha)</span>`; porUnidad = `${fmt(precio / fichaN)} €/${_esc(fichaU)}`; }
+    else trae = '<span style="color:var(--text-muted)">¿?</span>';
+    return `<tr style="border-bottom:1px solid var(--border-light,#f0f0f0)">
+      <td style="padding:5px 6px;color:var(--text-muted);white-space:nowrap">${formatDate(h.Fecha) || '—'}</td>
+      <td style="padding:5px 6px">${_esc(h.Proveedor || '—')}</td>
+      <td style="padding:5px 6px;text-align:right;white-space:nowrap">${fmt(precio)} €${uLinea ? `<span style="color:var(--text-muted)">/${_esc(uLinea)}</span>` : ''}</td>
+      <td style="padding:5px 6px;white-space:nowrap">${trae}</td>
+      <td style="padding:5px 6px;text-align:right;white-space:nowrap;font-weight:500">${porUnidad}</td>
+    </tr>`;
+  }).join('');
+  return `<details style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px">
+    <summary style="font-size:12px;font-weight:600;cursor:pointer">🧾 Compras y precio por unidad (${hist.length})</summary>
+    <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px">
+      <thead><tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px">Casa</th><th style="padding:4px 6px;text-align:right">Precio</th><th style="padding:4px 6px">Cada envase trae</th><th style="padding:4px 6px;text-align:right">Por unidad</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que trae cada envase sale de la factura de esa compra; si no está leída, de la ficha del material (✏️ → «Más datos»).</div>
+  </details>`;
+}
+
 function openModalHistorialMaterial(idMaterial) {
   const mat = DATA.material.find(m => m.ID_Material === idMaterial);
   const nombre = mat?.Nombre || idMaterial;
@@ -763,10 +804,11 @@ function openModalHistorialMaterial(idMaterial) {
         puede saber cuál es cuál, pero sí desde cuándo tienes lo más viejo.
       </div>` : ''}
     </div>` : '';
+  const bloqueCompras = mat ? _bloqueComprasMaterial(mat) : '';
 
   const contenido = document.getElementById('historial-mat-contenido');
   if (!movs.length) {
-    contenido.innerHTML = bloqueAntiguedad + `<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:13px">Sin movimientos registrados para este ítem.</div>`;
+    contenido.innerHTML = bloqueAntiguedad + bloqueCompras + `<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:13px">Sin movimientos registrados para este ítem.</div>`;
   } else {
     // Cada tipo con su etiqueta (antes todo lo que no era Entrada salía como «Salida», también
     // los traslados) y quién lo hizo: el grupo o el docente, como se guardó.
@@ -776,7 +818,7 @@ function openModalHistorialMaterial(idMaterial) {
       Salida: '<span class="badge badge-orange" style="font-size:10px">📦 Salida</span>',
       Traslado: '<span class="badge badge-blue" style="font-size:10px">🔀 Traslado</span>',
     })[t] || `<span class="badge badge-gray" style="font-size:10px">${_e(t || '—')}</span>`;
-    contenido.innerHTML = bloqueAntiguedad + movs.map(m => `
+    contenido.innerHTML = bloqueAntiguedad + bloqueCompras + movs.map(m => `
       <div style="display:grid;grid-template-columns:90px 110px 48px 1fr;gap:8px;align-items:center;font-size:12px;padding:7px 0;border-bottom:1px solid var(--border-light,#f0f0f0)">
         <span style="color:var(--text-muted)">${formatDate(m.Fecha)||'—'}</span>
         <span>${etiqueta(m.Tipo)}</span>
@@ -1071,6 +1113,8 @@ function openModalMaterial() {
   sv('mat-categoria', ''); sv('mat-stock', '0'); sv('mat-minimo', '0'); sv('mat-optimo', '0'); sv('mat-proveedor', '');
   const comunChkNuevo = document.getElementById('mat-comun'); if (comunChkNuevo) comunChkNuevo.checked = false;
   const reutChkNuevo = document.getElementById('mat-reutilizable'); if (reutChkNuevo) reutChkNuevo.checked = false;
+  sv('mat-contenido-envase', ''); sv('mat-contenido-unidad', 'ud');
+  const masDatosNuevo = document.getElementById('mat-mas-datos'); if (masDatosNuevo) masDatosNuevo.open = false;
   clearUbicacionMat();
   const sel = document.getElementById('mat-proveedor');
   if (sel) sel.innerHTML = '<option value="">Seleccionar...</option>' + DATA.proveedores.filter(p => p.Activo !== 'FALSE').map(p => `<option value="${p.Nombre_Proveedor}">${p.Nombre_Proveedor}</option>`).join('');
@@ -1144,6 +1188,8 @@ function editMaterial(idx) {
   pintarCamposPropios('material', m.Extra);   // campos propios del centro (js/configuracion.js)
   const comunChk = document.getElementById('mat-comun'); if (comunChk) comunChk.checked = m.Material_Comun === true;
   const reutChk = document.getElementById('mat-reutilizable'); if (reutChk) reutChk.checked = m.Reutilizable === true;
+  sv('mat-contenido-envase', m.Contenido_Envase ?? ''); sv('mat-contenido-unidad', m.Contenido_Unidad || 'ud');
+  const masDatos = document.getElementById('mat-mas-datos'); if (masDatos) masDatos.open = false;
   if (m.Ubicacion) {
     document.getElementById('mat-ubicacion').value = m.Ubicacion;
   }
@@ -1500,6 +1546,7 @@ async function guardarMaterial() {
       observaciones: v('mat-observaciones'), gestion_automatica: gestionAuto, lotes: lotesBody,
       material_comun: !!document.getElementById('mat-comun')?.checked,
       reutilizable: !!document.getElementById('mat-reutilizable')?.checked,
+      contenido_envase: v('mat-contenido-envase'), contenido_unidad: v('mat-contenido-unidad') || 'ud',
       extra: leerCamposPropios('material', esEdicion ? DATA.material[editingRow.rowIndex]?.Extra : {}),
     });
 

@@ -2186,6 +2186,9 @@ function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
 function _unidadesPorEnvaseDeMaterial(idMat) {
   const m = idMat ? DATA.material.find(x => x.ID_Material === idMat) : null;
   if (!m) return null;
+  // Primero el campo de la ficha («Cada envase trae…», 2026-12-07), si cuenta
+  // unidades: 500 mL no se compara con «caja de 10».
+  if (m.Contenido_Envase > 1 && (!m.Contenido_Unidad || m.Contenido_Unidad === 'ud')) return m.Contenido_Envase;
   const txt = `${m.Unidad || ''} · ${m.Observaciones || ''}`;
   const pats = [
     /\b(?:caja|bolsa|paquete|pack|envase|rollo|estuche|blister)s?\s*(?:de|c\/)\s*(\d+)\b(?!\s*(?:[mµu]?[lg]|kg|mm|cm|m)\b)/i,

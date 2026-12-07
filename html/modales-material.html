@@ -41,6 +41,18 @@
           <label>Unidades adicionales (opcional)</label>
           <input id="mat-unidades-extra" placeholder="Ej: gotero — si también se pide en otro formato">
         </div>
+        <details class="form-group full" id="mat-mas-datos" style="font-size:13px">
+          <summary style="cursor:pointer;color:var(--text-muted)">Más datos (para comparar precios)</summary>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px">
+            <span>Cada envase trae</span>
+            <input id="mat-contenido-envase" type="number" min="0" step="any" placeholder="?" style="width:90px">
+            <select id="mat-contenido-unidad" style="width:auto">
+              <option value="ud">unidades</option><option value="mL">mL</option><option value="L">L</option>
+              <option value="g">g</option><option value="kg">kg</option><option value="mg">mg</option><option value="µL">µL</option>
+            </select>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Solo informativo: no crea botes ni ubicaciones. Sirve para comparar precios cuando una casa trae cajas de 10 y otra de 100. Lo que trajo cada compra sale de su factura; esto es lo habitual.</div>
+        </details>
         <div class="form-group full">
           <label>Ubicaciones y stock por ubicación</label>
           <div class="search-material-wrap" style="margin-bottom:8px">
@@ -65,7 +77,7 @@
             <input type="checkbox" id="mat-comun" style="width:16px;height:16px;accent-color:var(--accent)">
             <span>🤝 Material común del departamento</span>
           </label>
-          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;margin-left:24px">Lo usan otros ciclos (guantes, papel…). Se pide con lo demás, pero en contabilidad va a la partida "Material común" y en Trebello sale en una hoja aparte.</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:3px;margin-left:24px">Lo usan otros ciclos (guantes, papel…). Se pide con lo demás y va en la misma hoja y la misma factura; solo en contabilidad va a la partida "Material común".</div>
         </div>
         <div class="form-group full">
           <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:normal">
