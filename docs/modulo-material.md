@@ -143,3 +143,21 @@ opcional por línea y «➕ Hay algo más aquí» para material del catálogo qu
 sitio. Al enviar, **cada línea que no coincide es una `revision_crear` normal** (no hay acción
 nueva en el servidor): el profesorado las aplica desde el panel de siempre. **Lo que coincide no
 se envía.** Tarea INV-2 de la Ayuda.
+
+## Cuánto trae cada envase y compras del material (2026-12-07)
+
+Dato **informativo**, para las cuentas: `material.contenido_envase` (número > 0 o null) y
+`material.contenido_unidad` (`ud`, `mL`, `L`, `g`, `kg`, `mg`, `µL`), migración
+`20261207150000_material_contenido_envase.sql`. En la ficha, plegado en «Más datos (para comparar
+precios)»: «Cada envase trae [N] [unidad]». `gestionar-material` solo lo toca si llega.
+
+- **No es un bote ni una ubicación** (Paloma): dos bolsas con distinto contenido en el mismo sitio
+  siguen siendo el mismo bote. Para eso está `unidad_lote`; esto no lo sustituye.
+- **Lo que trajo cada compra** sale de su factura (o presupuesto) leída (`unidades_por_envase` del
+  renglón, `_unidadesSueltasDeLineaPasada`); la ficha es lo habitual, para cuando no hay factura.
+  Sin el campo, también se lee «caja de 10», «500 uds por bolsa» o «c/100 uds» de la unidad o las
+  observaciones (`_unidadesPorEnvaseDeMaterial`, en `js/pedidos-render.js`).
+- **Dónde se ve:** en el historial del material (🕐), plegado, «🧾 Compras y precio por unidad»
+  (`_bloqueComprasMaterial`): fecha · casa · precio del envase · cada envase trae · precio por
+  unidad, sin IVA. Y en la revisión del presupuesto, para comparar por unidad suelta (ver
+  `docs/modulo-pedidos.md`). En la tabla del inventario no sale, a propósito.
