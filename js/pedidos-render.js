@@ -971,7 +971,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
         const precioPorPedida = Math.round(grupo.importeFactura / pedidaLinea * 100) / 100;
         const opciones = [];
         if (grupo.lineas.length === 1 && cantFactura > 0 && lineaObj?.Estado_Linea === 'Pendiente') {
-          opciones.push(`<button ${btn} title="Cambia la cantidad pedida de la línea a ${cantFactura} ${_escAttr(unidad)} (es lo que se recibirá y lo que cuenta Contabilidad)" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this)">Son ${cantFactura} ${_escAttr(unidad)}</button>`);
+          opciones.push(`<button ${btn} title="Cambia la cantidad pedida de la línea a ${cantFactura} ${_escAttr(unidad)} (es lo que se recibirá y lo que cuenta Contabilidad)" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this, ${Math.round(grupo.importeFactura * 100) / 100})">Son ${cantFactura} ${_escAttr(unidad)}</button>`);
         }
         if (grupo.lineas.length === 1 && pedidaLinea > 0) {
           opciones.push(`<button ${btn} title="Deja la cantidad en ${pedidaLinea} y pone en esta fila el precio que sale de la factura: ${grupo.importeFactura.toFixed(2)} € ÷ ${pedidaLinea}. Se guarda al pulsar 💾 Guardar" onclick="_revextPrecioPorPedida('${m.id_linea}', ${precioPorPedida}, this)">${pedidaLinea === 1 ? 'Es' : 'Son'} ${pedidaLinea} ${_escAttr(unidad)} a ${precioPorPedida.toFixed(2)} €</button>`);
@@ -1121,10 +1121,20 @@ function _revextPropuestaLinea(idLinea) {
 // «Poner N en la línea»: la cantidad pedida pasa a ser la facturada (asas:
 // factura 5 bolsas, línea 1). Es lo que se recibirá y lo que cuenta
 // Contabilidad, por eso se pregunta. Solo líneas sin recepción (editar).
-async function _revextCantidadLinea(idLinea, cant, btn) {
+async function _revextCantidadLinea(idLinea, cant, btn, importeFactura) {
   const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
   if (!linea) return;
   const unidad = _unidadLineaPedido(linea) || 'ud';
+  // Con el precio que tiene la línea AHORA, ¿sale lo que cobra la factura?
+  // Si no, cambiar la cantidad lo empeora (asas: 5 × 56,55 = 282,75 € con una
+  // factura de 56,55 €, desde una revisión abierta antes de cambiar el precio).
+  const precioActual = parseFloat(linea.Precio_Unitario);
+  if (importeFactura != null && precioActual > 0 && Math.abs(cant * precioActual - importeFactura) > cant * 0.005 + 0.01) {
+    alert(`Con el precio que tiene ahora la línea (${precioActual.toFixed(2)} €), ${cant} ${unidad} serían ${(cant * precioActual).toFixed(2)} €, y la factura cobra ${Number(importeFactura).toFixed(2)} €.
+
+No se cambia nada. Cierra y vuelve a abrir la revisión para ver los datos al día.`);
+    return;
+  }
   if (!confirm(`¿Cambiar la cantidad pedida de «${linea.Material}» de ${linea.Cantidad_Pedida} ${unidad} a ${cant} ${unidad}?\n\nEs la cantidad que se recibirá en el inventario y la que cuenta Contabilidad. Si en realidad es ${linea.Cantidad_Pedida} ${unidad} con más unidades dentro (una caja de 100), cancela y usa el otro botón, el del precio.`)) return;
   showLoading('Guardando...');
   try {
