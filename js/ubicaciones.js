@@ -1608,7 +1608,7 @@ function _getLabsSeleccionados() {
 // MODALES PROVEEDORES / UBICACIONES / USUARIOS
 // ============================================================
 function openModalProveedor() { editingRow = null; ['prov-nombre','prov-contacto','prov-email','prov-telefono','prov-web','prov-observaciones'].forEach(id => sv(id,'')); clearTiposProveedor(); openModal('modal-proveedor'); }
-function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-zona','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); _rellenarSelectLab(''); pintarCamposPropios('ubicacion', {}); openModal('modal-ubicacion'); }
+function openModalUbicacion() { editingRow = null; ['ubi-id','ubi-posicion','ubi-subzona','ubi-desc'].forEach(id => sv(id,'')); _rellenarSelectLab(''); _rellenarZonasUbi('', ''); pintarCamposPropios('ubicacion', {}); openModal('modal-ubicacion'); }
 function openModalUsuario() {
   editingRow = null;
   ['usr-nombre','usr-email'].forEach(id => sv(id,''));
@@ -1684,7 +1684,7 @@ function editProveedor(idx) {
 function editUbicacion(idx) {
   const u = DATA.ubicaciones[idx];
   editingRow = { sheet: 'Ubicaciones', rowIndex: idx };
-  sv('ubi-id',u.ID_Ubicacion); _rellenarSelectLab(u.Laboratorio_Aula); sv('ubi-zona',u.Zona); sv('ubi-subzona',u.Subzona); sv('ubi-desc',u.Descripcion_Completa);
+  sv('ubi-id',u.ID_Ubicacion); _rellenarSelectLab(u.Laboratorio_Aula); _rellenarZonasUbi(u.Laboratorio_Aula, zonaUbicacion(u)); sv('ubi-posicion', posicionUbicacion(u)); sv('ubi-subzona',u.Subzona); sv('ubi-desc',u.Descripcion_Completa);
   pintarCamposPropios('ubicacion', u.Extra);   // campos propios del centro (js/configuracion.js)
   openModal('modal-ubicacion');
 }
@@ -1776,10 +1776,14 @@ async function borrarProveedor(idx) {
 async function guardarUbicacion() {
   const id = v('ubi-id'), lab = v('ubi-lab');
   if (!id || !lab) { showToast('ID y laboratorio/aula son obligatorios', 'error'); return; }
+  if (!v('ubi-zona-sel') && v('ubi-posicion') && zonasLaboratorio(lab).length) {
+    showToast('Elige la zona: la posición va dentro de una zona', 'error'); return;
+  }
   const datos = {
     id_ubicacion: id,
     laboratorio_aula: lab,
-    zona: v('ubi-zona'),
+    // «Zona · posición» en la misma columna: la zona es su primer tramo (zonaUbicacion)
+    zona: [v('ubi-zona-sel'), v('ubi-posicion')].map(x => (x || '').trim()).filter(Boolean).join(SEP_LOCALIZACION),
     subzona: v('ubi-subzona'),
     descripcion_completa: v('ubi-desc'),
     // Campos propios del centro: undefined (no se manda) si la instalación no tiene
@@ -1943,6 +1947,12 @@ function _htmlInfoLab(lab) {
 
 let _labEditando = null;     // nombre original del laboratorio que se edita (null = nuevo)
 let _labModulosSelec = [];   // [{ciclo, modulo}]
+let _labZonas = [];          // [{nombre, descripcion, original}] — original: el nombre que tenía al abrir
+
+/** ¿Tiene la base zonas en la ficha del laboratorio (migración 20261207120000)? */
+function _zonasEnFicha() {
+  return DATA.laboratoriosDisponible && (!DATA.laboratorios.length || DATA.laboratorios.some(l => Array.isArray(l.Zonas)));
+}
 
 function openModalLaboratorio(labCod) {
   const nombre = labCod ? decodeURIComponent(labCod) : '';
@@ -1962,10 +1972,92 @@ function openModalLaboratorio(labCod) {
     : 'Es el nombre que llevarán sus sitios.';
   sv('lab-modulos-buscar', '');
   _pintarModulosLab();
+  // Zonas: las de la ficha y, por si acaso, las que usen sus sitios sin estar en ella.
+  _labZonas = f ? zonasLaboratorio(f.Nombre).map(z => ({ nombre: z.nombre, descripcion: z.descripcion || '', original: z.nombre })) : [];
+  if (f) DATA.ubicaciones.filter(u => u.Laboratorio_Aula === f.Nombre).map(zonaUbicacion).filter(Boolean).forEach(z => {
+    if (!_labZonas.some(x => x.original === z)) _labZonas.push({ nombre: z, descripcion: '', original: z });
+  });
+  const grupoZonas = document.getElementById('lab-zonas-grupo');
+  if (grupoZonas) grupoZonas.style.display = _zonasEnFicha() ? '' : 'none';
+  _pintarZonasLab();
   openModal('modal-laboratorio');
 }
 
 const _labClave = (ciclo, modulo) => (ciclo || '') + '|' + modulo;
+
+// Sitios de este laboratorio en una zona (por el nombre que tenía al abrir la ficha).
+function _labSitiosEnZona(original) {
+  if (!_labEditando || !original) return 0;
+  return DATA.ubicaciones.filter(u => u.Laboratorio_Aula === _labEditando && zonaUbicacion(u) === original).length;
+}
+
+// Filas de zonas: ↑ ↓, nombre, descripción, nº de sitios y ✕ (solo sin sitios). Escribir no
+// repinta (no se pierde el foco); mover, añadir o quitar, sí.
+function _pintarZonasLab() {
+  const cont = document.getElementById('lab-zonas');
+  if (!cont) return;
+  if (!_labZonas.length) {
+    cont.innerHTML = '<span style="font-size:12px;color:var(--text-muted)">Sin zonas todavía.</span>';
+    return;
+  }
+  const btn = 'type="button" class="btn btn-secondary" style="padding:4px 8px;min-width:0"';
+  cont.innerHTML = _labZonas.map((z, i) => {
+    const n = _labSitiosEnZona(z.original);
+    return `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <button ${btn} title="Subir" ${i === 0 ? 'disabled' : ''} onclick="_labZonaMover(${i}, -1)">↑</button>
+      <button ${btn} title="Bajar" ${i === _labZonas.length - 1 ? 'disabled' : ''} onclick="_labZonaMover(${i}, 1)">↓</button>
+      <input value="${_escAttr(z.nombre)}" maxlength="60" placeholder="Nombre (Ej: Isla central)" style="flex:1 1 160px;min-width:120px"
+        oninput="_labZonas[${i}].nombre = this.value">
+      <input value="${_escAttr(z.descripcion)}" maxlength="200" placeholder="Descripción (opcional)" style="flex:2 1 200px;min-width:140px"
+        oninput="_labZonas[${i}].descripcion = this.value">
+      <span style="font-size:11px;color:var(--text-muted);min-width:58px;text-align:right">${n ? `${n} sitio${n === 1 ? '' : 's'}` : 'sin sitios'}</span>
+      <button ${btn} ${n ? `disabled title="Tiene ${n} sitio(s): pásalos a otra zona, o júntala con otra poniéndole su nombre"` : 'title="Quitar zona"'} onclick="_labZonaQuitar(${i})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function _labZonaMover(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= _labZonas.length) return;
+  [_labZonas[i], _labZonas[j]] = [_labZonas[j], _labZonas[i]];
+  _pintarZonasLab();
+}
+
+function _labZonaQuitar(i) {
+  if (_labSitiosEnZona(_labZonas[i]?.original)) return;
+  _labZonas.splice(i, 1);
+  _pintarZonasLab();
+}
+
+function _labZonaAnadir() {
+  _labZonas.push({ nombre: '', descripcion: '', original: '' });
+  _pintarZonasLab();
+  const inputs = document.querySelectorAll('#lab-zonas input');
+  inputs[inputs.length - 2]?.focus();
+}
+
+// Zonas tal como se mandan al servidor (las filas nuevas en blanco no cuentan) y qué
+// cambiará en los sitios, para confirmarlo antes de guardar. null = hay un error.
+function _labZonasParaGuardar() {
+  const limpia = s => (s || '').replace(/\s+/g, ' ').trim();
+  const zonas = _labZonas.map(z => ({ nombre: limpia(z.nombre), descripcion: limpia(z.descripcion), original: z.original || '' }))
+    .filter(z => z.nombre || z.original);
+  const sinNombre = zonas.find(z => !z.nombre);
+  if (sinNombre) { showToast(`Ponle nombre a la zona que se llamaba «${sinNombre.original}»`, 'error'); return null; }
+  const conPunto = zonas.find(z => z.nombre.includes('·'));
+  if (conPunto) { showToast(`El nombre de una zona no puede llevar «·» («${conPunto.nombre}»)`, 'error'); return null; }
+  const avisos = [];
+  zonas.forEach(z => {
+    if (!z.original || z.original === z.nombre) return;
+    const n = _labSitiosEnZona(z.original);
+    if (!n) return;
+    const junta = zonas.some(o => o !== z && o.nombre === z.nombre);
+    avisos.push(junta
+      ? `· «${z.original}» se junta con «${z.nombre}» (${n} sitio${n === 1 ? '' : 's'})`
+      : `· «${z.original}» pasa a llamarse «${z.nombre}» (${n} sitio${n === 1 ? '' : 's'})`);
+  });
+  return { zonas, avisos };
+}
 
 // Casillas de módulos agrupadas por ciclo (catálogo de Ciclos y módulos). Los transversales
 // no se ofrecen, salvo que ya estuvieran marcados; lo marcado que ya no está en el
@@ -2028,12 +2120,17 @@ async function guardarLaboratorio() {
     const nSitios = DATA.ubicaciones.filter(u => u.Laboratorio_Aula === original).length;
     if (nSitios && !confirm(`¿Cambiar el nombre de «${original}» a «${nombre}»?\n\nSus ${nSitios} sitio(s) pasarán a llevar el nombre nuevo.`)) return;
   }
+  const conZonas = _zonasEnFicha();
+  const pz = conZonas ? _labZonasParaGuardar() : { zonas: undefined, avisos: [] };
+  if (!pz) return;
+  if (pz.avisos.length && !confirm(`Al guardar cambiarán estas zonas en sus sitios:\n\n${pz.avisos.join('\n')}\n\n¿Continuar?`)) return;
   showLoading('Guardando...');
   try {
-    const { laboratorio } = await callEdgeFunction('gestionar-ubicacion', {
+    const { laboratorio, sitios_cambiados } = await callEdgeFunction('gestionar-ubicacion', {
       accion: 'guardar_laboratorio', nombre, nombre_original: original || '',
       descripcion: v('lab-desc'), es_almacen: document.getElementById('lab-almacen').checked,
       modulos: _labModulosSelec,
+      ...(conZonas ? { zonas: pz.zonas } : {}),
     });
     const obj = _laboratorioSbToObj(laboratorio);
     const i = original ? DATA.laboratorios.findIndex(l => l.Nombre === original) : -1;
@@ -2043,6 +2140,11 @@ async function guardarLaboratorio() {
       DATA.ubicaciones.forEach(u => { if (u.Laboratorio_Aula === original) u.Laboratorio_Aula = obj.Nombre; });
       if (_ubiAbiertos.delete(original)) _ubiAbiertos.add(obj.Nombre);
     }
+    // Zonas renombradas o juntadas: el servidor ya reescribió la localización de sus sitios
+    (sitios_cambiados || []).forEach(c => {
+      const u = DATA.ubicaciones.find(x => x.ID_Ubicacion === c.id_ubicacion);
+      if (u) u.Zona = c.zona || '';
+    });
     closeModal('modal-laboratorio');
     renderAll();
     showToast(original ? 'Laboratorio guardado' : `Laboratorio «${obj.Nombre}» creado`, 'success');
@@ -2075,6 +2177,22 @@ function _rellenarSelectLab(valor) {
   sel.innerHTML = `<option value="">Seleccionar...</option>` +
     labs.map(l => `<option value="${_escAttr(l)}">${_escAttr(l)}${_labFicha(l)?.Es_Almacen ? ' 🏬' : ''}</option>`).join('');
   sel.value = valor || '';
+}
+
+// Desplegable «Zona» de la ficha de un sitio: las zonas de su laboratorio, en el orden de la
+// ficha del laboratorio (más la que ya tuviera el sitio, si no estuviera en ella).
+function _rellenarZonasUbi(lab, valor) {
+  const sel = document.getElementById('ubi-zona-sel');
+  if (!sel) return;
+  const zonas = lab ? zonasLaboratorio(lab) : [];
+  const opciones = zonas.map(z => `<option value="${_escAttr(z.nombre)}">${_escAttr(z.nombre)}${z.descripcion ? ` — ${_escAttr(z.descripcion.length > 50 ? z.descripcion.slice(0, 49) + '…' : z.descripcion)}` : ''}</option>`);
+  if (valor && !zonas.some(z => z.nombre === valor)) opciones.push(`<option value="${_escAttr(valor)}">${_escAttr(valor)} (no está en la ficha del laboratorio)</option>`);
+  sel.innerHTML = `<option value="">${lab ? '— Sin zona —' : '← Elige laboratorio'}</option>` + opciones.join('');
+  sel.value = valor && [...sel.options].some(o => o.value === valor) ? valor : '';
+  const ayuda = document.getElementById('ubi-zona-ayuda');
+  if (ayuda) ayuda.textContent = lab && !zonas.length
+    ? 'Este laboratorio aún no tiene zonas: créalas en su ficha (✏️ en su cabecera).'
+    : 'Las zonas se crean en la ficha del laboratorio (✏️ en su cabecera).';
 }
 
 async function cambiarEstadoUbicacion(idx, activa) {

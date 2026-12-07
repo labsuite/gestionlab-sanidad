@@ -134,7 +134,8 @@ function _ubpResultados(id) {
   if (q) {
     const palabras = q.split(/\s+/);
     const hits = activas.filter(u => {
-      const t = _ubpNorm([u.ID_Ubicacion, _ubpEtiquetaLab(u.Laboratorio_Aula), u.Zona, u.Subzona, u.Descripcion_Completa].join(' '));
+      const t = _ubpNorm([u.ID_Ubicacion, _ubpEtiquetaLab(u.Laboratorio_Aula), u.Zona, u.Subzona, u.Descripcion_Completa,
+        descripcionZona(u.Laboratorio_Aula || '', zonaUbicacion(u))].join(' '));
       return palabras.every(p => t.includes(p));
     }).sort(_ubpOrden);
     if (!hits.length) return `<div class="ubp-vacio">Nada coincide con «${_ubpTxt(st.filtro)}».</div>`;
@@ -149,19 +150,22 @@ function _ubpResultados(id) {
   if (st.lab === null) return html;
 
   const delLab = activas.filter(u => (u.Laboratorio_Aula || '') === st.lab);
-  const zonas = [...new Set(delLab.map(u => zonaUbicacion(u) || _UBP_SIN_ZONA))];
+  // En el orden de la ficha del laboratorio (zonasLaboratorio), «Sin zona» al final.
+  const zonas = ordenarZonas(st.lab, new Set(delLab.map(u => zonaUbicacion(u) || _UBP_SIN_ZONA)), _UBP_SIN_ZONA);
   // Si el lab tiene una sola zona, se salta ese paso.
   const zonaActiva = zonas.length === 1 ? zonas[0] : st.zona;
   if (zonas.length > 1) {
     html += `<div class="ubp-titulo">Zona</div><div class="ubp-chips">`
-      + zonas.sort((a, b) => a === _UBP_SIN_ZONA ? 1 : b === _UBP_SIN_ZONA ? -1 : a.localeCompare(b, 'es'))
-        .map(z => {
+      + zonas.map(z => {
           const n = delLab.filter(u => (zonaUbicacion(u) || _UBP_SIN_ZONA) === z).length;
-          return `<button type="button" class="ubp-chip${zonaActiva === z ? ' activo' : ''}" onclick="_ubpZona('${id}', ${_ubpArg(z)})">${_ubpTxt(z === _UBP_SIN_ZONA ? 'Sin zona' : z)} <span class="ubp-n">${n}</span></button>`;
+          const desc = z === _UBP_SIN_ZONA ? '' : descripcionZona(st.lab, z);
+          return `<button type="button" class="ubp-chip${zonaActiva === z ? ' activo' : ''}"${desc ? ` title="${_ubpTxt(desc)}"` : ''} onclick="_ubpZona('${id}', ${_ubpArg(z)})">${_ubpTxt(z === _UBP_SIN_ZONA ? 'Sin zona' : z)} <span class="ubp-n">${n}</span></button>`;
         }).join('') + `</div>`;
   }
   if (zonaActiva === null || zonaActiva === undefined) return html;
   const huecos = delLab.filter(u => (zonaUbicacion(u) || _UBP_SIN_ZONA) === zonaActiva).sort(_ubpOrden);
+  const descZona = zonaActiva === _UBP_SIN_ZONA ? '' : descripcionZona(st.lab, zonaActiva);
+  if (descZona) html += `<div class="ubp-vacio" style="margin-top:4px">${_ubpTxt(zonaActiva)}: ${_ubpTxt(descZona)}</div>`;
   html += `<div class="ubp-titulo">Sitio</div><div class="ubp-lista">${huecos.map(u => _ubpBotonHueco(id, u)).join('')}</div>`;
   return html;
 }

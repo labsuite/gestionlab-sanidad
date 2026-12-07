@@ -116,7 +116,7 @@ function _invMatRenderSitio() {
   const labs = _invMatLabsSitio();
   const ubics = DATA.ubicaciones
     .filter(u => u.Activa !== 'FALSE' && (u.Laboratorio_Aula || 'Otros') === sitio.lab);
-  const zonas = [...new Set(ubics.map(u => zonaUbicacion(u) || 'Sin zona'))].sort();
+  const zonas = ordenarZonas(sitio.lab, new Set(ubics.map(u => zonaUbicacion(u) || 'Sin zona')));
 
   return `
     <div class="card" id="invmat-sitio" style="margin-bottom:16px">

@@ -126,6 +126,11 @@ function _laboratorioSbToObj(l) {
     Descripcion: l.descripcion || '',
     Es_Almacen: l.es_almacen === true,
     Modulos: Array.isArray(l.modulos) ? l.modulos.filter(m => m && m.modulo) : [],   // [{ciclo, modulo}]
+    // [{nombre, descripcion}] en su orden (migración 20261207120000). undefined = base sin
+    // la columna: entonces las zonas salen de los sitios (zonasLaboratorio en js/config.js).
+    Zonas: Array.isArray(l.zonas)
+      ? l.zonas.filter(z => z && z.nombre).map(z => ({ nombre: String(z.nombre), descripcion: String(z.descripcion || '') }))
+      : undefined,
   };
 }
 

@@ -441,6 +441,33 @@ function zonaUbicacion(u) {
   return ((u && u.Zona) || '').split(SEP_LOCALIZACION)[0].trim();
 }
 
+/**
+ * Zonas de un laboratorio, [{nombre, descripcion}], en el orden de su ficha (2026-12-07,
+ * `laboratorios.zonas`). Sin esa columna (base sin la migración 20261207120000), las que
+ * usan sus sitios, por orden alfabético.
+ */
+function zonasLaboratorio(lab) {
+  const f = (DATA.laboratorios || []).find(l => l.Nombre === lab);
+  if (f && Array.isArray(f.Zonas)) return f.Zonas;
+  return [...new Set(DATA.ubicaciones.filter(u => (u.Laboratorio_Aula || '') === (lab || '')).map(zonaUbicacion).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'es')).map(nombre => ({ nombre, descripcion: '' }));
+}
+
+/** Descripción de una zona en la ficha de su laboratorio ('' si no tiene). */
+function descripcionZona(lab, zona) {
+  return (zonasLaboratorio(lab).find(z => z.nombre === zona) || {}).descripcion || '';
+}
+
+/**
+ * Ordena nombres de zona de un laboratorio como en su ficha; las que no están en ella, después
+ * (por orden alfabético), y la de «sin zona» (sinZona) al final.
+ */
+function ordenarZonas(lab, nombres, sinZona = 'Sin zona') {
+  const orden = zonasLaboratorio(lab).map(z => z.nombre);
+  const pos = z => z === sinZona ? 1e6 + 1 : (orden.includes(z) ? orden.indexOf(z) : 1e6);
+  return [...nombres].sort((a, b) => pos(a) - pos(b) || String(a).localeCompare(String(b), 'es'));
+}
+
 /** "2º cajón" — la localización sin su primer tramo. */
 function posicionUbicacion(u) {
   return ((u && u.Zona) || '').split(SEP_LOCALIZACION).slice(1).join(SEP_LOCALIZACION).trim();

@@ -278,7 +278,7 @@ const CAMPOS_APP = [
   { entidad: 'proveedor', id: 'telefono',                nombre: 'Teléfono',                        input: 'prov-telefono' },
   { entidad: 'proveedor', id: 'web',                     nombre: 'Web',                             input: 'prov-web' },
   { entidad: 'proveedor', id: 'observaciones',           nombre: 'Observaciones',                   input: 'prov-observaciones' },
-  { entidad: 'ubicacion', id: 'zona',                    nombre: 'Localización',                    input: 'ubi-zona' },
+  { entidad: 'ubicacion', id: 'zona',                    nombre: 'Localización (zona y posición)',  input: ['ubi-zona-sel', 'ubi-posicion'], renombrable: false },
   { entidad: 'ubicacion', id: 'subzona',                 nombre: 'Uso / contenido',                 input: 'ubi-subzona' },
   { entidad: 'ubicacion', id: 'descripcion_completa',    nombre: 'Observaciones',                   input: 'ubi-desc' },
   { entidad: 'congelados', id: 'compartimento',          nombre: 'Estante / rack / cajón',          input: 'caja-compartimento' },
