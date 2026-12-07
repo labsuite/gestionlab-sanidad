@@ -537,14 +537,6 @@ Deno.serve(async (req) => {
         ...(body.material_comun !== undefined
           ? { material_comun: body.material_comun === true || body.material_comun === "TRUE" }
           : {}),
-        // Cuánto trae cada envase (informativo, para comparar precios; 2026-12-07).
-        // Solo si llega: los demás sitios que llaman a "actualizar" no lo borran.
-        ...(body.contenido_envase !== undefined
-          ? {
-            contenido_envase: numField(body.contenido_envase) && numField(body.contenido_envase)! > 0 ? numField(body.contenido_envase) : null,
-            contenido_unidad: numField(body.contenido_envase) ? (strField(body.contenido_unidad)?.trim().slice(0, 20) || "ud") : null,
-          }
-          : {}),
         // Igual: solo si llega, para no desmarcar sin querer un material reutilizable.
         ...(body.reutilizable !== undefined
           ? { reutilizable: body.reutilizable === true || body.reutilizable === "TRUE" }

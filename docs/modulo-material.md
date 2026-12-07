@@ -144,20 +144,19 @@ sitio. Al enviar, **cada línea que no coincide es una `revision_crear` normal**
 nueva en el servidor): el profesorado las aplica desde el panel de siempre. **Lo que coincide no
 se envía.** Tarea INV-2 de la Ayuda.
 
-## Cuánto trae cada envase y compras del material (2026-12-07)
+## Compras del material y cuánto trae cada envase (2026-12-07)
 
-Dato **informativo**, para las cuentas: `material.contenido_envase` (número > 0 o null) y
-`material.contenido_unidad` (`ud`, `mL`, `L`, `g`, `kg`, `mg`, `µL`), migración
-`20261207150000_material_contenido_envase.sql` (aplicada a la base real el 7/12, con el visto bueno
-de Paloma). En la ficha, a la vista (Paloma: ya hay que pulsar ✏️ para llegar, sin desplegable):
-«Cada envase trae [N] [unidad]». `gestionar-material` solo lo toca si llega.
+**Lo que trae cada envase es de cada compra, no del material** (Paloma: una vez cajas de 10, otra
+de 100). Por eso no hay campo en la ficha: se añadió (`20261207150000_material_contenido_envase`)
+y se quitó el mismo día (`20261207170000_quitar_material_contenido_envase`), sin llegar a tener
+datos.
 
-- **No es un bote ni una ubicación** (Paloma): dos bolsas con distinto contenido en el mismo sitio
-  siguen siendo el mismo bote. Para eso está `unidad_lote`; esto no lo sustituye.
-- **Lo que trajo cada compra** sale de su factura (o presupuesto) leída (`unidades_por_envase` del
-  renglón, `_unidadesSueltasDeLineaPasada`); la ficha es lo habitual, para cuando no hay factura.
-  Sin el campo, también se lee «caja de 10», «500 uds por bolsa» o «c/100 uds» de la unidad o las
-  observaciones (`_unidadesPorEnvaseDeMaterial`, en `js/pedidos-render.js`).
+- **De dónde sale:** de la factura (o presupuesto) leída de esa compra (`unidades_por_envase` del
+  renglón, `_unidadesSueltasDeLineaPasada`). Si no hay, como pista, de lo apuntado al inventariar:
+  «caja de 10», «500 uds por bolsa» o «c/100 uds» en la unidad o las observaciones
+  (`_unidadesPorEnvaseDeMaterial`, en `js/pedidos-render.js`), marcado «(según el inventario)».
+  No es un bote ni una ubicación: dos bolsas con distinto contenido en el mismo sitio siguen
+  siendo el mismo bote.
 - **Dónde se ve:** en el historial del material (🕐), a la vista, «🧾 Compras y precio por unidad»
   (`_bloqueComprasMaterial`): fecha · casa · precio del envase · cada envase trae · precio por
   unidad, sin IVA. Y en la revisión del presupuesto, para comparar por unidad suelta (ver

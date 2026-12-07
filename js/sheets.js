@@ -305,9 +305,6 @@ function _materialSbToObj(m) {
     Gestion_Automatica: m.gestion_automatica ? 'TRUE' : 'FALSE',
     Material_Comun: m.material_comun === true,
     Reutilizable: m.reutilizable === true,
-    // Cuánto trae cada envase (informativo, para comparar precios; 2026-12-07)
-    Contenido_Envase: m.contenido_envase != null ? Number(m.contenido_envase) : null,
-    Contenido_Unidad: m.contenido_unidad || '',
   };
 }
 
