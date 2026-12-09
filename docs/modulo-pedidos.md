@@ -82,7 +82,8 @@ repinta conservando lo escrito (`_fotoRevisionExtraccion` / `_restaurarRevisionE
   bloque «🔗 N líneas que van juntas en la factura», con el importe de todos sus renglones y un
   precio por línea (`.revext-reparto-precio`). El cálculo es el del presupuesto
   (`_calcularRepartoFactura`): lo escrito manda, a la única sin precio le va lo que queda y, si
-  todas tienen precio anterior, se reparte en esa proporción; avisa si no suma la factura. Al
+  todas tienen precio anterior, se reparte en esa proporción y, si no, al mismo precio por unidad
+  (Paloma: con un solo renglón en la factura no se puede saber más, no se obliga a escribirlo); avisa si no suma la factura. Al
   reabrir, si lo guardado ya suma la factura, sale lo guardado. Cada línea del bloque lleva el
   aviso de más caro / más barato que la última vez (`_valoracionPrecio`, los del presupuesto),
   que se recalcula al escribir.
@@ -672,7 +673,7 @@ tipo o como genérico, manda la extensión.
     se comparan: el importe de sus renglones se reparte y **cada línea lleva su precio**
     (`.revpres-precio` con `data-id`). Lo escrito manda (`preciosLinea`); lo que queda va entero a
     la única línea sin precio, o se reparte como el último precio pagado de cada una si todas lo
-    tienen. Si los precios no suman el presupuesto (±0,02 €), se avisa, también al aprobar.
+    tienen, o si no al mismo precio por unidad. Si los precios no suman el presupuesto (±0,02 €), se avisa, también al aprobar.
   - **Ni más ni menos:** «❌ No está en el presupuesto» y renglones que sobran. Abajo, cada renglón
     con sus líneas: corregir a la IA se guarda al momento (`asignar_renglones`;
     `__ninguna__` = sobra). Un renglón que no es de ninguna línea: «+ Añadir al pedido» (la línea

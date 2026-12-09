@@ -836,6 +836,11 @@ function _calcularRepartoFactura(g, escritos) {
       else if (faltan.every(x => refDe(x.id) > 0)) {
         const peso = faltan.reduce((s, x) => s + refDe(x.id) * x.C, 0);
         faltan.forEach(x => { x.precio = precioSinRedondear(resto * (refDe(x.id) * x.C / peso) / x.C); x.auto = 'historico'; });
+      } else {
+        // Sin precios anteriores de todas, el mismo precio por unidad: la
+        // factura no detalla más y no se puede obligar a saberlo (2026-12-09).
+        const unidades = faltan.reduce((s, x) => s + x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto / unidades); x.auto = 'iguales'; });
       }
     }
   }
@@ -1175,7 +1180,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
     }).join('');
     return `<div class="revext-reparto" data-g="${gi}" style="margin-top:16px;padding:10px 14px;border:1.5px solid var(--accent);border-radius:var(--radius-sm);font-size:13px">
       <div style="font-weight:600">🔗 ${g.lineas.length} líneas que van juntas en la factura</div>
-      <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Renglones ${g.ns.map(n => n + 1).join(', ')}${g.T != null ? `: ${g.T.toFixed(2)} € en total` : ''}. Escribe el precio de cada línea; si dejas una sola sin precio, se le pone lo que queda. Se guarda con los demás.</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Renglones ${g.ns.map(n => n + 1).join(', ')}${g.T != null ? `: ${g.T.toFixed(2)} € en total` : ''}. Si la factura no dice cuánto es cada una, el importe se reparte solo (como la última vez o, si no, a partes iguales por unidad); puedes cambiar cualquier precio y el resto se ajusta. Se guarda con los demás.</div>
       <div class="revext-reparto-estado" style="font-size:12px;margin:4px 0"></div>
       ${filas}
     </div>`;
@@ -1226,7 +1231,7 @@ function _revextRecalcReparto(gi) {
     const nota = caja.querySelector(`.revext-reparto-nota[data-id-linea="${x.id}"]`);
     if (inp.dataset.escrito !== '1') inp.value = x.precio ?? '';
     inp.style.borderColor = x.precio == null ? '#f59e0b' : '';
-    nota.textContent = inp.dataset.escrito === '1' ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : '';
+    nota.textContent = inp.dataset.escrito === '1' ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : x.auto === 'iguales' ? 'repartido a partes iguales' : '';
     // Más caro o más barato que la última vez (los mismos avisos que el presupuesto).
     const valDiv = caja.querySelector(`.revext-reparto-val[data-id-linea="${x.id}"]`);
     const referencia = g.lineas.find(y => y.id === x.id).referencia;
@@ -2528,6 +2533,9 @@ function _repartoRevisionPresupuesto(f, its, p) {
       else if (faltan.every(x => x.ref?.ref?.precio > 0)) {
         const peso = faltan.reduce((s, x) => s + x.ref.ref.precio * x.C, 0);
         faltan.forEach(x => { x.precio = precioSinRedondear(resto * (x.ref.ref.precio * x.C / peso) / x.C); x.auto = 'historico'; });
+      } else {
+        const unidades = faltan.reduce((s, x) => s + x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto / unidades); x.auto = 'iguales'; });
       }
     }
   }
@@ -2583,7 +2591,7 @@ function _pintarRevisionPresupuesto() {
       const u = _unidadLineaPedido(x.l) || 'ud';
       const ref = x.ref?.ref;
       const v = x.val ? aviso(x.val.color, `${x.val.icono} ${x.val.texto}: ${fmtPrecioUnit(ref.precio)} €${x.ref.mismaCasa ? '' : ` en ${esc(ref.proveedor || 'otra casa')}`} (${formatDate(ref.fecha) || ref.fecha}).${x.val.fin || ''}`) : '';
-      const nota = x.escrito ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : '';
+      const nota = x.escrito ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : x.auto === 'iguales' ? 'repartido a partes iguales' : '';
       return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)">
         <div><div style="font-weight:500;font-size:13px">${esc(x.l.Material)}</div><div style="font-size:12px;color:var(--text-muted)">pides ${x.C} ${esc(u)}${x.l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(x.l.Precio_Unitario)} €` : ''}</div>${v}</div>
         <div style="text-align:right;white-space:nowrap"><input type="number" class="revpres-precio" data-id="${x.l.ID_Linea}" min="0" step="any" value="${x.precio ?? ''}" placeholder="¿precio?" style="width:90px;text-align:right;${x.precio == null ? 'border-color:#f59e0b' : ''}" onchange="_revpresPrecioLinea('${x.l.ID_Linea}', this.value)"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${nota}</div></div>
@@ -2591,7 +2599,7 @@ function _pintarRevisionPresupuesto() {
     }).join('');
     let estado;
     if (f.T == null) estado = aviso('#92400e', '⚠ Al presupuesto le falta la cantidad o el precio de algún renglón: escribe el precio de cada línea.');
-    else if (!f.cuadra) estado = aviso('#92400e', `⚠ Estas líneas van juntas en el presupuesto: ${f.T.toFixed(2)} € en total. Reparte el importe escribiendo el precio de cada línea (si dejas una sola sin precio, se le pone lo que queda).`);
+    else if (!f.cuadra) estado = aviso('#92400e', `⚠ Estas líneas van juntas en el presupuesto: ${f.T.toFixed(2)} € en total. Escribe el precio de cada línea.`);
     else if (f.descuadre) estado = aviso('#92400e', `⚠ Con estos precios suman ${f.suma.toFixed(2)} € y el presupuesto dice ${f.T.toFixed(2)} € (${f.descuadre > 0 ? '+' : '−'}${Math.abs(f.descuadre).toFixed(2)} €).`);
     else estado = aviso('var(--success)', `✓ Las ${f.ls.length} líneas suman ${f.T.toFixed(2)} €, lo mismo que el presupuesto.`);
     return `<tr class="revpres-fila" style="border-bottom:1px solid var(--border)">
