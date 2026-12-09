@@ -419,6 +419,15 @@ GestionLab llega completo, así que entra en la lista normal (`activePedidos`, t
 `PAID` ni `EN_REVISION`), donde `pedido-card.tsx` pone el botón "Folla .docx" con la descarga del
 PDF. Si un pedido del puente aparece en `EN_REVISION`, reenviarlo lo sube.
 
+### Tramitado no es terminado (2026-12-09)
+Enviar a Trebello (o marcar «Ya la he enviado a secretaría») **no archiva** el pedido si queda
+alguna línea sin `Recibido` (Paloma: se archivó uno con todo sin recibir y ya no se podía registrar
+el albarán). `_darPedidoPorTerminado` lo deja abierto, avisa y, si estaba en «Abierto» o
+«Presupuesto solicitado», lo pasa a «Presupuesto aprobado» para que se pueda recibir. Al registrar
+una recepción (línea o albarán) o cerrar la actuación de un servicio, `_archivarSiTerminado` lo
+archiva solo si ya estaba tramitado y no queda nada por recibir. «📦 Archivar pedido» sigue
+archivando a mano (pregunta si falta algo).
+
 ### Detalles que importan
 - **El secreto vive en el servidor.** `TREBELLO_INGEST_SECRET` + `TREBELLO_INGEST_URL` son
   secrets de las Edge Functions de GestionLab; al otro lado, `GESTIONLAB_INGEST_SECRET` es env

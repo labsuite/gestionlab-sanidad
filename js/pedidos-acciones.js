@@ -502,6 +502,7 @@ async function guardarRecepcionMasiva() {
       } else {
         showToast(`Albarán registrado: ${procesadas} línea(s)`, 'success');
       }
+      await _archivarSiTerminado(pedidoId);
       renderMaterial(); renderSolicitudes(); renderPedidos(); renderDashboard(); updateBadges();
       verDetallePedido(pedidoId);
     } catch(e) { showToast(e.message || 'Error registrando el albarán', 'error'); console.error(e); hideLoading(); return; }
@@ -697,6 +698,7 @@ async function _completarRecepcionLinea(lineaId, pedidoId, cantRec, obs, idUbica
     await loadAllData();
     showToast('Recepción registrada', 'success');
     closeModal('modal-recepcion-linea');
+    await _archivarSiTerminado(pedidoId);
     renderMaterial(); renderSolicitudes(); renderPedidos(); renderDashboard(); updateBadges();
     verDetallePedido(pedidoId);
   } catch(e) {
@@ -1080,24 +1082,57 @@ async function toggleDocPedido(pedidoId, campo, valor) {
   hideLoading();
 }
 
-// Enviar a Trebello o mandar la hoja a secretaría es el último paso del pedido,
-// esté en el estado que esté: en reparaciones y servicios el pedido se hace con
-// la factura ya en la mano y nunca se pasa por «Presupuesto aprobado» ni por la
-// recepción. Por eso se archiva directamente. Solo se pregunta si quedan líneas
-// de material sin recibir, porque archivado ya no se puede recibir el albarán y
-// ese material no entraría en el inventario.
-async function _darPedidoPorTerminado(pedidoId) {
+// Enviar a Trebello o mandar la hoja a secretaría deja el pedido TRAMITADO,
+// pero no terminado si queda algo por recibir (Paloma, 2026-12-09: se archivó
+// un pedido con todo sin recibir y ya no se podía registrar el albarán).
+// Con todo recibido (servicios: con la actuación cerrada), se archiva; si no,
+// se queda abierto y se archiva solo al recibir lo último
+// (_archivarSiTerminado). Si el pedido no había pasado por «Presupuesto
+// aprobado» (reparaciones hechas con la factura en la mano), pasa a ese estado
+// para que se pueda recibir.
+// manual = el botón «📦 Archivar pedido»: archiva aunque falte algo, avisando.
+function _lineasSinRecibir(pedidoId) {
+  return DATA.lineasPedido.filter(l => l.Pedido === pedidoId && l.Estado_Linea !== 'Recibido');
+}
+function _pedidoTramitado(p) {
+  return !!(p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id || p.Doc_Enviada_Jefatura === 'TRUE');
+}
+async function _darPedidoPorTerminado(pedidoId, manual) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   if (!p || p.Estado === 'Archivado') { verDetallePedido(pedidoId); return; }
-  // Solo cuenta el material: un servicio/equipo sin "realizado" no pierde stock.
-  const sinRecibir = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && (l.Tipo_Linea || 'Material') === 'Material' && l.Estado_Linea !== 'Recibido');
-  if (sinRecibir.length && !confirm(
-    `El pedido queda tramitado y se va a archivar.\n\n` +
-    `Ojo: hay ${sinRecibir.length} línea(s) sin recibir. Archivado ya no se puede registrar ` +
-    `el albarán, así que ese material no entrará en el inventario.\n\n` +
-    `¿Archivarlo igualmente? (Cancelar = se queda abierto para recibirlo)`
-  )) { verDetallePedido(pedidoId); return; }
-  return archivarPedido(pedidoId);
+  const sinRecibir = _lineasSinRecibir(pedidoId);
+  if (!sinRecibir.length) return archivarPedido(pedidoId);
+  if (manual) {
+    if (!confirm(
+      `Hay ${sinRecibir.length} línea(s) sin recibir. Archivado ya no se puede registrar ` +
+      `el albarán, así que ese material no entrará en el inventario.\n\n` +
+      `Normalmente no hace falta archivarlo a mano: se archiva solo al recibir lo último.\n\n` +
+      `¿Archivarlo igualmente? (Cancelar = se queda abierto para recibirlo)`
+    )) { verDetallePedido(pedidoId); return; }
+    return archivarPedido(pedidoId);
+  }
+  if (['Abierto', 'Presupuesto solicitado'].includes(p.Estado)) {
+    try {
+      const { pedido } = await callEdgeFunction('gestionar-pedido', { accion: 'actualizar_estado', id_pedido: pedidoId, estado: 'Presupuesto aprobado' });
+      if (pedido) Object.assign(p, _pedidoSbToObj(pedido)); else p.Estado = 'Presupuesto aprobado';
+    } catch (e) { console.error(e); }
+  }
+  showToast(`Pedido tramitado. Se queda abierto porque hay ${sinRecibir.length} línea(s) sin recibir: se archivará solo cuando recibas lo último.`, 'success', 7000);
+  verDetallePedido(pedidoId);
+  if (typeof renderPedidos === 'function') renderPedidos();
+}
+
+// Tras una recepción (o al cerrar la actuación de un servicio): si el pedido ya
+// estaba tramitado y no queda nada por recibir, se archiva solo.
+async function _archivarSiTerminado(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p || p.Estado === 'Archivado' || !_pedidoTramitado(p) || _lineasSinRecibir(pedidoId).length) return false;
+  try {
+    await callEdgeFunction('gestionar-pedido', { accion: 'archivar', id_pedido: pedidoId });
+    p.Estado = 'Archivado';
+    showToast('Recibido todo: el pedido ya estaba tramitado y se ha archivado (📦 Ver archivo en Pedidos)', 'success', 6000);
+    return true;
+  } catch (e) { showToast(e.message || 'No se pudo archivar el pedido', 'error'); return false; }
 }
 
 // Deposita el pedido (datos + facturas del proveedor) en el módulo Compras de
@@ -1637,6 +1672,8 @@ async function _refrescarIntervencion(idIntervencion) {
       const idx = DATA.pedidos.findIndex(x => x.ID_Pedido === p.id_pedido);
       if (idx !== -1) DATA.pedidos[idx] = _pedidoSbToObj(p);
     }
+    // Servicio realizado al cerrar la actuación: puede ser lo último que faltaba.
+    for (const id of pedidosIds) await _archivarSiTerminado(id);
   }
 }
 
