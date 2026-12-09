@@ -1282,7 +1282,7 @@ async function leerDocumentoConIA(idDocumento, pedidoId) {
   try {
     const { resultado, pedido } = await callEdgeFunction('leer-documento-proveedor', { id_documento: idDocumento });
     const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
-    if (doc) { doc.Datos_Extraidos = resultado; doc.Extraido_En = resultado.generado_en; }
+    if (doc) { doc.Datos_Extraidos = importeGlobalComoRenglon(resultado); doc.Extraido_En = resultado.generado_en; }
     // Número y fecha de factura detectados ya se guardaron directamente en
     // el pedido (sin paso manual) — solo falta reflejarlo en DATA local.
     if (pedido) {
@@ -1333,7 +1333,7 @@ async function _revextGuardarAsignacionesYRepintar() {
   if (asignaciones) {
     try {
       const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
-      doc.Datos_Extraidos = datos_extraidos;
+      doc.Datos_Extraidos = importeGlobalComoRenglon(datos_extraidos);
     } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); }
   }
   abrirModalRevisionExtraccion(idDocumento, pedidoId, true);
@@ -1893,7 +1893,7 @@ async function _revpresAsignar(n, idsLineas) {
     .concat((ids.length ? ids : ['__ninguna__']).map(id => ({ material: it.material, k, id_linea: id })));
   try {
     const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
-    doc.Datos_Extraidos = datos_extraidos;
+    doc.Datos_Extraidos = importeGlobalComoRenglon(datos_extraidos);
     _pintarRevisionPresupuesto();
   } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); _pintarRevisionPresupuesto(); }
 }

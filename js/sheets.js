@@ -354,6 +354,32 @@ function _pedidoSbToObj(p) {
   };
 }
 
+// Un presupuesto o factura con UN precio para varios artículos, sin desglose:
+// la IA a veces lo devolvía como «cargo_extra» (que es para portes, tasas…),
+// y de ahí acababa en el Gasto extra del pedido, contado dos veces (2026-12-09).
+// Es el precio de los artículos: pasa a ser un renglón más, «importe global»,
+// que en la revisión se asigna a varias líneas y se reparte entre ellas.
+// Se reconoce porque ningún artículo trae precio, o porque el concepto lo dice.
+// Idempotente: después ya no hay cargo_extra. leer-documento-proveedor hace lo
+// mismo en el servidor (esto cubre lo ya leído).
+function importeGlobalComoRenglon(datos) {
+  const ce = datos?.cargo_extra;
+  const items = Array.isArray(datos?.items) ? datos.items : [];
+  if (!ce || !(Number(ce.importe) > 0) || !items.length) return datos;
+  const sinPrecios = items.every(it => it.precio_unitario == null);
+  const loDice = /importe global|precio global|sin desglos|precio total|importe total/i.test(ce.concepto || '');
+  if (!sinPrecios && !loDice) return datos;
+  return {
+    ...datos,
+    items: [...items, {
+      material: !ce.concepto ? 'Importe global' : loDice ? ce.concepto : `Importe global: ${ce.concepto}`,
+      cantidad: 1, unidad: '', unidades_por_envase: null,
+      precio_unitario: Number(ce.importe), importe_global: true,
+    }],
+    cargo_extra: null,
+  };
+}
+
 function _documentoProveedorSbToObj(d) {
   return {
     ID_Documento: d.id_documento || '',
@@ -362,7 +388,7 @@ function _documentoProveedorSbToObj(d) {
     Path: d.path || '',
     Tamano_Bytes: d.tamano_bytes != null ? String(d.tamano_bytes) : '',
     Fecha_Subida: d.fecha_subida || '',
-    Datos_Extraidos: d.datos_extraidos || null,
+    Datos_Extraidos: importeGlobalComoRenglon(d.datos_extraidos || null),
     Extraido_En: d.extraido_en || '',
   };
 }
