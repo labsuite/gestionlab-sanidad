@@ -1354,6 +1354,10 @@ function verDetallePedido(pedidoId) {
         const conHojaFactura = (p.Hoja_Factura || []).length > 0;
         // Con factura leída, la hoja es la factura: sin elegir (2026-12-07).
         const facturaLeida = docsProv.some(d => (d.Datos_Extraidos?.items || []).length);
+        // Sin la factura del proveedor no hay hoja ni Trebello (2026-12-09): la
+        // hoja tiene que llevar lo que dice la factura. Lo ya tramitado antes
+        // de esta regla se sigue enseñando.
+        const sinFactura = !docsProv.length && !enTrebello && !hojaGenerada && !enviadaAMano;
         // Un presupuesto o una factura del proveedor. 📋 abre su revisión: la
         // del presupuesto (líneas, unidades, precios) o la de la factura.
         const filaDocProv = d => {
@@ -1410,6 +1414,7 @@ function verDetallePedido(pedidoId) {
           <span>🧾 La hoja de pedido tiene que llevar lo mismo que la factura. Revisa sus artículos y guárdalos antes de enviarla.</span>
           <button class="btn btn-primary" style="font-size:12px;padding:4px 12px" onclick="openModalHojaFactura('${p.ID_Pedido}')">Preparar la hoja con la factura →</button>
         </div>` : ''}
+        ${sinFactura ? `<div style="font-size:13px;padding:10px 12px;background:var(--bg);border:1px dashed var(--border);border-radius:var(--radius-sm);color:var(--text-soft)">📎 Sube primero la factura del proveedor (arriba, en «📎 Factura», o con el link para la casa comercial). Hasta entonces no se puede hacer la hoja de pedido ni enviarlo a Trebello.</div>` : `
         ${lineas.length && !facturaLeida ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">¿Qué artículos salen en la hoja?</div>
         <div class="toggle-source" style="max-width:460px;margin-bottom:${conHojaFactura ? '8px' : '14px'}">
           <button class="${conHojaFactura ? '' : 'active'}" onclick="elegirArticulosHoja('${p.ID_Pedido}','lineas')">Las líneas del pedido</button>
@@ -1445,7 +1450,7 @@ function verDetallePedido(pedidoId) {
               <span style="${p.Doc_Enviada_Jefatura==='TRUE'?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📬 Ya la he enviado a secretaría</span>
             </label>
             <div style="font-size:11px;color:var(--text-muted)">Al marcarla, el pedido se da por terminado y se archiva.</div>`}`)}
-        </div>
+        </div>`}
 
         ${p.Estado!=='Archivado' && (enTrebello || p.Doc_Enviada_Jefatura==='TRUE') ? `<div style="margin-top:14px"><button class="btn btn-secondary" onclick="_darPedidoPorTerminado('${p.ID_Pedido}')">📦 Archivar pedido</button></div>` : ''}
         ${p.Estado==='Archivado' ? `<div style="margin-top:18px;padding:10px 14px;border:1.5px dashed var(--danger,#dc2626);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
@@ -2131,10 +2136,13 @@ function _toggleRecmasSinInventario(lineaId) {
 // sin redondear (importeRenglon / precioSinRedondear, js/config.js).
 let _revPresupuestoActual = null;
 
-// Línea de cada renglón del presupuesto, en su orden. Manda la asignación a
-// mano (asignar_renglones; '__ninguna__' = sobra); si no, la de la IA
-// (linea_por_item); si no, una línea que se llame igual (la añadida con
-// «+ Añadir al pedido» lleva el texto del presupuesto).
+// Líneas de cada renglón del presupuesto, en su orden: una LISTA por renglón
+// (vacía = sobra). Un renglón puede ir con varias líneas (un kit que cubre dos
+// artículos) y una línea con varios renglones (2026-12-09). Manda la
+// asignación a mano (asignar_renglones: una entrada por línea, mismo material
+// y k; '__ninguna__' = sobra); si no, la de la IA (linea_por_item); si no, una
+// línea que se llame igual (la añadida con «+ Añadir al pedido» lleva el texto
+// del presupuesto).
 function _lineasDeRenglonesPresupuesto(r, pedidoId) {
   const items = r?.items || [];
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
@@ -2143,10 +2151,11 @@ function _lineasDeRenglonesPresupuesto(r, pedidoId) {
   const vistos = {};
   return items.map((it, n) => {
     const k = vistos[it.material] || 0; vistos[it.material] = k + 1;
-    const g = (r.asignaciones_manuales || []).find(a => a.material === it.material && a.k === k);
-    if (g) return existe(g.id_linea) ? g.id_linea : null;
-    if (porIA[n] && existe(porIA[n])) return porIA[n];
-    return lineas.find(l => l.Material === it.material)?.ID_Linea || null;
+    const gs = (r.asignaciones_manuales || []).filter(a => a.material === it.material && a.k === k);
+    if (gs.length) return [...new Set(gs.map(g => g.id_linea).filter(existe))];
+    if (porIA[n] && existe(porIA[n])) return [porIA[n]];
+    const l = lineas.find(x => x.Material === it.material);
+    return l ? [l.ID_Linea] : [];
   });
 }
 
@@ -2164,10 +2173,13 @@ function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
   const docs = [...facturasProveedorDe(idPedido), ...presupuestosProveedorDe(idPedido)].filter(d => (d.Datos_Extraidos?.items || []).length);
   for (const d of docs) {
     const r = d.Datos_Extraidos;
-    const lineaDe = esPresupuestoDoc(d) ? _lineasDeRenglonesPresupuesto(r, idPedido)
-      : (Array.isArray(r.linea_por_item) && r.linea_por_item.length === r.items.length ? r.linea_por_item : _lineasDeRenglones(r, idPedido));
-    const its = r.items.filter((_, n) => lineaDe[n] === idLinea);
-    if (!its.length) continue;
+    const lineasDe = esPresupuestoDoc(d) ? _lineasDeRenglonesPresupuesto(r, idPedido)
+      : (Array.isArray(r.linea_por_item) && r.linea_por_item.length === r.items.length ? r.linea_por_item : _lineasDeRenglones(r, idPedido)).map(id => id ? [id] : []);
+    const ns = r.items.map((_, n) => n).filter(n => lineasDe[n].includes(idLinea));
+    if (!ns.length) continue;
+    // Un renglón compartido con otras líneas (un kit) no dice cuántas traía esta.
+    if (ns.some(n => lineasDe[n].length > 1)) return null;
+    const its = ns.map(n => r.items[n]);
     const U = its.map(it => Number(it.unidades_por_envase)).find(u => u > 1);
     if (!U || its.some(it => it.cantidad == null)) return null;
     const Q = its.reduce((s, it) => s + Number(it.cantidad), 0);
@@ -2259,20 +2271,30 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
   const lineaDe = _lineasDeRenglonesPresupuesto(r, pedidoId);
   const mismas = _revPresupuestoActual?.mismas || new Set();
   const norm = s => String(s || '').normalize('NFC').trim().toLowerCase();
+  // Grupos: las líneas del mismo material, y además las que comparten un
+  // renglón (un kit que cubre dos artículos, 2026-12-09). Unión de conjuntos.
+  const lineasPed = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
+  const matDe = l => l.ID_Material || 'n:' + norm(l.Material);
+  const padre = {};
+  const raiz = x => { while (padre[x] !== x) x = padre[x] = padre[padre[x]]; return x; };
+  const unir = (a, b) => { padre[raiz(a)] = raiz(b); };
+  lineasPed.forEach(l => { padre[l.ID_Linea] = l.ID_Linea; });
+  const primeraDe = {};
+  lineasPed.forEach(l => { const m = matDe(l); if (primeraDe[m]) unir(l.ID_Linea, primeraDe[m]); else primeraDe[m] = l.ID_Linea; });
+  lineaDe.forEach(ids => ids.slice(1).forEach(id => unir(id, ids[0])));
   const grupos = new Map();
-  DATA.lineasPedido.filter(l => l.Pedido === pedidoId).forEach(l => {
-    const k = l.ID_Material || 'n:' + norm(l.Material);
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(l);
-  });
+  lineasPed.forEach(l => { const k = raiz(l.ID_Linea); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); });
   const casi = (a, b) => Math.abs(a - b) < 0.01;
-  const filas = [...grupos.entries()].map(([clave, ls]) => {
+  const filas = [...grupos.values()].map(ls => {
+    const mats = [...new Set(ls.map(matDe))].sort();
+    const clave = mats.join('|');
     const ids = new Set(ls.map(l => l.ID_Linea));
-    const ns = lineaDe.map((id, n) => ids.has(id) ? n : -1).filter(n => n !== -1);
+    const ns = lineaDe.map((lsIds, n) => lsIds.some(id => ids.has(id)) ? n : -1).filter(n => n !== -1);
     const C = ls.reduce((s, l) => s + (parseFloat(l.Cantidad_Pedida) || 0), 0);
     const f = { clave, ls, ns, C, estado: 'falta', Q: null, U: null, T: null, precio: null, val: null, ref: null, confirmada: false };
     if (!ns.length) return f;
     const its = ns.map(n => items[n]);
+    if (mats.length > 1) return _repartoRevisionPresupuesto(f, its, p);
     f.Q = its.every(it => it.cantidad != null) ? its.reduce((s, it) => s + Number(it.cantidad), 0) : null;
     f.U = its.map(it => Number(it.unidades_por_envase)).find(u => u > 1) || null;
     f.T = its.every(it => it.cantidad != null && it.precio_unitario != null)
@@ -2306,9 +2328,45 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
   return { items, lineaDe, filas, avisoUnidades: f => !f.confirmada && ['sueltas', 'distinta', 'sin-cantidad'].includes(f.estado) };
 }
 
+// Un grupo con líneas de materiales distintos que comparten renglones (un kit
+// que cubre dos artículos, o un renglón que es de dos líneas): las cantidades
+// no se pueden comparar y el importe hay que repartirlo entre las líneas.
+// Cada línea lleva su precio: el escrito por Paloma; si no, lo que queda del
+// importe, repartido como el último precio pagado de cada una (si todas lo
+// tienen), o entero a la única que falte. Se compara línea a línea con su
+// último precio.
+function _repartoRevisionPresupuesto(f, its, p) {
+  f.estado = 'reparto';
+  f.T = its.every(it => it.cantidad != null && it.precio_unitario != null)
+    ? its.reduce((s, it) => s + importeRenglon(it.precio_unitario, it.cantidad), 0) : null;
+  const escritos = _revPresupuestoActual?.preciosLinea || {};
+  f.porLinea = f.ls.map(l => {
+    const C = parseFloat(l.Cantidad_Pedida) || 0;
+    const ref = _referenciaPrecioLinea(l, p?.Proveedor, p?.ID_Pedido);
+    const escrito = escritos[l.ID_Linea] > 0 ? escritos[l.ID_Linea] : null;
+    return { l, C, ref, precio: escrito, escrito: escrito != null, auto: false };
+  });
+  const faltan = f.porLinea.filter(x => x.precio == null && x.C > 0);
+  if (f.T != null && faltan.length) {
+    const resto = f.T - f.porLinea.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+    if (resto > 0) {
+      if (faltan.length === 1) { faltan[0].precio = precioSinRedondear(resto / faltan[0].C); faltan[0].auto = 'resto'; }
+      else if (faltan.every(x => x.ref?.ref?.precio > 0)) {
+        const peso = faltan.reduce((s, x) => s + x.ref.ref.precio * x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto * (x.ref.ref.precio * x.C / peso) / x.C); x.auto = 'historico'; });
+      }
+    }
+  }
+  f.porLinea.forEach(x => { x.val = x.precio != null && x.ref?.ref ? _valoracionPrecio(x.precio, x.ref.ref) : null; });
+  f.suma = f.porLinea.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+  f.cuadra = f.porLinea.every(x => x.precio != null);
+  f.descuadre = f.cuadra && f.T != null && Math.abs(f.suma - f.T) >= 0.02 ? f.suma - f.T : 0;
+  return f;
+}
+
 function abrirModalRevisionPresupuesto(idDocumento, pedidoId) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
-  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set(), precios: {}, envases: {} };
+  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set(), precios: {}, preciosLinea: {}, envases: {} };
   openModal('modal-revision-presupuesto');
   _cargarVisorFactura(doc, 'revpres-visor', 'revpres-abrir-movil');
   _pintarRevisionPresupuesto();
@@ -2323,12 +2381,13 @@ function _pintarRevisionPresupuesto() {
   if (!r || !p) { cont.innerHTML = `<div class="empty-state" style="padding:24px">Todavía no se ha leído este presupuesto${iaActivada() ? ': pulsa 🤖 en la ficha del pedido' : ''}.</div>`; return; }
   const { items, lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
-  const sobran = items.map((it, n) => lineaDe[n] ? -1 : n).filter(n => n !== -1);
+  const sobran = items.map((it, n) => lineaDe[n].length ? -1 : n).filter(n => n !== -1);
   const cuenta = c => filas.filter(c).length;
   const nFaltan = cuenta(f => f.estado === 'falta');
   const nUnidades = cuenta(avisoUnidades);
-  const nCaro = cuenta(f => ['muy-caro', 'caro'].includes(f.val?.nivel));
-  const nBarato = cuenta(f => ['ganga', 'barato'].includes(f.val?.nivel));
+  const nivelesDe = f => f.porLinea ? f.porLinea.map(x => x.val?.nivel) : [f.val?.nivel];
+  const nCaro = cuenta(f => nivelesDe(f).some(n => ['muy-caro', 'caro'].includes(n)));
+  const nBarato = cuenta(f => nivelesDe(f).some(n => ['ganga', 'barato'].includes(n)));
   const totalPres = items.reduce((s, it) => s + (it.cantidad != null && it.precio_unitario != null ? importeRenglon(it.precio_unitario, it.cantidad) : 0), 0) + (Number(r.cargo_extra?.importe) || 0);
   const esc = _escAttr;
   const chip = (txt, color, bg) => `<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:500;color:${color};background:${bg};margin:0 6px 6px 0">${txt}</span>`;
@@ -2342,13 +2401,39 @@ function _pintarRevisionPresupuesto() {
   // Los botones nombran el grupo por su posición, no por su clave (un
   // apóstrofo en el nombre del material rompería el onclick).
   _revPresupuestoActual.claves = filas.map(f => f.clave);
+  const renglonesDe = f => f.ns.map(n => { const it = items[n]; return `<div style="font-size:12px;color:var(--text-muted)">📑 ${n + 1}. ${esc(it.material)} · ${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}${lineaDe[n].length > 1 ? ` <em>(con ${lineaDe[n].length} líneas)</em>` : ''}</div>`; }).join('');
+  // Líneas de materiales distintos que comparten renglones: un precio por línea.
+  const filaReparto = (f, i) => {
+    const aviso = (color, html) => `<div style="font-size:12px;color:${color};margin-top:3px">${html}</div>`;
+    const lineasHtml = f.porLinea.map(x => {
+      const u = _unidadLineaPedido(x.l) || 'ud';
+      const ref = x.ref?.ref;
+      const v = x.val ? aviso(x.val.color, `${x.val.icono} ${x.val.texto}: ${fmtPrecioUnit(ref.precio)} €${x.ref.mismaCasa ? '' : ` en ${esc(ref.proveedor || 'otra casa')}`} (${formatDate(ref.fecha) || ref.fecha}).${x.val.fin || ''}`) : '';
+      const nota = x.escrito ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : '';
+      return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)">
+        <div><div style="font-weight:500;font-size:13px">${esc(x.l.Material)}</div><div style="font-size:12px;color:var(--text-muted)">pides ${x.C} ${esc(u)}${x.l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(x.l.Precio_Unitario)} €` : ''}</div>${v}</div>
+        <div style="text-align:right;white-space:nowrap"><input type="number" class="revpres-precio" data-id="${x.l.ID_Linea}" min="0" step="any" value="${x.precio ?? ''}" placeholder="¿precio?" style="width:90px;text-align:right;${x.precio == null ? 'border-color:#f59e0b' : ''}" onchange="_revpresPrecioLinea('${x.l.ID_Linea}', this.value)"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${nota}</div></div>
+      </div>`;
+    }).join('');
+    let estado;
+    if (f.T == null) estado = aviso('#92400e', '⚠ Al presupuesto le falta la cantidad o el precio de algún renglón: escribe el precio de cada línea.');
+    else if (!f.cuadra) estado = aviso('#92400e', `⚠ Estas líneas van juntas en el presupuesto: ${f.T.toFixed(2)} € en total. Reparte el importe escribiendo el precio de cada línea (si dejas una sola sin precio, se le pone lo que queda).`);
+    else if (f.descuadre) estado = aviso('#92400e', `⚠ Con estos precios suman ${f.suma.toFixed(2)} € y el presupuesto dice ${f.T.toFixed(2)} € (${f.descuadre > 0 ? '+' : '−'}${Math.abs(f.descuadre).toFixed(2)} €).`);
+    else estado = aviso('var(--success)', `✓ Las ${f.ls.length} líneas suman ${f.T.toFixed(2)} €, lo mismo que el presupuesto.`);
+    return `<tr class="revpres-fila" style="border-bottom:1px solid var(--border)">
+      <td colspan="2" style="padding:8px 6px;vertical-align:top">
+        <div style="font-weight:500;font-size:13px">🔗 ${f.ls.length} líneas que van juntas en el presupuesto</div>
+        ${renglonesDe(f)}${estado}${lineasHtml}</td>
+    </tr>`;
+  };
   const filaGrupo = (f, i) => {
+    if (f.estado === 'reparto') return filaReparto(f, i);
     const l = f.ls[0], u = _unidadLineaPedido(l) || 'ud';
     const una = f.ls.length === 1;
     const pendiente = f.ls.every(x => x.Estado_Linea === 'Pendiente');
     const nombre = una ? esc(l.Material) : `${esc(l.Material)} <span style="font-weight:400;color:var(--text-muted)">(${f.ls.length} líneas)</span>`;
     const pides = una ? `${f.C} ${esc(u)}` : `${f.ls.map(x => x.Cantidad_Pedida).join(' + ')} = ${f.C} ${esc(u)}`;
-    const renglones = f.ns.map(n => { const it = items[n]; return `<div style="font-size:12px;color:var(--text-muted)">📑 ${n + 1}. ${esc(it.material)} · ${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}</div>`; }).join('');
+    const renglones = renglonesDe(f);
     const esLoMismo = (txt) => `<button ${btn} onclick="_revpresEsLoMismo(${i})">${txt}</button>`;
     let unidades = '';
     const aviso = (color, html) => `<div style="font-size:12px;color:${color};margin-top:3px">${html}</div>`;
@@ -2394,13 +2479,21 @@ function _pintarRevisionPresupuesto() {
     </tr>`;
   };
 
-  const opciones = sel => `<option value="__ninguna__"${!sel ? ' selected' : ''}>— Sobra: no es de ninguna línea —</option>` + lineas.map(l => `<option value="${l.ID_Linea}"${sel === l.ID_Linea ? ' selected' : ''}>${esc(String(l.Material || '').slice(0, 60))} · ${esc(l.Cantidad_Pedida)}</option>`).join('');
-  const filaRenglon = (it, n) => `<tr style="border-bottom:1px solid var(--border);${lineaDe[n] ? '' : 'background:#fef2f2'}">
+  // Cada renglón con sus líneas (una o varias, ✕ para quitarla) y un
+  // desplegable para añadirle otra. Sin ninguna: sobra.
+  const nombreLinea = l => `${esc(String(l.Material || '').slice(0, 60))} · ${esc(l.Cantidad_Pedida)}`;
+  const filaRenglon = (it, n) => {
+    const asignadas = lineaDe[n].map(id => lineas.find(l => l.ID_Linea === id)).filter(Boolean);
+    const chips = asignadas.map(l => `<span style="display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 8px;margin:0 4px 4px 0;border-radius:10px;background:var(--accent-light);font-size:12px">${nombreLinea(l)}<button class="icon-btn" style="font-size:11px;padding:0 4px" title="Quitar esta línea del renglón" onclick="_revpresQuitarLineaRenglon(${n}, '${l.ID_Linea}')">✕</button></span>`).join('');
+    const libres = lineas.filter(l => !lineaDe[n].includes(l.ID_Linea));
+    const selector = libres.length ? `<select style="font-size:12px;max-width:230px" onchange="if (this.value) _revpresAnadirLineaRenglon(${n}, this.value)"><option value="">${asignadas.length ? '+ Otra línea con este renglón…' : '— Sobra: no es de ninguna línea —'}</option>${libres.map(l => `<option value="${l.ID_Linea}">${nombreLinea(l)}</option>`).join('')}</select>` : '';
+    return `<tr style="border-bottom:1px solid var(--border);${asignadas.length ? '' : 'background:#fef2f2'}">
       <td style="padding:6px;vertical-align:top;font-size:12px;color:var(--text-muted)">${n + 1}</td>
       <td style="padding:6px;vertical-align:top;font-size:12px">${esc(it.material)}<div style="color:var(--text-muted)">${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}</div></td>
-      <td style="padding:6px;vertical-align:top"><select style="font-size:12px;max-width:230px" onchange="_revpresAsignar(${n}, this.value)">${opciones(lineaDe[n])}</select>
-        ${lineaDe[n] ? '' : `<div><button ${btn} onclick="_revpresAnadirLinea(${n})">+ Añadir al pedido</button></div>`}</td>
+      <td style="padding:6px;vertical-align:top">${chips ? `<div>${chips}</div>` : ''}${selector}
+        ${asignadas.length ? '' : `<div><button ${btn} onclick="_revpresAnadirLinea(${n})">+ Añadir al pedido</button></div>`}</td>
     </tr>`;
+  };
 
   cont.innerHTML = resumen + `
     <table style="width:100%;border-collapse:collapse">
@@ -2408,7 +2501,7 @@ function _pintarRevisionPresupuesto() {
       <tbody>${filas.map(filaGrupo).join('')}</tbody>
     </table>
     <div style="font-weight:600;font-size:13px;margin:18px 0 6px">Renglones del presupuesto</div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Cada renglón y la línea con la que va. Si la IA se ha equivocado, cámbialo aquí: se guarda al momento.</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Cada renglón y las líneas con las que va. Un renglón puede ir con varias líneas (un kit que trae dos artículos del pedido) y una línea con varios renglones. Si la IA se ha equivocado, cámbialo aquí: se guarda al momento.</div>
     <table style="width:100%;border-collapse:collapse"><tbody>${items.map(filaRenglon).join('')}</tbody></table>`;
 }
 

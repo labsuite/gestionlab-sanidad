@@ -1120,9 +1120,21 @@ function _faltaHojaDeFactura(pedidoId) {
   return true;
 }
 
+// Sin la factura del proveedor subida no se hace la hoja ni se envía a
+// Trebello (2026-12-09). Lo que ya se tramitó antes de la regla, sigue.
+function _faltaFacturaSubida(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p) return true;
+  if (facturasProveedorDe(pedidoId).length) return false;
+  if (p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id || p.Doc_Hoja_Generada === 'TRUE' || p.Doc_Enviada_Jefatura === 'TRUE') return false;
+  showToast('Sube primero la factura del proveedor: sin ella no se hace la hoja de pedido ni se envía a Trebello.', 'info');
+  return true;
+}
+
 async function enviarPedidoATrebello(pedidoId) {
   const idx = DATA.pedidos.findIndex(p => p.ID_Pedido === pedidoId);
   if (idx === -1) return;
+  if (_faltaFacturaSubida(pedidoId)) return;
   if (_faltaHojaDeFactura(pedidoId)) return;
   const p = DATA.pedidos[idx];
 
@@ -1740,22 +1752,38 @@ async function subirDocumentoProveedor(pedidoId, tipo, file) {
 
 // ── Revisión del presupuesto: acciones (la pantalla, en pedidos-render.js) ──
 
-// Renglón n del presupuesto → línea (o '__ninguna__': sobra). Se guarda al
-// momento con las demás asignaciones a mano del documento.
-async function _revpresAsignar(n, idLinea) {
+// Renglón n del presupuesto → sus líneas (una o varias; ninguna = sobra, que
+// se guarda como '__ninguna__'). Una entrada por línea, con el mismo material
+// y k: así el servidor no cambia y la revisión de la factura, que lee una
+// sola, sigue igual (2026-12-09). Se guarda al momento con las demás
+// asignaciones a mano del documento.
+async function _revpresAsignar(n, idsLineas) {
   const { idDocumento, pedidoId } = _revPresupuestoActual || {};
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   const r = doc?.Datos_Extraidos;
   const it = r?.items?.[n];
   if (!it) return;
   const k = r.items.slice(0, n).filter(x => x.material === it.material).length;
+  const ids = [...new Set((idsLineas || []).filter(Boolean))];
   const asignaciones = (r.asignaciones_manuales || []).filter(a => !(a.material === it.material && a.k === k))
-    .concat({ material: it.material, k, id_linea: idLinea || '__ninguna__' });
+    .concat((ids.length ? ids : ['__ninguna__']).map(id => ({ material: it.material, k, id_linea: id })));
   try {
     const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
     doc.Datos_Extraidos = datos_extraidos;
     _pintarRevisionPresupuesto();
   } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); _pintarRevisionPresupuesto(); }
+}
+
+function _revpresLineasDelRenglon(n) {
+  const { idDocumento, pedidoId } = _revPresupuestoActual || {};
+  const r = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento)?.Datos_Extraidos;
+  return r ? (_lineasDeRenglonesPresupuesto(r, pedidoId)[n] || []) : [];
+}
+function _revpresAnadirLineaRenglon(n, idLinea) {
+  _revpresAsignar(n, [..._revpresLineasDelRenglon(n), idLinea]);
+}
+function _revpresQuitarLineaRenglon(n, idLinea) {
+  _revpresAsignar(n, _revpresLineasDelRenglon(n).filter(id => id !== idLinea));
 }
 
 // Cambia la cantidad de la línea a la del presupuesto, y su unidad a la del
@@ -1804,6 +1832,14 @@ function _revpresPrecio(i, valor) {
   if (clave == null) return;
   const v = parseFloat(valor);
   if (v > 0) _revPresupuestoActual.precios[clave] = v; else delete _revPresupuestoActual.precios[clave];
+  _pintarRevisionPresupuesto();
+}
+// Precio de una línea en un grupo de líneas que comparten renglones (el
+// importe se reparte entre ellas). Vale para esta revisión.
+function _revpresPrecioLinea(idLinea, valor) {
+  if (!_revPresupuestoActual) return;
+  const v = parseFloat(valor);
+  if (v > 0) _revPresupuestoActual.preciosLinea[idLinea] = v; else delete _revPresupuestoActual.preciosLinea[idLinea];
   _pintarRevisionPresupuesto();
 }
 async function _revpresEnvase(i, cual, valor) {
@@ -1856,21 +1892,27 @@ async function aprobarPresupuesto() {
   if (!p || !doc?.Datos_Extraidos) return;
   // TODOS los precios pasan a sus líneas y al histórico (Paloma, 2026-12-07).
   // Una fila por grupo de líneas del mismo material: el precio va a todas.
+  // En un grupo de líneas que comparten renglones, cada una lleva el suyo (data-id).
   const lineasBody = [];
   document.querySelectorAll('#revpres-contenido .revpres-fila').forEach(tr => {
-    const precio = parseFloat(tr.querySelector('.revpres-precio')?.value);
     // Y cuánto trae cada envase según el presupuesto revisado: a su compra.
     const envase = parseFloat(tr.dataset.envase);
-    if (precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
-      .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio, ...(envase > 0 ? { unidades_por_envase: envase } : {}) }));
+    tr.querySelectorAll('.revpres-precio').forEach(inp => {
+      const precio = parseFloat(inp.value);
+      if (!(precio > 0)) return;
+      const ids = inp.dataset.id ? [inp.dataset.id] : String(tr.dataset.ids || '').split(',').filter(Boolean);
+      ids.forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio, ...(!inp.dataset.id && envase > 0 ? { unidades_por_envase: envase } : {}) }));
+    });
   });
   const r = doc.Datos_Extraidos;
   const { lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
   const avisos = [];
   const nFaltan = filas.filter(f => f.estado === 'falta').length;
   const nUnid = filas.filter(avisoUnidades).length;
-  const nSobran = lineaDe.filter(x => !x).length;
-  const nCaro = filas.filter(f => f.val?.nivel === 'muy-caro').length;
+  const nSobran = lineaDe.filter(x => !x.length).length;
+  const nCaro = filas.filter(f => (f.porLinea ? f.porLinea.map(x => x.val?.nivel) : [f.val?.nivel]).includes('muy-caro')).length;
+  const nDescuadre = filas.filter(f => f.descuadre).length;
+  if (nDescuadre) avisos.push(`${nDescuadre} grupo(s) de líneas juntas cuyos precios no suman lo que dice el presupuesto`);
   if (nFaltan) avisos.push(`${nFaltan} artículo(s) del pedido no están en el presupuesto`);
   if (nSobran) avisos.push(`${nSobran} renglón(es) del presupuesto no son de ninguna línea`);
   const sinPrecio = [...document.querySelectorAll('#revpres-contenido .revpres-precio')].filter(inp => !(parseFloat(inp.value) > 0)).length;

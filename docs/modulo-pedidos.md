@@ -369,6 +369,13 @@ hoja firmada: **la hoja oficial en PDF la produce y la firma Trebello.** "📄 G
 borrador de trabajo interno.
 
 ### Flujo
+⚠ **Sin factura subida no hay hoja ni Trebello** (2026-12-09): mientras el pedido no tenga ninguna
+factura del proveedor (`facturasProveedorDe`), el bloque «2 · Hoja de pedido» solo enseña un aviso
+(«Sube primero la factura…») en vez de las tarjetas «📤 Por Trebello» y «📄 Hoja a mano», y
+`enviarPedidoATrebello` / `abrirGeneradorHoja` se paran con `_faltaFacturaSubida`. Lo tramitado
+antes de la regla (ya en Trebello, hoja generada o enviada a mano) se sigue enseñando. Es solo en
+pantalla: `enviar-a-trebello` sigue exigiendo solo el nº de factura y los precios.
+
 1. Pedido normal en GestionLab: líneas → factura del proveedor → IA → precios.
 2. **📤 Enviar a Trebello** (tarjeta «📤 Por Trebello» del bloque "2 · Hoja de pedido" de `verDetallePedido`).
 3. `enviarPedidoATrebello` (`js/pedidos-acciones.js`) → Edge Function `enviar-a-trebello`.
@@ -632,8 +639,20 @@ tipo o como genérico, manda la extensión.
 - **Revisión** (`abrirModalRevisionPresupuesto`, pantalla partida como la de la factura): una fila
   por **grupo de líneas del mismo material** (guantes de una talla en dos líneas, 15 + 5, frente a
   un renglón de 20: se compara la suma; `_gruposRevisionPresupuesto`).
+  - **Varios con varios** (2026-12-09): un renglón puede ir con **varias líneas** (un kit que trae
+    dos artículos del pedido) y una línea con **varios renglones**. Abajo, cada renglón enseña sus
+    líneas como etiquetas (✕ para quitar una) y un desplegable «+ Otra línea con este renglón…»;
+    sin ninguna, sobra. Se guarda con `asignar_renglones` como **una entrada por línea** con el
+    mismo `material` y `k` (sin tocar el servidor; la revisión de la factura lee la primera).
+    `_lineasDeRenglonesPresupuesto` devuelve una **lista** de líneas por renglón (vacía = sobra).
+    Los grupos se forman por unión: mismo material **o** renglón compartido. Si el grupo junta
+    materiales distintos (`estado: 'reparto'`, `_repartoRevisionPresupuesto`), las cantidades no
+    se comparan: el importe de sus renglones se reparte y **cada línea lleva su precio**
+    (`.revpres-precio` con `data-id`). Lo escrito manda (`preciosLinea`); lo que queda va entero a
+    la única línea sin precio, o se reparte como el último precio pagado de cada una si todas lo
+    tienen. Si los precios no suman el presupuesto (±0,02 €), se avisa, también al aprobar.
   - **Ni más ni menos:** «❌ No está en el presupuesto» y renglones que sobran. Abajo, cada renglón
-    con su línea en un desplegable: corregir a la IA se guarda al momento (`asignar_renglones`;
+    con sus líneas: corregir a la IA se guarda al momento (`asignar_renglones`;
     `__ninguna__` = sobra). Un renglón que no es de ninguna línea: «+ Añadir al pedido» (la línea
     nueva se llama como el renglón y la revisión la empareja sola).
   - **Unidades:** `igual`, `sueltas` (pides 1000 bolsas y ofrecen 1 caja de 1000: «Contar
