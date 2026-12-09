@@ -1536,7 +1536,7 @@ function _costeTotalPedidoHtml(p) {
   if (fact != null) {
     if (descuadre) {
       aviso = `<div style="font-size:12px;font-weight:400;color:#92400e;margin-top:3px">⚠ La factura suma ${fact.toFixed(2)} € sin IVA (${(fact * 1.21).toFixed(2)} € con IVA)${doble
-        ? `: las líneas ya suman eso y el gasto extra (${gasto.toFixed(2)} €) lo cuenta otra vez. Quítalo con ✏️ en «Gasto extra».`
+        ? `: las líneas ya suman eso y el gasto extra (${gasto.toFixed(2)} €) lo cuenta otra vez. <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin-left:4px" onclick="_quitarGastoExtra('${p.ID_Pedido}', true)">Quitar el gasto extra</button>`
         : ` y aquí salen ${coste.toFixed(2)} € (líneas ${lineas.toFixed(2)} €${gasto ? ` + gasto extra ${gasto.toFixed(2)} €` : ''}).`}</div>`;
     }
   }

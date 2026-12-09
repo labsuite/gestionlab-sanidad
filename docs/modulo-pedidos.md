@@ -298,6 +298,11 @@ renglón puesto como gasto extra y, además, repartido entre las líneas: coste 
 «Coste total» lo avisa (`_costeTotalPedidoHtml` / `_cuadreCostePedido`), y también si no cuadra con
 la factura por otro motivo; generar la hoja y enviar a Trebello se paran (`_gastoExtraRepetido`),
 porque el gasto extra viaja como un artículo más.
+La app nunca escribe el gasto extra sola: solo ✏️ «Gasto extra» y «Precargar en Gasto extra» (cargo
+extra que la IA lee en la factura). Para que no se repita: al guardar un gasto extra cuando las líneas
+ya suman la factura se pide confirmación; tras guardar precios (revisión de la factura, 💶 Precios) se
+ofrece quitarlo (`_ofrecerQuitarGastoExtraRepetido`); y en la ficha hay «Quitar el gasto extra»
+(`_quitarGastoExtra`).
 - `pedidos.gasto_extra_concepto` / `gasto_extra_importe` — tasas puntuales (transporte con hielo, impuestos raros...) que **no** deben ser una línea normal (obligaría a "recibirla" y crearía un ítem falso en el inventario).
 - Un solo gasto por pedido; si hay varios conceptos, se combinan en un único texto+importe.
 - `openModalGastoExtra` / `guardarGastoExtraPedido` en `js/pedidos-acciones.js`; botón ✏️ junto a "Gasto extra" en `verDetallePedido`.

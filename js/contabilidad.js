@@ -105,6 +105,8 @@ async function guardarPrecios() {
     }
     renderContabilidad();
     renderMaterial(); // actualizar columna precio medio
+    hideLoading();
+    await _ofrecerQuitarGastoExtraRepetido(pedidoId);
   } catch(e) {
     showToast('Error guardando precios', 'error');
     console.error(e);

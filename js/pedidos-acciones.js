@@ -1171,7 +1171,7 @@ function _gastoExtraRepetido(pedidoId) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   const c = p && _cuadreCostePedido(p);
   if (!c?.doble) return false;
-  showToast(`El gasto extra (${c.gasto.toFixed(2)} €) repite lo que ya suman las líneas: la hoja saldría con el doble. Quítalo con ✏️ en «Gasto extra» y vuelve a pulsar el botón.`, 'error', 8000);
+  showToast(`El gasto extra (${c.gasto.toFixed(2)} €) repite lo que ya suman las líneas: la hoja saldría con el doble. Quítalo con «Quitar el gasto extra», bajo el coste total, y vuelve a pulsar el botón.`, 'error', 8000);
   return true;
 }
 
@@ -1408,6 +1408,31 @@ function _recogerRevisionExtraccion() {
   return { lineasBody, conceptos, asignaciones, asignacionesTocadas };
 }
 
+// El gasto extra repite el importe que ya llevan las líneas (lo cuenta dos
+// veces): pasa si se apuntó como gasto extra el importe global de una factura
+// sin desglose y después se repartió entre las líneas (2026-12-09). Tras
+// guardar precios se ofrece quitarlo; en la ficha hay un botón para lo mismo.
+async function _ofrecerQuitarGastoExtraRepetido(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const c = p && _cuadreCostePedido(p);
+  if (!c?.doble) return;
+  if (!confirm(`Las líneas ya suman lo que cobra la factura (${c.fact.toFixed(2)} € sin IVA), y el gasto extra «${p.Gasto_Extra_Concepto || 'Gasto extra'}» (${c.gasto.toFixed(2)} €) lo cuenta otra vez: el pedido saldría por el doble.\n\n¿Quitar el gasto extra?`)) return;
+  await _quitarGastoExtra(pedidoId);
+}
+async function _quitarGastoExtra(pedidoId, preguntar) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p) return;
+  if (preguntar && !confirm(`¿Quitar el gasto extra «${p.Gasto_Extra_Concepto || 'Gasto extra'}» (${(parseFloat(p.Gasto_Extra_Importe) || 0).toFixed(2)} €)?`)) return;
+  showLoading('Quitando el gasto extra...');
+  try {
+    await callEdgeFunction('gestionar-pedido', { accion: 'actualizar_campos', id_pedido: pedidoId, campos: { gasto_extra_concepto: '', gasto_extra_importe: '' } });
+    p.Gasto_Extra_Concepto = ''; p.Gasto_Extra_Importe = '';
+    showToast('Gasto extra quitado', 'success');
+    if (document.getElementById('page-pedido-detalle')?.classList.contains('active')) verDetallePedido(pedidoId);
+  } catch (e) { showToast(e.message || 'No se pudo quitar el gasto extra', 'error'); }
+  hideLoading();
+}
+
 // Precios marcados que todavía no están en su línea (los ya guardados no cuentan).
 function _preciosSinGuardarRevision() {
   return _recogerRevisionExtraccion().lineasBody.filter(l => {
@@ -1444,6 +1469,8 @@ async function aplicarPreciosExtraccion() {
     closeModal('modal-revision-extraccion');
     verDetallePedido(pedidoId);
     renderContabilidad(); renderMaterial();
+    hideLoading();
+    await _ofrecerQuitarGastoExtraRepetido(pedidoId);
   } catch (e) { showToast('Error guardando precios: ' + e.message, 'error'); console.error(e); }
   hideLoading();
 }
@@ -1512,6 +1539,14 @@ async function guardarGastoExtraPedido() {
   if (idx === -1) return;
   const importe = parseFloat(v('gasto-extra-importe')) || 0;
   const concepto = importe > 0 ? (v('gasto-extra-concepto').trim() || 'Gasto extra') : '';
+  // Si las líneas ya suman lo que cobra la factura, un gasto extra se contaría
+  // dos veces (2026-12-09). Los portes que la factura cobra aparte no: entonces
+  // las líneas no llegan al total de la factura.
+  const c = _cuadreCostePedido({ ...DATA.pedidos[idx], Gasto_Extra_Importe: '' });
+  if (importe > 0 && c.fact != null && Math.abs(c.lineas - c.fact) < 0.05 && !confirm(
+    `Las líneas del pedido ya suman lo que cobra la factura (${c.fact.toFixed(2)} € sin IVA).\n\n` +
+    `Con este gasto extra de ${importe.toFixed(2)} € el pedido contaría ${(c.fact + importe).toFixed(2)} €, y la hoja saldría con eso.\n\n` +
+    `¿Guardarlo igualmente?`)) return;
   showLoading('Guardando...');
   try {
     await callEdgeFunction('gestionar-pedido', {
