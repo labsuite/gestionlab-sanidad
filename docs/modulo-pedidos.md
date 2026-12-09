@@ -68,6 +68,26 @@ Expresarla de otra manera o añadir la referencia. Mismo formato de lista; un so
 - **Botón 🧾 de la línea** (discreto si está vacío; Admin/Gestor, cualquier estado de la línea) → `modal-concepto-factura` en modo `linea`. Servidor: `gestionar-linea-pedido` acción `concepto_factura`.
 - En la revisión de la factura, las **líneas emparejadas** muestran la casilla «🧾 En la hoja, como en la factura» con el texto editable, **desmarcada** por defecto (casi todas las líneas reales llevan referencia/envase). Se guarda con «💾 Guardar precios marcados».
 
+### Factura: renglones de varias líneas (2026-12-09)
+Como en el presupuesto, un renglón de la factura puede ser de **varias líneas** (un kit que trae dos
+artículos del pedido) y una línea puede llevar **varios renglones**. En la revisión
+(`abrirModalRevisionExtraccion`), cada renglón tiene «+ Este renglón también es de otra línea…»
+y sus demás líneas salen como etiquetas (✕ para quitar). Se guarda **al momento** con
+`asignar_renglones` (las asignaciones de los desplegables de la pantalla, también) y la revisión se
+repinta conservando lo escrito (`_fotoRevisionExtraccion` / `_restaurarRevisionExtraccion`).
+- Guardado: una entrada más por línea con el mismo `material` y `k`, detrás de la principal
+  (`_revExtraccionActual.otras`). `_lineasDeRenglones` sigue devolviendo solo la principal (la usan
+  el editor de la hoja y el resto); `_lineasDeRenglonesFactura` devuelve todas.
+- Las líneas unidas por renglones compartidos forman un grupo (`_repartosFactura`) y salen en un
+  bloque «🔗 N líneas que van juntas en la factura», con el importe de todos sus renglones y un
+  precio por línea (`.revext-reparto-precio`). El cálculo es el del presupuesto
+  (`_calcularRepartoFactura`): lo escrito manda, a la única sin precio le va lo que queda y, si
+  todas tienen precio anterior, se reparte en esa proporción; avisa si no suma la factura. Al
+  reabrir, si lo guardado ya suma la factura, sale lo guardado.
+- Las filas de esos renglones no guardan precio (casilla y precio atenuados): el del bloque manda
+  sobre cualquier otro de esa línea en `_recogerRevisionExtraccion`. Tampoco se calculan ahí los
+  avisos de conjunto ni de cantidades.
+
 ### Precios de la revisión → líneas e histórico (2026-11-23)
 En «🤖 Factura y datos leídos», los precios de las líneas emparejadas salen **marcados** y se guardan en la línea y en `historico_precio` con **«💾 Guardar precios marcados»** (`aplicarPreciosExtraccion` → `actualizar_precio` de `gestionar-linea-pedido`). Nada se guarda solo, a propósito: hay que comprobar envase/unidad. Pero ningún camino los pierde:
 - **Cerrar / ✕** (`cerrarRevisionExtraccion`): si hay precios marcados distintos del que ya tiene su línea, pregunta si guardarlos.

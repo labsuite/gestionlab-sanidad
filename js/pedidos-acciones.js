@@ -1267,6 +1267,33 @@ async function eliminarDocumentoProveedor(idDocumento, pedidoId) {
   hideLoading();
 }
 
+// Un renglón de la factura que es de varias líneas (2026-12-09): añadirle o
+// quitarle una línea se guarda al momento (con las demás asignaciones de la
+// pantalla) y la revisión se repinta, porque cambia qué líneas van juntas.
+function _revextAnadirOtraLinea(n, idLinea) {
+  const otras = (_revExtraccionActual.otras = _revExtraccionActual.otras || {});
+  otras[n] = [...new Set([...(otras[n] || []), idLinea])];
+  _revextGuardarAsignacionesYRepintar();
+}
+function _revextQuitarOtraLinea(n, idLinea) {
+  const otras = _revExtraccionActual?.otras || {};
+  otras[n] = (otras[n] || []).filter(id => id !== idLinea);
+  _revextGuardarAsignacionesYRepintar();
+}
+async function _revextGuardarAsignacionesYRepintar() {
+  const { idDocumento, pedidoId } = _revExtraccionActual || {};
+  const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
+  if (!doc) return;
+  const { asignaciones } = _recogerRevisionExtraccion();
+  if (asignaciones) {
+    try {
+      const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
+      doc.Datos_Extraidos = datos_extraidos;
+    } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); }
+  }
+  abrirModalRevisionExtraccion(idDocumento, pedidoId, true);
+}
+
 // Aplica en lote los precios marcados en el modal de revisión — misma
 // acción actualizar_precio que ya usa 💶 Precios (js/contabilidad.js), así
 // que también queda registrado en historico_precio. Nunca toca
@@ -1301,6 +1328,15 @@ function _recogerRevisionExtraccion() {
     if (i !== -1) lineasBody.splice(i, 1);
     lineasBody.push({ id_linea: idLinea, precio_unitario: precio });
   });
+  // Líneas que van juntas (renglones de varias líneas): su precio repartido
+  // manda sobre cualquier otro de esa línea.
+  document.querySelectorAll('#revision-extraccion-contenido .revext-reparto-precio').forEach(inp => {
+    const precio = inp.value.trim();
+    if (!(parseFloat(precio) > 0)) return;
+    const i = lineasBody.findIndex(l => l.id_linea === inp.dataset.idLinea);
+    if (i !== -1) lineasBody.splice(i, 1);
+    lineasBody.push({ id_linea: inp.dataset.idLinea, precio_unitario: precio });
+  });
   // Texto de la factura para la hoja de pedido (solo las casillas marcadas).
   const conceptos = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-concepto-check'))
     .filter(chk => chk.checked)
@@ -1314,6 +1350,12 @@ function _recogerRevisionExtraccion() {
   // salgan asignados sin depender de adivinarlo (asignar_renglones).
   const selects = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-asig-linea'));
   const lista = selects.filter(s => s.value).map(s => ({ material: s.dataset.material || '', k: Number(s.dataset.k) || 0, id_linea: s.value }));
+  // Y las demás líneas de los renglones que son de varias (van detrás: la
+  // primera entrada de cada renglón es su línea principal).
+  Object.entries(_revExtraccionActual?.otras || {}).forEach(([n, ids]) => {
+    const c = _revExtraccionActual.claves?.[n];
+    if (c) ids.forEach(id => lista.push({ material: c.material, k: c.k, id_linea: id }));
+  });
   const clave = l => l.map(a => `${a.material}|${a.k}|${a.id_linea}`).sort().join('\n');
   const asignaciones = clave(lista) !== clave(_revExtraccionActual?.r?.asignaciones_manuales || []) ? lista : null;
   // Cambiadas a mano en el desplegable (para avisar al cerrar sin guardar).
