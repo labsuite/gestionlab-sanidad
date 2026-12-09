@@ -68,6 +68,12 @@ Expresarla de otra manera o añadir la referencia. Mismo formato de lista; un so
 - **Botón 🧾 de la línea** (discreto si está vacío; Admin/Gestor, cualquier estado de la línea) → `modal-concepto-factura` en modo `linea`. Servidor: `gestionar-linea-pedido` acción `concepto_factura`.
 - En la revisión de la factura, las **líneas emparejadas** muestran la casilla «🧾 En la hoja, como en la factura» con el texto editable, **desmarcada** por defecto (casi todas las líneas reales llevan referencia/envase). Se guarda con «💾 Guardar precios marcados».
 
+### Factura: más caro o más barato que la última vez (2026-12-09)
+Cada fila de la revisión de la factura (emparejada por la IA o asignada a mano) dice, bajo la línea,
+si el precio de su casilla está más caro o más barato que el último pagado por esa línea en otro
+pedido (`_revextValorar`, con `_referenciaPrecioLinea` y `_valoracionPrecio`: los mismos avisos y
+umbrales que el presupuesto). Se recalcula al escribir el precio y al cambiar la línea del renglón.
+
 ### Factura: renglones de varias líneas (2026-12-09)
 Como en el presupuesto, un renglón de la factura puede ser de **varias líneas** (un kit que trae dos
 artículos del pedido) y una línea puede llevar **varios renglones**. En la revisión

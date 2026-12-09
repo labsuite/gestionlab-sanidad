@@ -994,12 +994,12 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
         <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}"${repartido ? ' data-reparto="1"' : ''} ${faltaPrecio ? 'checked' : 'disabled'} title="${yaEn && !faltaPrecio ? 'Bloqueada: el precio de su línea ya está guardado. Para cambiarlo, vuelve a elegir la línea en el desplegable o márcalo en la fila de la línea.' : 'Marcada: al pulsar «💾 Guardar precios marcados», este precio pasa a la línea elegida y al histórico. Se activa al elegir una línea.'}" style="width:16px;height:16px"></td>
         <td style="padding:6px 8px;vertical-align:top">${factura}</td>
         <td style="padding:6px 8px;vertical-align:top">
-          <select class="revext-asig-linea" data-n="${n}" data-material="${_escAttr(claveRenglon(n).material)}" data-k="${claveRenglon(n).k}" data-inicial="${yaEn?.ID_Linea || ''}" data-prev="${yaEn?.ID_Linea || ''}" onchange="_revextAsignarLinea(${n})" style="width:100%;font-size:12px">
+          <select class="revext-asig-linea" data-n="${n}" data-material="${_escAttr(claveRenglon(n).material)}" data-k="${claveRenglon(n).k}" data-inicial="${yaEn?.ID_Linea || ''}" data-prev="${yaEn?.ID_Linea || ''}" onchange="_revextAsignarLinea(${n}); _revextValorar(this.closest('tr').querySelector('.revext-asig-precio'))" style="width:100%;font-size:12px">
             <option value="">Sin línea — ¿asignar a una línea?</option>
             ${lineasPed.map(l => `<option value="${l.ID_Linea}"${yaEn?.ID_Linea === l.ID_Linea ? ' selected' : ''}>${_escAttr(String(l.Material || '').slice(0, 60))}${l.Precio_Unitario ? ` · ${fmtPrecioUnit(l.Precio_Unitario)} €` : ' · sin precio'}</option>`).join('')}
           </select>
-          <div class="revext-asig-nota" data-n="${n}" style="font-size:11px;color:var(--text-muted);margin-top:3px">${repartido ? '' : notaInicial}</div>${otrasLineasHtml(n, yaEn?.ID_Linea || '')}</td>
-        <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" min="0" step="any" value="${precioItem ?? ''}"${repartido ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} style="width:90px;text-align:right${repartido ? ';opacity:.4' : ''}"></td>
+          <div class="revext-asig-nota" data-n="${n}" style="font-size:11px;color:var(--text-muted);margin-top:3px">${repartido ? '' : notaInicial}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${otrasLineasHtml(n, yaEn?.ID_Linea || '')}</td>
+        <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" min="0" step="any" value="${precioItem ?? ''}"${repartido ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this)" style="width:90px;text-align:right${repartido ? ';opacity:.4' : ''}"></td>
       </tr>`;
     }
     const lineaObj = DATA.lineasPedido.find(l => l.ID_Linea === m.id_linea);
@@ -1086,9 +1086,8 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
           : ' Revisa la cantidad o el precio de la línea.'}</div>`;
       }
     }
-    // Sin semáforo rojo/verde: no hay forma de saber desde la factura si esta
-    // línea se cuenta por unidad suelta o por envase (eso es un criterio tuyo).
-    // Si el servidor dividió el precio del envase entre sus unidades
+    // Más caro o más barato que la última vez: _revextValorar, en la fila
+    // (Paloma, 2026-12-09; antes la factura no lo decía). Si el servidor dividió el precio del envase entre sus unidades
     // (ajustarPrecioPorEnvase en leer-documento-proveedor) se explica aquí.
     const precioPorUnidad = it.precio_envase_original != null && !enEnvases
       ? `<div style="font-size:11px;color:var(--success,#16a34a)">${it.precio_envase_original.toFixed(2)} € ÷ ${it.unidades_por_envase} = ${fmtPrecioUnit(it.precio_unitario)} €/ud</div>`
@@ -1097,8 +1096,8 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
       <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} ${marcado ? 'checked' : ''} ${tienePrecio && !repartida ? '' : 'disabled'} title="${tienePrecio ? 'Marcada: al pulsar «💾 Guardar precios marcados», el precio de la derecha pasa a esta línea del pedido y al histórico de precios. Desmárcala si no quieres cambiar lo guardado.' : 'La IA no ha leído precio en este renglón'}" style="width:16px;height:16px"></td>
       <td style="padding:6px 8px;vertical-align:top">${factura}</td>
       <td style="padding:6px 8px;vertical-align:top">→ ${_escAttr(m.material_linea)}
-        <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}${otrasLineasHtml(n, m.id_linea)}</td>
-      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="any" value="${tienePrecio ? precioPropuesto : ''}"${repartida ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} style="width:90px;text-align:right${repartida ? ';opacity:.4' : ''}">${precioPorUnidad}${notaGuardado}</td>
+        <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}${otrasLineasHtml(n, m.id_linea)}</td>
+      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="any" value="${tienePrecio ? precioPropuesto : ''}"${repartida ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this)" style="width:90px;text-align:right${repartida ? ';opacity:.4' : ''}">${precioPorUnidad}${notaGuardado}</td>
     </tr>`;
   }).join('');
 
@@ -1188,6 +1187,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
   cont.innerHTML = avisoRespaldo + tabla + bloqueRepartos + sinMatch + lineasFuera + cargoExtra + datosFactura;
   if (antes) _restaurarRevisionExtraccion(cont, antes);
   repartos.forEach((_, gi) => _revextRecalcReparto(gi));
+  cont.querySelectorAll('.revext-precio, .revext-asig-precio').forEach(_revextValorar);
   _sumaSinMatchHoja();
   if (repintar) return;
   openModal('modal-revision-extraccion');
@@ -1216,6 +1216,33 @@ function _restaurarRevisionExtraccion(cont, foto) {
   });
 }
 
+function _textoValoracion(val, referencia) {
+  const ref = referencia.ref;
+  return `${val.icono} ${val.texto}: ${fmtPrecioUnit(ref.precio)} €${referencia.mismaCasa ? '' : ` en ${ref.proveedor || 'otra casa'}`} (${formatDate(ref.fecha) || ref.fecha}).${val.fin || ''}`;
+}
+
+// Aviso de más caro o más barato que la última vez en una fila normal de la
+// revisión de la factura: el precio de la casilla frente al último pagado por
+// esa línea en otro pedido (_referenciaPrecioLinea). Se recalcula al escribir
+// y al cambiar la línea del renglón. Las filas repartidas no lo llevan aquí
+// (lo lleva el bloque «Líneas que van juntas»).
+function _revextValorar(inp) {
+  const tr = inp?.closest('tr');
+  const div = tr?.querySelector('.revext-val');
+  if (!div) return;
+  div.textContent = '';
+  if (inp.disabled) return;
+  const idLinea = inp.dataset.idLinea || tr.querySelector('.revext-asig-linea')?.value;
+  const linea = idLinea && DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
+  const precio = parseFloat(inp.value);
+  if (!linea || !(precio > 0)) return;
+  const pedidoId = _revExtraccionActual?.pedidoId;
+  const referencia = _referenciaPrecioLinea(linea, DATA.pedidos.find(x => x.ID_Pedido === pedidoId)?.Proveedor, pedidoId);
+  const val = referencia?.ref ? _valoracionPrecio(precio, referencia.ref) : null;
+  div.style.color = val?.color || 'var(--text-muted)';
+  div.textContent = val ? _textoValoracion(val, referencia) : 'Sin precios anteriores con los que comparar.';
+}
+
 // Recalcula los precios de un grupo de líneas que van juntas: rellena las que
 // no ha escrito Paloma y dice si suman lo de la factura.
 function _revextRecalcReparto(gi) {
@@ -1238,7 +1265,7 @@ function _revextRecalcReparto(gi) {
     const ref = referencia?.ref;
     const val = x.precio != null && ref ? _valoracionPrecio(x.precio, ref) : null;
     valDiv.style.color = val?.color || 'var(--text-muted)';
-    valDiv.textContent = val ? `${val.icono} ${val.texto}: ${fmtPrecioUnit(ref.precio)} €${referencia.mismaCasa ? '' : ` en ${ref.proveedor || 'otra casa'}`} (${formatDate(ref.fecha) || ref.fecha}).${val.fin || ''}`
+    valDiv.textContent = val ? _textoValoracion(val, referencia)
       : x.precio != null && !ref ? 'Sin precios anteriores con los que comparar.' : '';
   });
   const est = caja.querySelector('.revext-reparto-estado');
@@ -1271,10 +1298,11 @@ function _revextAsignarLinea(n) {
   nota.textContent = '';
   // La línea que deja: los renglones que le quedan, con su nuevo precio.
   if (prev && prev !== idLinea) _revextRepartirLinea(prev);
-  if (!idLinea) { inp.value = isNaN(base) ? '' : base; return; }
+  if (!idLinea) { inp.value = isNaN(base) ? '' : base; _revextValorar(inp); return; }
   const p = _revextRepartirLinea(idLinea);
   if (p) { nota.textContent = p.explicacion; return; }
   inp.value = isNaN(base) ? '' : base;
+  _revextValorar(inp);
   const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
   if (linea?.Precio_Unitario) nota.textContent = `La línea tenía ${fmtPrecioUnit(linea.Precio_Unitario)} €: se sustituye por este precio.`;
 }
@@ -1347,6 +1375,7 @@ function _revextPrecioPorPedida(idLinea, precio, btn) {
   const chk = cont.querySelector(`.revext-check[data-id-linea="${idLinea}"]`);
   if (!inp || !chk) return;
   inp.value = precio;
+  _revextValorar(inp);
   chk.disabled = false;
   chk.checked = true;
   btn.closest('.revext-cant-aviso').outerHTML = `<div style="font-size:11px;margin-top:3px;color:var(--success,#15803d)">✓ Se guardará ${fmtPrecioUnit(precio)} €/ud al pulsar 💾 Guardar.</div>`;
@@ -1362,6 +1391,7 @@ function _revextRepartirLinea(idLinea) {
     const inp = cont.querySelector(`.revext-asig-precio[data-n="${s.dataset.n}"]`);
     const base = parseFloat(inp.dataset.precioItem);
     inp.value = p ? p.precio : (isNaN(base) ? '' : base);
+    _revextValorar(inp);
   });
   return p;
 }
