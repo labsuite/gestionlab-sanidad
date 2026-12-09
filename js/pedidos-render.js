@@ -814,8 +814,9 @@ function _repartosFactura(items, lineasDe, pedidoId) {
     const completos = ns.every(n => items[n].cantidad != null && items[n].precio_unitario != null);
     const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
     const lineas = DATA.lineasPedido.filter(l => ids.has(l.ID_Linea)).map(l => {
-      const ref = _referenciaPrecioLinea(l, p?.Proveedor, pedidoId)?.ref;
-      return { id: l.ID_Linea, l, C: parseFloat(l.Cantidad_Pedida) || 0, refPrecio: ref?.precio > 0 ? ref.precio : null };
+      const referencia = _referenciaPrecioLinea(l, p?.Proveedor, pedidoId);
+      const ref = referencia?.ref;
+      return { id: l.ID_Linea, l, C: parseFloat(l.Cantidad_Pedida) || 0, refPrecio: ref?.precio > 0 ? ref.precio : null, referencia };
     });
     return { ns, lineas, T: completos ? ns.reduce((s, n) => s + importeRenglon(items[n].precio_unitario, items[n].cantidad), 0) : null };
   });
@@ -1168,7 +1169,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
     const filas = g.lineas.map(x => {
       const u = _unidadLineaPedido(x.l) || 'ud';
       return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)">
-        <div><div style="font-weight:500">${_escAttr(x.l.Material || '')}</div><div class="revext-fila-factura">pedido ${x.C} ${_escAttr(u)}${guardados[x.id] ? ` · guardado: ${fmtPrecioUnit(guardados[x.id])} €` : ' · sin precio'}</div></div>
+        <div><div style="font-weight:500">${_escAttr(x.l.Material || '')}</div><div class="revext-fila-factura">pedido ${x.C} ${_escAttr(u)}${guardados[x.id] ? ` · guardado: ${fmtPrecioUnit(guardados[x.id])} €` : ' · sin precio'}</div><div class="revext-reparto-val" data-id-linea="${x.id}" style="font-size:12px;margin-top:3px"></div></div>
         <div style="text-align:right;white-space:nowrap"><input type="number" class="revext-reparto-precio" data-g="${gi}" data-id-linea="${x.id}" data-escrito="${deInicio ? '1' : ''}" min="0" step="any" value="${deInicio ? guardados[x.id] : ''}" style="width:90px;text-align:right" oninput="this.dataset.escrito = this.value ? '1' : ''; _revextRecalcReparto(${gi})"> €/${_escAttr(u)}<div class="revext-reparto-nota" data-id-linea="${x.id}" style="font-size:11px;color:var(--text-muted)"></div></div>
       </div>`;
     }).join('');
@@ -1226,6 +1227,14 @@ function _revextRecalcReparto(gi) {
     if (inp.dataset.escrito !== '1') inp.value = x.precio ?? '';
     inp.style.borderColor = x.precio == null ? '#f59e0b' : '';
     nota.textContent = inp.dataset.escrito === '1' ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : '';
+    // Más caro o más barato que la última vez (los mismos avisos que el presupuesto).
+    const valDiv = caja.querySelector(`.revext-reparto-val[data-id-linea="${x.id}"]`);
+    const referencia = g.lineas.find(y => y.id === x.id).referencia;
+    const ref = referencia?.ref;
+    const val = x.precio != null && ref ? _valoracionPrecio(x.precio, ref) : null;
+    valDiv.style.color = val?.color || 'var(--text-muted)';
+    valDiv.textContent = val ? `${val.icono} ${val.texto}: ${fmtPrecioUnit(ref.precio)} €${referencia.mismaCasa ? '' : ` en ${ref.proveedor || 'otra casa'}`} (${formatDate(ref.fecha) || ref.fecha}).${val.fin || ''}`
+      : x.precio != null && !ref ? 'Sin precios anteriores con los que comparar.' : '';
   });
   const est = caja.querySelector('.revext-reparto-estado');
   if (g.T == null) { est.style.color = '#92400e'; est.textContent = '⚠ A algún renglón le falta la cantidad o el precio: escribe el precio de cada línea.'; }

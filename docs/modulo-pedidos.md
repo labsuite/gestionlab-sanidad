@@ -83,7 +83,9 @@ repinta conservando lo escrito (`_fotoRevisionExtraccion` / `_restaurarRevisionE
   precio por línea (`.revext-reparto-precio`). El cálculo es el del presupuesto
   (`_calcularRepartoFactura`): lo escrito manda, a la única sin precio le va lo que queda y, si
   todas tienen precio anterior, se reparte en esa proporción; avisa si no suma la factura. Al
-  reabrir, si lo guardado ya suma la factura, sale lo guardado.
+  reabrir, si lo guardado ya suma la factura, sale lo guardado. Cada línea del bloque lleva el
+  aviso de más caro / más barato que la última vez (`_valoracionPrecio`, los del presupuesto),
+  que se recalcula al escribir.
 - Las filas de esos renglones no guardan precio (casilla y precio atenuados): el del bloque manda
   sobre cualquier otro de esa línea en `_recogerRevisionExtraccion`. Tampoco se calculan ahí los
   avisos de conjunto ni de cantidades.
