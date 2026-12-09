@@ -1165,11 +1165,21 @@ function _faltaFacturaSubida(pedidoId) {
   showToast('Sube primero la factura del proveedor: sin ella no se hace la hoja de pedido ni se envía a Trebello.', 'info');
   return true;
 }
+// El gasto extra viaja a la hoja como un artículo más: si las líneas ya suman
+// la factura, la hoja saldría con el importe dos veces (2026-12-09).
+function _gastoExtraRepetido(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const c = p && _cuadreCostePedido(p);
+  if (!c?.doble) return false;
+  showToast(`El gasto extra (${c.gasto.toFixed(2)} €) repite lo que ya suman las líneas: la hoja saldría con el doble. Quítalo con ✏️ en «Gasto extra» y vuelve a pulsar el botón.`, 'error', 8000);
+  return true;
+}
 
 async function enviarPedidoATrebello(pedidoId) {
   const idx = DATA.pedidos.findIndex(p => p.ID_Pedido === pedidoId);
   if (idx === -1) return;
   if (_faltaFacturaSubida(pedidoId)) return;
+  if (_gastoExtraRepetido(pedidoId)) return;
   if (_faltaHojaDeFactura(pedidoId)) return;
   const p = DATA.pedidos[idx];
 

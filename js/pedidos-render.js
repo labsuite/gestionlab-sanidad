@@ -1515,6 +1515,34 @@ function _comparaConReferenciaHoja(pedidoId, suma) {
   return imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con las líneas' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : '';
 }
 
+// Coste total del pedido: líneas (precio × cantidad pedida) + gasto extra, con
+// IVA. Si hay factura leída y no cuadra con ella, se dice; y si las líneas ya
+// suman la factura, el gasto extra la está contando dos veces (2026-12-09: un
+// importe global puesto como gasto extra y, además, repartido entre las líneas).
+function _cuadreCostePedido(p) {
+  const gasto = parseFloat(p.Gasto_Extra_Importe) || 0;
+  const lineas = DATA.lineasPedido.filter(l => l.Pedido === p.ID_Pedido)
+    .reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
+  const doc = facturasProveedorDe(p.ID_Pedido).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const fact = doc ? _totalFacturaLeida(p.ID_Pedido) + (Number(doc.Datos_Extraidos.cargo_extra?.importe) || 0) : null;
+  const margen = 0.05;
+  const descuadre = fact != null && Math.abs(lineas + gasto - fact) >= margen;
+  return { gasto, lineas, coste: lineas + gasto, fact, descuadre, doble: descuadre && gasto > 0 && Math.abs(lineas - fact) < margen };
+}
+function _costeTotalPedidoHtml(p) {
+  const { gasto, lineas, coste, fact, descuadre, doble } = _cuadreCostePedido(p);
+  if (!(coste > 0)) return '—';
+  let aviso = '';
+  if (fact != null) {
+    if (descuadre) {
+      aviso = `<div style="font-size:12px;font-weight:400;color:#92400e;margin-top:3px">⚠ La factura suma ${fact.toFixed(2)} € sin IVA (${(fact * 1.21).toFixed(2)} € con IVA)${doble
+        ? `: las líneas ya suman eso y el gasto extra (${gasto.toFixed(2)} €) lo cuenta otra vez. Quítalo con ✏️ en «Gasto extra».`
+        : ` y aquí salen ${coste.toFixed(2)} € (líneas ${lineas.toFixed(2)} €${gasto ? ` + gasto extra ${gasto.toFixed(2)} €` : ''}).`}</div>`;
+    }
+  }
+  return `${(coste * 1.21).toFixed(2)} €${aviso}`;
+}
+
 function verDetallePedido(pedidoId) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   if (!p) return;
@@ -1547,7 +1575,7 @@ function verDetallePedido(pedidoId) {
         <div class="detail-item"><div class="detail-label">Aprobado</div><div class="detail-value">${formatDate(p.Fecha_Aprobacion)||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Nº Factura</div><div class="detail-value">${p.Numero_Factura||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Fecha factura</div><div class="detail-value">${formatDate(p.Fecha_Factura)||'—'}</div></div>
-        <div class="detail-item"><div class="detail-label">Coste total (IVA 21%)</div><div class="detail-value">${(() => { const gastoExtra = parseFloat(p.Gasto_Extra_Importe)||0; const coste = DATA.lineasPedido.filter(l => l.Pedido === pedidoId).reduce((sum,l) => sum + (parseFloat(l.Precio_Unitario)||0)*(parseFloat(l.Cantidad_Pedida)||0), gastoExtra); return coste > 0 ? (coste * 1.21).toFixed(2) + ' €' : '—'; })()}</div></div>
+        <div class="detail-item"><div class="detail-label">Coste total (IVA 21%)</div><div class="detail-value">${_costeTotalPedidoHtml(p)}</div></div>
         <div class="detail-item"><div class="detail-label">Gasto extra</div><div class="detail-value" style="display:flex;align-items:center;gap:8px">${parseFloat(p.Gasto_Extra_Importe)>0 ? `${p.Gasto_Extra_Concepto||'Gasto extra'} · ${parseFloat(p.Gasto_Extra_Importe).toFixed(2)} €` : '—'}${puedeEditar ? `<button class="icon-btn" title="Añadir/editar gasto extra" onclick="openModalGastoExtra('${p.ID_Pedido}')" style="font-size:12px;padding:2px 6px">✏️</button>` : ''}</div></div>
       </div>
       ${puedeEditar ? (() => {

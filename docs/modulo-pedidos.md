@@ -292,6 +292,12 @@ Al editar un ítem legacy, `editMaterial()` pre-rellena `_lotesTemp` con `_esPre
 "Coste total (IVA 21%)" en `verDetallePedido`: suma `Precio_Unitario × Cantidad_Pedida` de todas las líneas + `Gasto_Extra_Importe`, y multiplica por 1.21.
 
 ## Gasto extra del pedido (2026-07-13)
+⚠ **Gasto extra que repite la factura** (2026-12-09): si hay factura leída y las líneas ya suman su
+importe, un gasto extra se cuenta dos veces (caso real: el importe global de una factura de un solo
+renglón puesto como gasto extra y, además, repartido entre las líneas: coste total el doble). El
+«Coste total» lo avisa (`_costeTotalPedidoHtml` / `_cuadreCostePedido`), y también si no cuadra con
+la factura por otro motivo; generar la hoja y enviar a Trebello se paran (`_gastoExtraRepetido`),
+porque el gasto extra viaja como un artículo más.
 - `pedidos.gasto_extra_concepto` / `gasto_extra_importe` — tasas puntuales (transporte con hielo, impuestos raros...) que **no** deben ser una línea normal (obligaría a "recibirla" y crearía un ítem falso en el inventario).
 - Un solo gasto por pedido; si hay varios conceptos, se combinan en un único texto+importe.
 - `openModalGastoExtra` / `guardarGastoExtraPedido` en `js/pedidos-acciones.js`; botón ✏️ junto a "Gasto extra" en `verDetallePedido`.
