@@ -101,7 +101,7 @@ function _renderFilaSolicitud(s, rol, extraAttrs, snoozeHasta) {
   const urgencia = s.Urgencia || ((s.Observaciones||'').includes('⚠️ URGENTE') ? 'Urgente' : 'Normal');
   const mejorProv = typeof getMejorProveedorPrecio === 'function' ? getMejorProveedorPrecio(s.Material) : null;
   const hintProv = mejorProv && puedeGestionar
-    ? `<div class="sol-card-hint">💡 <strong style="color:var(--accent)">${mejorProv.proveedor}</strong> · ${(mejorProv.media * 1.21).toFixed(2)} € c/IVA</div>`
+    ? `<div class="sol-card-hint">💡 <strong style="color:var(--accent)">${mejorProv.proveedor}</strong> · ${fmtPrecioUnit(mejorProv.media)} € sin IVA</div>`
     : '';
   const mostrarVerPedido = !esProfesor && s.Lista_Pedido && !['Pendiente','Rechazado'].includes(s.Estado);
   const puedeEditarProfesor = esProfesor && s.Estado === 'Pendiente';
@@ -615,7 +615,7 @@ async function copiarLinkProveedor() {
 
 // ── Revisión de lo leído por la IA en un documento del proveedor ──────
 // Escribe dos cosas: el texto de la factura de cada línea para la hoja de
-// pedido (conceptos_factura, ver _celdaConceptoFactura y _bloqueSinMatchEnHoja) y precio_unitario, en lote, vía
+// pedido (conceptos_factura, ver _celdaConceptoFactura) y precio_unitario, en lote, vía
 // la misma acción actualizar_precio que ya usa el botón 💶 Precios
 // (js/contabilidad.js) — nunca cantidad_recibida (eso exige comprobar
 // físicamente lo que ha llegado, no lo que diga una factura) ni
@@ -637,39 +637,6 @@ let _revExtraccionActual = null;
 function _normConcepto(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
-// Artículos de la factura que no son ninguna línea porque la casa comercial
-// ha facturado el pedido con OTROS artículos (caso real: una "Reparación" de
-// 716 € facturada como cámaras Neubauer, guantes y disolventes). Se guardan en
-// el pedido (pedidos.hoja_factura): en la hoja salen en lugar de todas las
-// líneas; las líneas, el inventario y la contabilidad no cambian.
-function _bloqueSinMatchEnHoja(sinMatch, pedidoId, excluir) {
-  const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
-  // Los ya sumados a una línea no cuentan: no sustituyen al pedido.
-  if (!lineas.length || !(sinMatch || []).some((_, idx) => !excluir?.has(idx))) return '';
-  const importeLineas = lineas.reduce((s, l) => s + importeRenglon(l.Precio_Unitario, l.Cantidad_Pedida), 0);
-  return `<div style="margin-top:12px;padding:10px 14px;background:var(--accent-light);border-radius:var(--radius-sm);font-size:13px">
-    <div style="font-weight:600;margin-bottom:6px">🧾 ¿La factura sustituye a todo el pedido?</div>
-    <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">
-      ${sinMatch.map((i, idx) => excluir?.has(idx) ? '' : `<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="revext-sm-check" data-idx="${idx}" checked onchange="_sumaSinMatchHoja()" style="width:14px;height:14px;margin-top:2px;flex:none"><span>${_escAttr(i.material)}${i.cantidad != null ? ` — ${i.cantidad}` : ''}${i.precio_unitario != null ? ` × ${Number(i.precio_unitario).toFixed(2)} €` : ''}</span></label>`).join('')}
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-      <span id="revext-sm-suma" data-lineas="${importeLineas}" style="font-size:12px"></span>
-      <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="asignarSinMatchAHoja()">Usar en la hoja en lugar de las líneas →</button>
-    </div>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Solo cambia la hoja de pedido. Las líneas siguen igual en la app y nada entra en el inventario. En el paso siguiente puedes enlazar cada artículo a su material del catálogo para que su precio cuente en el precio medio. Se puede revisar o quitar después en la ficha del pedido → Hoja de pedido → «Los de la factura».</div>
-  </div>`;
-}
-
-function _sumaSinMatchHoja() {
-  const el = document.getElementById('revext-sm-suma');
-  if (!el || !_revExtraccionActual) return;
-  const items = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-sm-check'))
-    .filter(c => c.checked).map(c => _revExtraccionActual.r.sin_match[Number(c.dataset.idx)]).filter(Boolean);
-  const suma = items.reduce((s, i) => s + (Number(i.precio_unitario) || 0) * (i.cantidad != null ? Number(i.cantidad) : 1), 0);
-  const imp = Number(el.dataset.lineas) || 0;
-  el.innerHTML = `Suma: <strong>${suma.toFixed(2)} €</strong> sin IVA${imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con el pedido' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : ''}`;
-}
-
 function _celdaConceptoFactura(m) {
   const textoFactura = String(m.item_detectado?.material || '').trim();
   if (!textoFactura) return '';
@@ -1124,8 +1091,8 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
         ${puedeAnadirDesdeFactura ? `<button class="btn btn-secondary" style="font-size:11px;padding:3px 10px;white-space:nowrap" onclick="anadirLineaDesdeSinMatch(${idx})">+ Añadir línea nueva</button>` : ''}
       </div>`).join('')}
     </div>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:8px">Si en realidad es una de tus líneas y la IA no la ha reconocido, asígnala arriba en su fila («¿asignar a una línea?») y su precio se guardará con los demás. Usa "+ Añadir línea nueva" solo si de verdad llegó algo que no estaba en el pedido (p.ej. un reactivo no contemplado en el presupuesto). Esto funciona aunque el pedido ya no admita añadir líneas a mano.</div>
-  </div>${_bloqueSinMatchEnHoja(r.sin_match, pedidoId, yaIncluidos)}` : '';
+    <div style="font-size:11px;color:var(--text-muted);margin-top:8px">Si en realidad es una de tus líneas y la IA no la ha reconocido, asígnala arriba en su fila («¿asignar a una línea?») y su precio se guardará con los demás. Usa "+ Añadir línea nueva" solo si de verdad llegó algo que no estaba en el pedido (p.ej. un reactivo no contemplado en el presupuesto). Esto funciona aunque el pedido ya no admita añadir líneas a mano. Si es parte de algo que ya está en el pedido, no hagas nada: en la hoja de pedido sale igualmente, porque la hoja se prepara con la factura entera.</div>
+  </div>` : '';
 
   const cargoExtra = r.cargo_extra ? `<div style="margin-top:16px;padding:10px 14px;background:var(--accent-light);border-radius:var(--radius-sm);font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div>🚚 Cargo extra detectado: <strong>${r.cargo_extra.concepto}</strong> — ${Number(r.cargo_extra.importe).toFixed(2)} €</div>
@@ -1188,7 +1155,6 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
   if (antes) _restaurarRevisionExtraccion(cont, antes);
   repartos.forEach((_, gi) => _revextRecalcReparto(gi));
   cont.querySelectorAll('.revext-precio, .revext-asig-precio').forEach(_revextValorar);
-  _sumaSinMatchHoja();
   if (repintar) return;
   openModal('modal-revision-extraccion');
   _cargarVisorFactura(doc);
@@ -1515,8 +1481,8 @@ function _comparaConReferenciaHoja(pedidoId, suma) {
   return imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con las líneas' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : '';
 }
 
-// Coste total del pedido: líneas (precio × cantidad pedida) + gasto extra, con
-// IVA. Si hay factura leída y no cuadra con ella, se dice; y si las líneas ya
+// Coste total del pedido: líneas (precio × cantidad pedida) + gasto extra, sin
+// IVA, como la base de la factura. Si hay factura leída y no cuadra con ella, se dice; y si las líneas ya
 // suman la factura, el gasto extra la está contando dos veces (2026-12-09: un
 // importe global puesto como gasto extra y, además, repartido entre las líneas).
 function _cuadreCostePedido(p) {
@@ -1535,12 +1501,12 @@ function _costeTotalPedidoHtml(p) {
   let aviso = '';
   if (fact != null) {
     if (descuadre) {
-      aviso = `<div style="font-size:12px;font-weight:400;color:#92400e;margin-top:3px">⚠ La factura suma ${fact.toFixed(2)} € sin IVA (${(fact * 1.21).toFixed(2)} € con IVA)${doble
+      aviso = `<div style="font-size:12px;font-weight:400;color:#92400e;margin-top:3px">⚠ La factura suma ${fact.toFixed(2)} € sin IVA${doble
         ? `: las líneas ya suman eso y el gasto extra (${gasto.toFixed(2)} €) lo cuenta otra vez. <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin-left:4px" onclick="_quitarGastoExtra('${p.ID_Pedido}', true)">Quitar el gasto extra</button>`
         : ` y aquí salen ${coste.toFixed(2)} € (líneas ${lineas.toFixed(2)} €${gasto ? ` + gasto extra ${gasto.toFixed(2)} €` : ''}).`}</div>`;
     }
   }
-  return `${(coste * 1.21).toFixed(2)} €${aviso}`;
+  return `${coste.toFixed(2)} €${aviso}`;
 }
 
 function verDetallePedido(pedidoId) {
@@ -1575,7 +1541,7 @@ function verDetallePedido(pedidoId) {
         <div class="detail-item"><div class="detail-label">Aprobado</div><div class="detail-value">${formatDate(p.Fecha_Aprobacion)||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Nº Factura</div><div class="detail-value">${p.Numero_Factura||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Fecha factura</div><div class="detail-value">${formatDate(p.Fecha_Factura)||'—'}</div></div>
-        <div class="detail-item"><div class="detail-label">Coste total (IVA 21%)</div><div class="detail-value">${_costeTotalPedidoHtml(p)}</div></div>
+        <div class="detail-item"><div class="detail-label">Coste total (sin IVA)</div><div class="detail-value">${_costeTotalPedidoHtml(p)}</div></div>
         <div class="detail-item"><div class="detail-label">Gasto extra</div><div class="detail-value" style="display:flex;align-items:center;gap:8px">${parseFloat(p.Gasto_Extra_Importe)>0 ? `${p.Gasto_Extra_Concepto||'Gasto extra'} · ${parseFloat(p.Gasto_Extra_Importe).toFixed(2)} €` : '—'}${puedeEditar ? `<button class="icon-btn" title="Añadir/editar gasto extra" onclick="openModalGastoExtra('${p.ID_Pedido}')" style="font-size:12px;padding:2px 6px">✏️</button>` : ''}</div></div>
       </div>
       ${puedeEditar ? (() => {

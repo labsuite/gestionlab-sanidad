@@ -843,7 +843,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   _abrirEditorConceptos('pedido', pedidoId, '', '🧾 Hoja como la factura',
     `Pedido: <strong>${_escAttr(p.Nombre_Lista)}</strong>${_totalFacturaLeida(pedidoId) != null ? ` · la factura leída suma ${_totalFacturaLeida(pedidoId).toFixed(2)} € sin IVA` : (imp ? ` · las líneas suman ${imp.toFixed(2)} € sin IVA` : '')}${precargado}`,
     conceptos,
-    'Para cuando la casa comercial factura el pedido con otros artículos: en la hoja de pedido (Word y Trebello) salen estos en lugar de todas las líneas. Las líneas y el inventario no cambian. Si enlazas un artículo a su material del catálogo, su precio pasa al histórico de precios (precio medio del material y proveedor más barato). Sin filas = la hoja vuelve a usar las líneas.');
+    'La hoja de pedido (Word y Trebello) lleva estos artículos, como la factura, en lugar de las líneas. Las líneas y el inventario no cambian. Si enlazas un artículo a su material del catálogo, su precio pasa al histórico de precios (precio medio del material y proveedor más barato). Sin filas = la hoja vuelve a usar las líneas.');
 }
 
 // El selector "¿Qué artículos salen en la hoja?" de la ficha del pedido. Es
@@ -988,33 +988,6 @@ async function guardarConceptoFactura() {
     verDetallePedido(pedidoId);
   } catch(e) { showToast(e.message || 'Error guardando', 'error'); console.error(e); }
   hideLoading();
-}
-
-// Desde la revisión de la factura: los artículos sin línea coincidente que
-// en realidad sustituyen a todo el pedido en la hoja (pedidos.hoja_factura).
-// Abre el editor con ellos ya puestos, para enlazar cada uno a su material del
-// catálogo (su precio va al histórico) antes de Guardar. Antes guarda lo marcado
-// arriba (precios de las líneas emparejadas): este botón cerraba la ventana y
-// esos precios se perdían (visto 2026-11-23 en PEDLG75G9).
-async function asignarSinMatchAHoja() {
-  if (!_revExtraccionActual) return;
-  const { pedidoId, r } = _revExtraccionActual;
-  const items = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-sm-check'))
-    .filter(chk => chk.checked).map(chk => r.sin_match[Number(chk.dataset.idx)]).filter(Boolean);
-  if (!items.length) { showToast('Marca los artículos de la factura que deben salir en la hoja', 'info'); return; }
-  const sel = _recogerRevisionExtraccion();
-  if (sel.lineasBody.length || sel.conceptos.length || sel.asignaciones) {
-    showLoading('Guardando precios...');
-    try { showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success'); }
-    catch (e) { hideLoading(); showToast('Error guardando precios: ' + e.message, 'error'); console.error(e); return; }
-    hideLoading();
-  }
-  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
-  const conceptos = _conceptosDesdeItemsFactura(items, p?.Hoja_Factura);
-  closeModal('modal-revision-extraccion');
-  verDetallePedido(pedidoId);
-  openModalHojaFactura(pedidoId, conceptos,
-    `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Los ${conceptos.length} artículos que marcaste en la factura. Enlaza cada uno a su material del catálogo para que su precio cuente, y pulsa Guardar.</div>`);
 }
 
 // ============================================================
