@@ -168,3 +168,4 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
 - `docs/supabase.md` — integración con la base de Sanidad CMA (Trebello)
 - `docs/puerta-apps.md` — la «puerta pequeña» por la que BioDesk y Trebello leen de GestionLab
 - `docs/pendientes-datos.md` — lo que falta rellenar en el instituto
+- `docs/actualizaciones-con-aprobacion.md` — PFFP: versiones nuevas que aprueba la administración de cada centro (diseño pendiente)

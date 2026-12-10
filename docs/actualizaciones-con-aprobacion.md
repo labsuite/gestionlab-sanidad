@@ -1,0 +1,62 @@
+# Actualizaciones con aprobación de la administración del centro (PFFP)
+
+Decidido por Paloma el 2026-12-10. Es un **diseño pendiente de poner a punto**: todavía no hay
+código. Completa la tarea «Actualizaciones funcionando» del plan del PFFP (apartado 3.3, para el
+12/04) y responde a la pregunta 7 de la especificación de actualizaciones («¿las actualizaciones
+son obligatorias?»): **no; las aprueba la administración de cada centro.**
+
+## La idea
+
+1. Cada centro tiene **su propia instalación** (su *fork* en GitHub, su web en GitHub Pages y su
+   Supabase) y, dentro de la app, **una persona administradora** (rol `ADMIN`).
+2. Lo que se cambia en el repositorio común llega a cada instalación como **una propuesta de
+   versión nueva**, que **todavía no ve nadie** del centro.
+3. La administradora la revisa en la app (qué trae, si toca la base de datos) y pulsa
+   **«Aprobar»**.
+4. Desde ese momento, **todas las personas que usan la app de ese centro la ven actualizada al
+   abrirla**, sin hacer nada (ni recargar a mano ni «actualizar la app»).
+5. Si no la aprueba, todo el centro sigue con la versión anterior. Puede aprobarla más tarde.
+
+## Por qué así
+
+- Un error en el repositorio común no llega solo a todos los centros: pasa antes por una persona
+  de cada centro.
+- Nadie del centro tiene que hacer nada más que esa persona. El resto del profesorado nunca ve
+  avisos de «actualiza la app».
+- Encaja con lo ya decidido: *fork* por centro, rama `estable` y «Sync fork» (plan, propuesta 1).
+  La aprobación **es** el «Sync fork», pero hecho desde la app y por quien administra.
+
+## Piezas que hay que diseñar
+
+- **Pantalla «Actualizaciones»** (solo `ADMIN`; la especificación ya la describe con sus cuatro
+  bloques: versión, base de datos, configuración del servidor, historial). Se le añade:
+  - «Hay una versión nueva: la X.Y», con la nota de la actualización (qué trae, si toca la base).
+  - Botón **«Aprobar y publicar en el centro»** y, si hace falta, «Ahora no».
+- **Cómo sabe la app que hay versión nueva**: consulta la rama `estable` del repositorio común
+  (público, sin claves ni telemetría: la consulta va del centro a GitHub, nunca a Paloma). Compara
+  con la versión que tiene su *fork*.
+- **Qué hace «Aprobar»**: una Edge Function (solo `ADMIN`, comprobado en el servidor) que pide a
+  GitHub sincronizar el *fork* del centro con `estable` (API `merge-upstream`). Necesita un token
+  de GitHub del centro, **solo con permiso sobre su propio repositorio**, guardado como secreto de
+  la función (nunca en el navegador ni en el repositorio). Alternativa sin token: el botón abre la
+  página del *fork* en GitHub y la administradora pulsa «Sync fork»; peor, porque hay que tener
+  sesión en GitHub.
+- **Migraciones**: si la versión trae cambios de la base, se aplican en el mismo paso, todo o
+  nada (integración de GitHub con Supabase si la prueba sale bien; si no, la pantalla
+  «Actualizaciones» con su función con permisos). **Nunca** pantalla nueva con base vieja.
+- **Que todos la vean sin hacer nada**: GitHub Pages publica el *fork* en uno o dos minutos. La app
+  ya carga siempre el código más nuevo al abrirse (`sw.js`: primero la red). Falta: que una
+  pestaña que lleva horas abierta se entere y se recargue sola en un momento seguro (por ejemplo,
+  al volver a la pestaña y sin ningún formulario a medias), en vez de enseñar un aviso.
+- **Historial**: qué versión se aprobó, cuándo y quién (con `nombreCorto()`; nunca una cuenta de
+  grupo puede aprobar).
+
+## Por decidir antes de programarlo
+
+1. ¿Puede haber más de una persona que apruebe en un centro? (continuidad si la administradora
+   falta).
+2. ¿Se puede saltar una versión o hay que aprobarlas en orden? (Con migraciones, en orden.)
+3. ¿Se puede volver atrás desde la app? (Código sí, volviendo a la versión anterior; la base no,
+   por eso las migraciones son solo de añadir.)
+4. ¿Qué pasa si un centro lleva muchas versiones sin aprobar? (Aviso a su administradora, no a
+   Paloma.)
