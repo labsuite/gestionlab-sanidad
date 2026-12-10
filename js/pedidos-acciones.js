@@ -1457,12 +1457,36 @@ async function aplicarPreciosExtraccion() {
   hideLoading();
 }
 
+// 💾 Guardar de una fila (sale al cambiar su precio o su línea): guarda solo
+// el precio de esa fila (y de sus hermanas) y las asignaciones de renglones;
+// lo demás que se haya escrito sigue en pantalla (repintar con foto).
+async function _revextGuardarFila(btn) {
+  const tr = btn.closest('tr');
+  const { idDocumento, pedidoId } = _revExtraccionActual || {};
+  if (!tr || !pedidoId) return;
+  const inp = tr.querySelector('.revext-precio, .revext-asig-precio');
+  const precio = (inp?.value || '').trim();
+  const idLinea = inp?.dataset.idLinea || tr.querySelector('.revext-asig-linea')?.value;
+  if (!idLinea || !(parseFloat(precio) >= 0) || precio === '') return;
+  const lineasBody = [{ id_linea: idLinea, precio_unitario: precio }];
+  (tr.querySelector('.revext-check')?.dataset.hermanas || '').split(',').filter(Boolean)
+    .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio }));
+  showLoading('Guardando...');
+  try {
+    const { asignaciones } = _recogerRevisionExtraccion();
+    showToast(await _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos: [], asignaciones }), 'success');
+    _revExtraccionActual.cambiada = true;
+    abrirModalRevisionExtraccion(idDocumento, pedidoId, true);
+  } catch (e) { showToast(e.message || 'No se pudo guardar el precio', 'error'); console.error(e); }
+  hideLoading();
+}
+
 // Cerrar sin perder precios: si hay marcados que aún no están en su línea, se pregunta.
 async function cerrarRevisionExtraccion() {
   const pendientes = _preciosSinGuardarRevision();
   const tocadas = _recogerRevisionExtraccion().asignacionesTocadas;
   const avisos = [];
-  if (pendientes.length) avisos.push(`${pendientes.length} precio(s) marcados que todavía no se han guardado en sus líneas ni en el histórico de precios`);
+  if (pendientes.length) avisos.push(`${pendientes.length} precio(s) que todavía no se han guardado en sus líneas ni en el histórico de precios`);
   if (tocadas) avisos.push(`${tocadas} renglón(es) de la factura que has asignado a una línea y aún no se han guardado`);
   if (avisos.length && confirm(`Hay ${avisos.join(' y ')}.\n\nAceptar = guardarlo y cerrar\nCancelar = cerrar sin guardar`)) {
     await aplicarPreciosExtraccion();
