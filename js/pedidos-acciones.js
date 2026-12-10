@@ -1408,7 +1408,10 @@ async function _quitarGastoExtra(pedidoId, preguntar) {
 
 // Precios marcados que todavía no están en su línea (los ya guardados no cuentan).
 function _preciosSinGuardarRevision() {
-  return _recogerRevisionExtraccion().lineasBody.filter(l => {
+  return _soloPreciosNuevos(_recogerRevisionExtraccion().lineasBody);
+}
+function _soloPreciosNuevos(lineasBody) {
+  return lineasBody.filter(l => {
     const linea = DATA.lineasPedido.find(x => x.ID_Linea === l.id_linea);
     return !linea || Math.abs((parseFloat(linea.Precio_Unitario) || 0) - (parseFloat(l.precio_unitario) || 0)) >= 0.005;
   });
@@ -1434,8 +1437,14 @@ async function _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos, asi
 async function aplicarPreciosExtraccion() {
   const pedidoId = v('revext-pedido-id');
   if (!DATA.pedidos.some(x => x.ID_Pedido === pedidoId)) return;
+  // «✓ Aceptar»: guarda solo lo que falta; si ya está todo guardado, cierra.
   const sel = _recogerRevisionExtraccion();
-  if (!sel.lineasBody.length && !sel.conceptos.length && !sel.asignaciones) { showToast('No has marcado nada para guardar', 'info'); return; }
+  sel.lineasBody = _soloPreciosNuevos(sel.lineasBody);
+  if (!sel.lineasBody.length && !sel.conceptos.length && !sel.asignaciones) {
+    closeModal('modal-revision-extraccion');
+    if (_revExtraccionActual?.cambiada) verDetallePedido(pedidoId);
+    return;
+  }
   showLoading('Guardando...');
   try {
     showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success');

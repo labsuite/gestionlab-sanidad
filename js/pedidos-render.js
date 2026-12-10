@@ -927,7 +927,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
         return `<tr class="revext-fijo" ${datosRenglon(n, mismaLinea.id_linea)} style="border-bottom:1px solid var(--border)">
           <td style="padding:6px 8px;color:var(--text-muted);text-align:center;vertical-align:top;font-size:11px">${n + 1}</td>
           <td style="padding:6px 8px;vertical-align:top">${factura}</td>
-          <td style="padding:6px 8px;color:var(--text-muted);font-size:12px" colspan="2">↑ La IA lo ha sumado a la misma línea que la fila de arriba con este artículo${otrasLineasHtml(n, mismaLinea.id_linea)}</td>
+          <td style="padding:6px 8px;color:var(--text-muted);font-size:12px" colspan="3">↑ La IA lo ha sumado a la misma línea que la fila de arriba con este artículo${otrasLineasHtml(n, mismaLinea.id_linea)}</td>
         </tr>`;
       }
       // Sin pareja: se puede asignar a mano a una línea para guardar su precio
@@ -958,7 +958,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
         ? (faltaPrecio ? '✓ Va con esta línea, que aún no tiene precio: se guardará este.' : `✓ Ya va con esta línea${yaEn.Precio_Unitario ? ` (guardado: ${fmtPrecioUnit(yaEn.Precio_Unitario)} €)` : ''}. No hace falta volver a asignarlo.`)
         : sumadoAOtra ? '⚠ La IA lo ha juntado con otro artículo en una línea, promediando el precio. Revisa esa fila o asígnalo aquí a su línea.' : '';
       return `<tr style="border-bottom:1px solid var(--border)${yaEn ? '' : ';background:var(--danger-light,#fdf0f0)'}">
-        <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}"${repartido ? ' data-reparto="1"' : ''} ${faltaPrecio ? 'checked' : 'disabled'} title="${yaEn && !faltaPrecio ? 'Bloqueada: el precio de su línea ya está guardado. Para cambiarlo, vuelve a elegir la línea en el desplegable o márcalo en la fila de la línea.' : 'Marcada: al pulsar «💾 Guardar precios marcados», este precio pasa a la línea elegida y al histórico. Se activa al elegir una línea.'}" style="width:16px;height:16px"></td>
+        <td style="padding:6px 8px;text-align:center;vertical-align:top;font-size:11px;color:var(--text-muted)">${n + 1}</td>
         <td style="padding:6px 8px;vertical-align:top">${factura}</td>
         <td style="padding:6px 8px;vertical-align:top">
           <select class="revext-asig-linea" data-n="${n}" data-material="${_escAttr(claveRenglon(n).material)}" data-k="${claveRenglon(n).k}" data-inicial="${yaEn?.ID_Linea || ''}" data-prev="${yaEn?.ID_Linea || ''}" onchange="_revextAsignarLinea(${n}); _revextValorar(this.closest('tr').querySelector('.revext-asig-precio'))" style="width:100%;font-size:12px">
@@ -967,6 +967,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
           </select>
           <div class="revext-asig-nota" data-n="${n}" style="font-size:11px;color:var(--text-muted);margin-top:3px">${repartido ? '' : notaInicial}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${otrasLineasHtml(n, yaEn?.ID_Linea || '')}</td>
         <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" min="0" step="any" value="${precioItem ?? ''}"${repartido ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this)" style="width:90px;text-align:right${repartido ? ';opacity:.4' : ''}"></td>
+        <td style="padding:6px 8px;text-align:center;vertical-align:top"><input type="checkbox" class="revext-asig-check" data-n="${n}"${repartido ? ' data-reparto="1"' : ''} ${faltaPrecio ? 'checked' : 'disabled'} title="${yaEn && !faltaPrecio ? 'Bloqueada: el precio de su línea ya está guardado. Para cambiarlo, vuelve a elegir la línea en el desplegable o márcalo en la fila de la línea.' : 'Marcada: al pulsar «✓ Aceptar», este precio pasa a la línea elegida y al histórico. Se activa al elegir una línea.'}" style="width:16px;height:16px"></td>
       </tr>`;
     }
     const lineaObj = DATA.lineasPedido.find(l => l.ID_Linea === m.id_linea);
@@ -1060,20 +1061,22 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
       ? `<div style="font-size:11px;color:var(--success,#16a34a)">${it.precio_envase_original.toFixed(2)} € ÷ ${it.unidades_por_envase} = ${fmtPrecioUnit(it.precio_unitario)} €/ud</div>`
       : '';
     return `<tr class="revext-fijo" ${datosRenglon(n, m.id_linea)} style="border-bottom:1px solid var(--border)">
-      <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} ${marcado ? 'checked' : ''} ${tienePrecio && !repartida ? '' : 'disabled'} title="${tienePrecio ? 'Marcada: al pulsar «💾 Guardar precios marcados», el precio de la derecha pasa a esta línea del pedido y al histórico de precios. Desmárcala si no quieres cambiar lo guardado.' : 'La IA no ha leído precio en este renglón'}" style="width:16px;height:16px"></td>
+      <td style="padding:6px 8px;text-align:center;vertical-align:top;font-size:11px;color:var(--text-muted)">${n + 1}</td>
       <td style="padding:6px 8px;vertical-align:top">${factura}</td>
       <td style="padding:6px 8px;vertical-align:top">→ ${_escAttr(m.material_linea)}
         <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}${otrasLineasHtml(n, m.id_linea)}</td>
       <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="any" value="${tienePrecio ? precioPropuesto : ''}"${repartida ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this)" style="width:90px;text-align:right${repartida ? ';opacity:.4' : ''}">${precioPorUnidad}${notaGuardado}</td>
+      <td style="padding:6px 8px;text-align:center;vertical-align:top"><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} ${marcado ? 'checked' : ''} ${tienePrecio && !repartida ? '' : 'disabled'} title="${tienePrecio ? 'Marcada: al pulsar «✓ Aceptar», el precio de la derecha pasa a esta línea del pedido y al histórico de precios. Desmárcala si no quieres cambiar lo guardado.' : 'La IA no ha leído precio en este renglón'}" style="width:16px;height:16px"></td>
     </tr>`;
   }).join('');
 
   const tabla = items.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">
     <thead><tr style="border-bottom:2px solid var(--border)">
-      <th style="padding:6px 8px;color:var(--text-muted);font-weight:600;font-size:11px;text-align:center" title="Marca la casilla de cada fila cuyo precio quieras guardar en su línea del pedido (y en el histórico de precios) al pulsar «💾 Guardar precios marcados»">Guardar</th>
+      <th style="padding:6px 8px;color:var(--text-muted);font-weight:600;font-size:11px;text-align:center">#</th>
       <th style="text-align:left;padding:6px 8px;color:var(--text-muted);font-weight:600">En la factura</th>
       <th style="text-align:left;padding:6px 8px;color:var(--text-muted);font-weight:600">Línea del pedido</th>
       <th style="text-align:right;padding:6px 8px;color:var(--text-muted);font-weight:600">€/ud sin IVA</th>
+      <th style="padding:6px 8px;color:var(--text-muted);font-weight:600;font-size:11px;text-align:center;line-height:1.2" title="Marcada: al pulsar «✓ Aceptar», el precio de esa fila pasa a su línea del pedido y al histórico de precios (precio medio del material). Desmárcala si no quieres cambiar lo guardado.">¿Guardar<br>este precio?</th>
     </tr></thead>
     <tbody>${filasMatch}</tbody>
   </table>` : `<div class="empty-state" style="padding:16px">No se detectó ningún artículo en el documento.</div>`;
