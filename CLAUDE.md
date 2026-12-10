@@ -115,6 +115,7 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
 - Presupuesto y factura del proveedor comparten `documentos_proveedor`: lo que es de la factura usa
   `facturasProveedorDe()`, nunca `DATA.documentosProveedor` a secas (un presupuesto acabaría en la
   hoja o en Trebello). Precios: nunca redondear el unitario, solo el importe (`importeRenglon()`).
+  Se guardan **sin IVA**; en pedidos se enseñan sin IVA y en el inventario, con IVA.
   Ver `docs/modulo-pedidos.md`.
 
 ### Scripts de base de datos (`scripts/`)
