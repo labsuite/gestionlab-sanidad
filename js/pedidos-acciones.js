@@ -815,7 +815,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   let conceptos = conceptosIniciales || p.Hoja_Factura || [];
   let precargado = notaInicial || '';
   if (!conceptos.length) {
-    const doc = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+    const doc = facturaLeidaVigenteDe(pedidoId);
     if (doc) {
       conceptos = _conceptosDesdeItemsFactura(doc.Datos_Extraidos.items, p.Hoja_Factura);
       precargado = `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Precargado con los ${conceptos.length} artículos leídos en ${_escAttr(doc.Nombre_Archivo || 'la factura')} — revísalo y pulsa Guardar.</div>`;
@@ -826,7 +826,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   // Los artículos que en la revisión de la factura ya van con una línea no
   // piden el material del catálogo: su precio se registra por la línea
   // (2026-12-07). Se reconocen por su texto, renglón a renglón.
-  const docLeido = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const docLeido = facturaLeidaVigenteDe(pedidoId);
   if (docLeido) {
     const r = docLeido.Datos_Extraidos;
     const lineaDe = _lineasDeRenglones(r, pedidoId);
@@ -1118,7 +1118,7 @@ async function _archivarSiTerminado(pedidoId) {
 // Si aún no está guardada, se abre el editor relleno con la factura para
 // revisarlo y guardarlo, y no se sigue. true = hay que esperar a eso.
 function _facturaLeidaDe(pedidoId) {
-  return facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop() || null;
+  return facturaLeidaVigenteDe(pedidoId);
 }
 function _faltaHojaDeFactura(pedidoId) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);

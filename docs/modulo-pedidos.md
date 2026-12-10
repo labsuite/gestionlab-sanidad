@@ -689,6 +689,13 @@ tipo o como genérico, manda la extensión.
   (hoja de pedido, Trebello, revisión de precios cobrados, aviso de facturas sin leer, adjuntos de
   una intervención) usa `facturasProveedorDe(pedidoId)`, **nunca** `DATA.documentosProveedor` a
   secas. En el servidor, `enviar-a-trebello` salta los presupuestos.
+- **Una factura y un presupuesto por pedido (2026-12-10).** Un pedido no tiene dos facturas (si
+  la casa comercial factura en dos, se divide el pedido). Subir otra factura u otro presupuesto
+  es subir una **versión corregida**: cuenta la última subida (`facturaVigenteDe()`,
+  `presupuestoVigenteDe()`, `facturaLeidaVigenteDe()`, por `Fecha_Subida`, no por ID). Las
+  anteriores se guardan, se ven tachadas y atenuadas (`esDocSustituido()`), se pueden abrir o
+  borrar, pero no se revisan ni se releen (releer una vieja pisaría el Nº de factura del pedido)
+  y no cuentan para hoja, coste, aviso de «sin leer» ni Trebello, que solo envía la última.
 - **Lectura** (`leer-documento-proveedor`): con el presupuesto usa `PROMPT_PRESUPUESTO` (precio
   ya descontado) y guarda `numero_presupuesto` / `fecha_presupuesto`, **sin tocar** el número ni
   la fecha de factura del pedido. Para los dos tipos guarda `linea_por_item` (la línea de cada

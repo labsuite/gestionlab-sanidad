@@ -364,7 +364,7 @@ function estadoPedidoClass(estado) {
 function facturasProveedorSinLeer() {
   // Sin IA en la instalación no hay lector: no se avisa de lo que no se puede hacer.
   if (!iaActivada()) return [];
-  return DATA.documentosProveedor.filter(d => !d.Extraido_En && !esPresupuestoDoc(d) &&
+  return DATA.documentosProveedor.filter(d => !d.Extraido_En && !esPresupuestoDoc(d) && !esDocSustituido(d) &&
     DATA.pedidos.some(p => p.ID_Pedido === d.Pedido && p.Estado !== 'Archivado'));
 }
 
@@ -1122,7 +1122,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
   // error: pueden venir en otra factura, no haberse servido o haberse anulado.
   // Si salen en otra factura leída del pedido, se dice cuál.
   const otrasFacturas = facturasProveedorDe(pedidoId)
-    .filter(d => d.ID_Documento !== idDocumento && d.Datos_Extraidos)
+    .filter(d => d.ID_Documento !== idDocumento && d.Datos_Extraidos && !esDocSustituido(d))
     .map(d => ({ nombre: d.Nombre_Archivo || 'otra factura', ids: new Set(_lineasDeRenglonesFactura(d.Datos_Extraidos, pedidoId).flat()) }));
   const lineasSinRenglon = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && !lineasDe.some(ls => ls.includes(l.ID_Linea)) && !cubiertasPorHermana.has(l.ID_Linea));
   const lineasFuera = lineasSinRenglon.length ? `<div style="margin-top:16px;padding:10px 14px;background:#fef3c7;color:#92400e;border-radius:var(--radius-sm);font-size:13px">
@@ -1502,7 +1502,7 @@ function _resumenHojaFactura(p) {
 // con IA si la hay (la hoja tiene que ser la factura, 2026-12-07), y si no,
 // con las líneas (precio × cantidad pedida, que lleva redondeos).
 function _totalFacturaLeida(pedidoId) {
-  const doc = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const doc = facturaLeidaVigenteDe(pedidoId);
   if (!doc) return null;
   return doc.Datos_Extraidos.items.reduce((s, i) => s + importeRenglon(i.precio_unitario, i.cantidad != null ? i.cantidad : 1), 0);
 }
@@ -1522,7 +1522,7 @@ function _cuadreCostePedido(p) {
   const gasto = parseFloat(p.Gasto_Extra_Importe) || 0;
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === p.ID_Pedido)
     .reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
-  const doc = facturasProveedorDe(p.ID_Pedido).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const doc = facturaLeidaVigenteDe(p.ID_Pedido);
   const fact = doc ? _totalFacturaLeida(p.ID_Pedido) + (Number(doc.Datos_Extraidos.cargo_extra?.importe) || 0) : null;
   const margen = 0.05;
   const descuadre = fact != null && Math.abs(lineas + gasto - fact) >= margen;
@@ -1586,7 +1586,7 @@ function verDetallePedido(pedidoId) {
         const enviadaAMano = !enTrebello && p.Doc_Enviada_Jefatura === 'TRUE';
         const conHojaFactura = (p.Hoja_Factura || []).length > 0;
         // Con factura leída, la hoja es la factura: sin elegir (2026-12-07).
-        const facturaLeida = docsProv.some(d => (d.Datos_Extraidos?.items || []).length);
+        const facturaLeida = !!facturaLeidaVigenteDe(pedidoId);
         // Sin la factura del proveedor no hay hoja ni Trebello (2026-12-09): la
         // hoja tiene que llevar lo que dice la factura. Lo ya tramitado antes
         // de esta regla se sigue enseñando.
@@ -1595,12 +1595,13 @@ function verDetallePedido(pedidoId) {
         // del presupuesto (líneas, unidades, precios) o la de la factura.
         const filaDocProv = d => {
           const pres = esPresupuestoDoc(d);
+          const sustituido = esDocSustituido(d);
           const revisar = pres ? `abrirModalRevisionPresupuesto('${d.ID_Documento}','${pedidoId}')` : `abrirModalRevisionExtraccion('${d.ID_Documento}','${pedidoId}')`;
           const aprobado = pres && d.Datos_Extraidos?.aprobado_en ? ` · <span style="color:var(--success)">✓ aprobado ${formatDate(String(d.Datos_Extraidos.aprobado_en).slice(0, 10))}</span>` : '';
-          return `<div class="linea-row">
-              <div class="linea-nombre">${_escAttr(d.Nombre_Archivo)}<div style="font-size:11px;color:var(--text-muted);margin-top:2px">${formatDate(d.Fecha_Subida)||''}${aprobado}</div></div>
+          return `<div class="linea-row"${sustituido ? ' style="opacity:.55"' : ''}>
+              <div class="linea-nombre">${sustituido ? '<s>' : ''}${_escAttr(d.Nombre_Archivo)}${sustituido ? '</s>' : ''}<div style="font-size:11px;color:var(--text-muted);margin-top:2px">${formatDate(d.Fecha_Subida)||''}${sustituido ? ` · versión anterior: la sustituye la última que subiste, que es la que cuenta` : aprobado}</div></div>
               <div class="linea-actions">
-                ${d.Datos_Extraidos
+                ${sustituido ? '' : d.Datos_Extraidos
                   ? `<button class="icon-btn" title="${pres ? 'Revisar el presupuesto' : 'Ver datos leídos con IA'}" onclick="${revisar}">📋</button>
                      ${iaActivada() ? `<button class="icon-btn" title="Releer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🔄</button>` : ''}`
                   : iaActivada() ? `<button class="icon-btn" title="Leer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🤖</button>` : ''}
@@ -1629,11 +1630,11 @@ function verDetallePedido(pedidoId) {
             <strong>${txt}</strong><span>Arrástralo aquí o haz clic para buscarlo</span>
           </div>`).join('')}
         </div>` : ''}
-        ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? 's' : ''}</div>
+        ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? ` <span style="font-weight:400;color:var(--text-muted);font-size:12px">· cuenta el último; ${presupuestosProv.length - 1 > 1 ? `${presupuestosProv.length - 1} versiones anteriores` : 'una versión anterior'}</span>` : ''}</div>
           <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${presupuestosProv.map(filaDocProv).join('')}</div>` : ''}
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:default">
           <input type="checkbox" ${docsProv.length?'checked':''} disabled style="width:16px;height:16px">
-          <span style="${docsProv.length?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📎 Factura subida${docsProv.length ? ` (${docsProv.length})` : ''}</span>
+          <span style="${docsProv.length?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📎 Factura subida${docsProv.length > 1 ? ` <span style="font-weight:400;color:var(--text-muted);font-size:12px">· cuenta la última; ${docsProv.length - 1 > 1 ? `${docsProv.length - 1} versiones anteriores` : 'una versión anterior'}</span>` : ''}</span>
         </label>
         ${docsProv.length ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
             ${docsProv.map(filaDocProv).join('')}
@@ -2422,7 +2423,7 @@ function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
   const C = parseFloat(l?.Cantidad_Pedida) || 0;
   if (!(C > 0)) return null;
   const casi = (a, b) => Math.abs(a - b) < 0.01;
-  const docs = [...facturasProveedorDe(idPedido), ...presupuestosProveedorDe(idPedido)].filter(d => (d.Datos_Extraidos?.items || []).length);
+  const docs = [facturaVigenteDe(idPedido), presupuestoVigenteDe(idPedido)].filter(d => (d?.Datos_Extraidos?.items || []).length);
   for (const d of docs) {
     const r = d.Datos_Extraidos;
     // En la factura, un renglón con varias líneas cuenta como compartido.
