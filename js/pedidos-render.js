@@ -1710,7 +1710,7 @@ function verDetallePedido(pedidoId) {
         </div>
         <div id="buscar-lineas-pedido-nada" class="empty-state" style="padding:16px;display:none">Ninguna línea coincide con la búsqueda.</div>` : ''}
         ${!lineas.length ? `<div class="empty-state" style="padding:24px"><div class="empty-state-icon">📝</div><div class="empty-state-title">Sin líneas todavía</div></div>` :
-          lineasSolicitadas.map(l => _filaLineaPedido(l, p, puedeEditar)).join('')}
+          _lineasPorRecibirYRecibidas(lineasSolicitadas, p, puedeEditar)}
         ${lineasPendientes.length ? `<div style="margin-top:${lineasSolicitadas.length ? '18px' : '0'};border:1px solid var(--warning);border-radius:var(--radius-sm);overflow:hidden">
           <div style="padding:10px 14px;background:var(--warning-light);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div>
@@ -1732,6 +1732,22 @@ function verDetallePedido(pedidoId) {
   showPage('pedido-detalle');
 }
 
+// Líneas del pedido: primero lo que queda por recibir y, aparte y plegado, lo
+// ya recibido entero (Paloma, 2026-12-10: en pedidos largos costaba ver qué
+// faltaba). Si está todo recibido, o nada, salen todas como siempre.
+function _lineasPorRecibirYRecibidas(lineas, p, puedeEditar) {
+  const fila = l => _filaLineaPedido(l, p, puedeEditar);
+  const recibidas = lineas.filter(l => l.Estado_Linea === 'Recibido');
+  const porRecibir = lineas.filter(l => l.Estado_Linea !== 'Recibido');
+  if (!recibidas.length || !porRecibir.length) return lineas.map(fila).join('');
+  return `<div style="font-size:12px;font-weight:600;color:var(--warning,#b45309);margin-bottom:4px">📦 Por recibir (${porRecibir.length})</div>
+    ${porRecibir.map(fila).join('')}
+    <details class="lineas-recibidas" style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
+      <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--success,#16a34a)">✅ Ya recibidas (${recibidas.length})</summary>
+      <div style="margin-top:6px">${recibidas.map(fila).join('')}</div>
+    </details>`;
+}
+
 // Buscador de las líneas de la ficha del pedido (2026-12-07: pedidos de 40+
 // líneas). Filtra en pantalla, sin volver a pintar; la búsqueda se guarda por
 // pedido para que siga puesta tras editar una línea (verDetallePedido repinta).
@@ -1746,6 +1762,9 @@ function _filtrarLineasPedido(query) {
     f.style.display = ok ? '' : 'none';
     if (ok) visibles++;
   });
+  // Lo encontrado entre las ya recibidas (plegadas) se despliega.
+  const plegadas = cont.querySelector('details.lineas-recibidas');
+  if (plegadas && String(query || '').trim() && Array.from(plegadas.querySelectorAll('.linea-row[data-busca]')).some(f => f.style.display !== 'none')) plegadas.open = true;
   const cuenta = document.getElementById('buscar-lineas-pedido-cuenta');
   if (cuenta) cuenta.textContent = String(query || '').trim() ? `${visibles} de ${filas.length}` : '';
   const nada = document.getElementById('buscar-lineas-pedido-nada');

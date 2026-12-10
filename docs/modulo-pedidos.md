@@ -171,6 +171,8 @@ confirma y manda `fuera_de_presupuesto` (`_lineaFueraDePresupuesto`); la excepci
   y devuelve sus ids en `solicitudes_en_espera`.
 
 ## Recepción de líneas — lógica clave
+
+**Lo recibido, aparte (2026-12-10).** En la ficha del pedido, si hay líneas recibidas enteras y otras que no, salen primero las «📦 Por recibir» y las recibidas van plegadas en «✅ Ya recibidas (N)» (`_lineasPorRecibirYRecibidas`). Las recibidas en parte cuentan como por recibir. Si todo está recibido, o nada, salen todas como siempre. El buscador de líneas despliega las recibidas si encuentra algo en ellas.
 Toda en el servidor: `gestionar-linea-pedido` (`recepcion` / `recepcion_masiva`) →
 `completarRecepcion`, una sola operación: actualiza la línea, el stock y los lotes
 (`actualizarStockMaterial`, con su movimiento), el estado del pedido
