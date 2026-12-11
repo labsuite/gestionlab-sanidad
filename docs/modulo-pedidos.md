@@ -428,15 +428,21 @@ pantalla: `enviar-a-trebello` sigue exigiendo solo el nº de factura y los preci
 2. **📤 Enviar a Trebello** (tarjeta «📤 Por Trebello» del bloque "2 · Hoja de pedido" de `verDetallePedido`).
 3. `enviarPedidoATrebello` (`js/pedidos-acciones.js`) → Edge Function `enviar-a-trebello`.
 4. La función valida, empaqueta y hace `POST /api/gestionlab/pedidos` en Trebello.
-5. Trebello crea el pedido en Compras en estado `INVOICE_RECEIVED` con las facturas dentro y
-   avisa a las ADMIN. La jefa revisa, saca el PDF, lo firma y lo tramita.
+5. Trebello crea el pedido en Compras en estado `EN_REVISION`, con la factura activa ya validada
+   (no la vuelve a leer con IA). La jefa lo acepta desde «Facturas para aceptar» o la revisión en
+   bloque, y entonces pasa a «Trámites», donde saca el PDF, lo firma y lo tramita.
 
-⚠ **El estado importa.** `EN_REVISION` es la bandeja "Facturas por revisar" (`enRevisionPedidos`
-en `app/[locale]/(dashboard)/compras/page.tsx`), para un pedido *a medias* que espera una factura
-que leer con IA: ahí la tarjeta no muestra las líneas ni el botón de la hoja. Un pedido de
-GestionLab llega completo, así que entra en la lista normal (`activePedidos`, todo lo que no es
-`PAID` ni `EN_REVISION`), donde `pedido-card.tsx` pone el botón "Folla .docx" con la descarga del
-PDF. Si un pedido del puente aparece en `EN_REVISION`, reenviarlo lo sube.
+⚠ **Reenvíos (Trebello PR #104, 2026-12-11).** Reenviar un pedido que aún no está enviado a la
+Secretaría lo actualiza y lo **devuelve a `EN_REVISION`** (la jefa recibe «Pedido de laboratorio
+cambiado: revísao»). Si ya está marcado como enviado a la Secretaría, o `PAID`, Trebello responde
+**409** y no toca nada. `enviar-a-trebello` deja pasar el 409 con el texto de Trebello;
+`callEdgeFunction` pone el código en `e.status` y `enviarPedidoATrebello` lo enseña como aviso
+(«ya está enviado a la Secretaría… pide a la jefa que lo devuelva»), sin reintentar. Para
+corregirlo: en Trebello se quita la marca de enviado (o la Secretaría lo devuelve con «Devolto pola
+Secretaría…») y se reenvía.
+
+(Hasta el 11/12 los pedidos del puente entraban directos en la lista normal, en
+`INVOICE_RECEIVED`, y `EN_REVISION` era solo para los pedidos *a medias* de Trebello.)
 
 ### Tramitado no es terminado (2026-12-09)
 Enviar a Trebello (o marcar «Ya la he enviado a secretaría») **no archiva** el pedido si queda

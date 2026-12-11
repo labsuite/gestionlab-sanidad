@@ -1160,8 +1160,9 @@ async function enviarPedidoATrebello(pedidoId) {
   // jefa ya firmó la hoja con los datos viejos, esa firma deja de valer.
   if ((p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id) && !confirm(
     'Este pedido ya se envió a Trebello.\n\n' +
-    'Volver a enviarlo actualiza el que hay allí con los datos actuales. ' +
-    'Si la jefa ya firmó la hoja, tendrá que volver a generarla y firmarla.\n\n' +
+    'Volver a enviarlo actualiza el que hay allí con los datos actuales y vuelve a la revisión de la jefa. ' +
+    'Si la jefa ya firmó la hoja, tendrá que volver a generarla y firmarla. ' +
+    'Si ya está enviado a la Secretaría, Trebello no lo deja cambiar: antes hay que devolverlo.\n\n' +
     '¿Actualizarlo en Trebello?'
   )) return;
 
@@ -1185,15 +1186,21 @@ async function enviarPedidoATrebello(pedidoId) {
     } else {
       const n = r.facturas_enviadas || 0;
       showToast(r.nuevo
-        ? `Pedido enviado a Trebello${hojas}${n ? ` con ${n} factura(s)` : ' (sin facturas)'}`
-        : `Pedido actualizado en Trebello${hojas}`, 'success');
+        ? `Pedido enviado a Trebello${hojas}${n ? ` con ${n} factura(s)` : ' (sin facturas)'}: queda para que la jefa lo revise y lo acepte`
+        : `Pedido actualizado en Trebello${hojas}: vuelve a la revisión de la jefa`, 'success');
     }
     hideLoading();
     if (r.nuevo) return _darPedidoPorTerminado(pedidoId);
     verDetallePedido(pedidoId);
     if (typeof renderPedidos === 'function') renderPedidos();
   } catch(e) {
-    showToast(e.message || 'Error enviando a Trebello', 'error');
+    // 409 (Trebello, 2026-12-11): ese pedido ya está enviado a la Secretaría (o
+    // pagado) y Trebello no lo toca. No es un fallo: hay que devolverlo antes.
+    if (e.status === 409) {
+      showToast('Este pedido ya está enviado a la Secretaría en Trebello, así que no se ha cambiado nada. Pide a la jefa que lo devuelva (quitar la marca de enviado) y vuelve a enviarlo.' + (e.message ? ` (Trebello: ${e.message})` : ''), 'warning');
+    } else {
+      showToast(e.message || 'Error enviando a Trebello', 'error');
+    }
   }
   hideLoading();
 }

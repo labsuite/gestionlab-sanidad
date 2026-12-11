@@ -48,7 +48,11 @@ async function callEdgeFunction(nombre, body) {
     if (typeof _sesionCaducada === 'function') _sesionCaducada();
     throw new Error('Tu sesión ha caducado. Vuelve a entrar para guardar cambios.');
   }
-  if (!r.ok) throw new Error(data.error || `Error del servidor (${r.status})`);
+  if (!r.ok) {
+    const err = new Error(data.error || `Error del servidor (${r.status})`);
+    err.status = r.status;  // p. ej. 409 de Trebello: pedido ya en la Secretaría
+    throw err;
+  }
   return data;
 }
 
