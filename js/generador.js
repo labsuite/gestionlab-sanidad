@@ -133,9 +133,11 @@ async function _xlsxAmpliarTabla(zip, xml, extra) {
   return xml;
 }
 
-// Cómo se imprime una tabla más larga que la plantilla:
-//  - hasta HOJA_ENCOGER_MAX filas de más → se encoge para caber en UNA página
-//    (con pocas filas de más se sigue leyendo bien);
+// Cómo se imprime:
+//  - con la tabla de la plantilla (25 filas o menos) y hasta HOJA_ENCOGER_MAX
+//    filas de más → ajustada a UNA página de ancho y una de alto. La plantilla
+//    trae escala fija del 70 % sin ajustar, y así el recuadro del pie (la
+//    dirección del centro) caía solo en una segunda página (2026-12-30);
 //  - con más → escala original y la tabla sigue en otra página, repitiendo la
 //    cabecera CONCEPTO/CANTIDADE/PREZO/TOTAL (Print_Titles, en el workbook).
 //    El bloque del total y las firmas nunca se parte: si no cabe entero detrás
@@ -146,8 +148,9 @@ function _hojaModo(extra) { return extra <= 0 ? 'normal' : extra <= HOJA_ENCOGER
 
 function _hojaAjustarPagina(xml, extra) {
   xml = xml.replace(/(<oddFooter>[\s\S]*?)1 de 1/, '$1&amp;P de &amp;N');
+  xml = _hojaVistaNormal(xml);
   const modo = _hojaModo(extra);
-  if (modo === 'encoger') {
+  if (modo !== 'paginas') {
     xml = xml.replace('<dimension', '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension')
              .replace(/<pageSetup([^>]*?)\sscale="\d+"/, '<pageSetup$1')
              .replace(/fitToWidth="0"/, 'fitToWidth="1" fitToHeight="1"');
@@ -157,9 +160,11 @@ function _hojaAjustarPagina(xml, extra) {
   // Centrada en vertical, la última página (con pocas filas) quedaría flotando.
   xml = xml.replace(/\sverticalCentered="1"/, '');
   // Saltos de página puestos a mano en todas las páginas, para que Excel no
-  // ponga los suyos. Cabida medida en Excel con esta plantilla a escala 70 %:
-  // ~1115 pt de filas por página; se usa algo menos por seguridad.
-  const CABIDA = 1090;
+  // ponga los suyos. Cabida: A4 (841,9 pt) menos los márgenes de la plantilla
+  // (53,9 pt arriba y abajo) = 734,2 pt, que a escala 70 % son ~1049 pt de
+  // filas; algo menos por seguridad. Con 1090 (hasta 2026-12-30) Excel partía
+  // antes que el salto puesto aquí y quedaba una página con un solo artículo.
+  const CABIDA = 1030;
   const alto = r => {
     const m = xml.match(new RegExp(`<row r="${r}"[^>]*?\\sht="([\\d.]+)"`));
     return m ? +m[1] : 13.2;
@@ -180,6 +185,15 @@ function _hojaAjustarPagina(xml, extra) {
     xml = xml.replace('<drawing ', `<rowBreaks count="${saltos.length}" manualBreakCount="${saltos.length}">${saltos.map(id => `<brk id="${id}" max="16383" man="1"/>`).join('')}</rowBreaks><drawing `);
   }
   return xml;
+}
+
+// La plantilla se guardó en «Diseño de página», al 50 % y empezando en A29: en
+// Vista protegida se veía partida. Se abre en vista normal, al 100 %, desde arriba.
+function _hojaVistaNormal(xml) {
+  return xml.replace(/<sheetView\b[^>]*>/, tag => tag
+    .replace(/\sview="[^"]*"/, '')
+    .replace(/\stopLeftCell="[^"]*"/, ' topLeftCell="A1"')
+    .replace(/\szoomScale="\d+"/, ' zoomScale="100"'));
 }
 
 function _fechaHoja(f) {
