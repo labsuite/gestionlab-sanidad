@@ -224,7 +224,10 @@ const PERMISOS = {
 };
 
 function getPermisos() {
-  const base = PERMISOS[getUserRole()] || PERMISOS.Alumno;
+  let base = PERMISOS[getUserRole()] || PERMISOS.Alumno;
+  // Módulos propios del taller (js/modulos-propios.js): sus páginas, según su lista de roles.
+  const propias = typeof paginasPropias === 'function' ? paginasPropias(getUserRole()) : [];
+  if (propias.length) base = { ...base, nav: [...base.nav, ...propias] };
   // Módulos apagados en la pantalla Configuración (js/configuracion.js): sus páginas
   // salen de `nav`, así que desaparecen del menú y no se abren. Solo oculta: los
   // permisos del servidor no cambian.
@@ -365,6 +368,7 @@ function showPage(page, opts) {
     renderAyuda();
   }
   if (page === 'inventariar-material' && typeof _invMatAlEntrar === 'function') _invMatAlEntrar();
+  if (page.startsWith('propio-') && typeof pintarPaginaPropia === 'function') pintarPaginaPropia(page);
   // Cada cambio de sección es una entrada del historial, para que el «atrás»
   // del móvil vuelva a la sección anterior en vez de salir de la app.
   if (!_navDesdeHistorial) {
