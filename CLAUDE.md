@@ -15,6 +15,11 @@ el detalle y la historia van al documento.
 
 La app se sirve directamente desde `main` en GitHub Pages — sin commit y push, la usuaria **no puede ver ni probar** el cambio en la app real. Por tanto: siempre que se termine un cambio de código (JS/HTML/CSS) y esté verificada la sintaxis, hacer `git add` + `git commit` + `git push` sin esperar a que lo pida explícitamente cada vez. Si hay cambios de sesiones anteriores no relacionados mezclados en el working tree, separarlos en su propio commit en vez de mezclarlos.
 
+⚠ **Dos ramas publicadas:** `main` es la web del CMA; `estable` (la rama principal en GitHub) es la
+que copian los talleres del PFFP y la que les llega con «Sync fork». **Nunca se trabaja ni se sube
+directamente a `estable`**: a ella solo llega lo ya probado, fusionándolo, y con el visto bueno de
+Paloma. Detalle: `docs/actualizaciones-con-aprobacion.md`, «Ramas: `main` y `estable`».
+
 ---
 
 ## Reglas que no se pueden olvidar

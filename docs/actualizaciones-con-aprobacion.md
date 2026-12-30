@@ -60,3 +60,26 @@ son obligatorias?»): **no; las aprueba la administración de cada centro.**
    por eso las migraciones son solo de añadir.)
 4. ¿Qué pasa si un centro lleva muchas versiones sin aprobar? (Aviso a su administradora, no a
    Paloma.)
+
+## Ramas: `main` y `estable` (desde 2026-12-30)
+
+Mientras no exista lo de arriba, una actualización llega a un taller cuando pulsa «Sync fork» en
+su copia. «Sync fork» trae la rama **del mismo nombre** del repositorio común; por eso hay dos:
+
+- **`main`**: la web del CMA (GitHub Pages sale de `main` por su propia configuración, no por ser
+  la rama principal). Aquí se trabaja como siempre.
+- **`estable`**: la **rama principal** del repositorio en GitHub. Es la que copian los talleres
+  («Copy the `estable` branch only» al hacer el *fork*), la de su GitHub Pages y la rama de
+  producción de su integración con Supabase. Lo que llega a ella llega a todos los talleres:
+  pantalla, funciones y migraciones a la vez.
+
+Cómo se publica una actualización:
+
+1. Se trabaja en una rama y se prueba en una instalación de prueba (un taller de prueba con su
+   propia copia, su Supabase vacío y la integración conectada a `estable`).
+2. Con el visto bueno de Paloma, se fusiona en `estable` y se sube. **Nunca se trabaja ni se
+   sube directamente a `estable`.**
+3. Se sube la versión en Configuración (`docs/configuracion.md`, «Versión de la instalación»),
+   para que cada taller compruebe tras «Sync fork» que le llegó todo.
+4. Lo que vaya a `main` y a `estable` se fusiona en las dos; si una migración llega a `estable`,
+   en la base real del CMA se aplica a mano, como siempre (`docs/base-de-datos.md`).
