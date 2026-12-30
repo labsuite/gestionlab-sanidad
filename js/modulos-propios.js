@@ -34,6 +34,15 @@ function _tablaPropia(tabla) {
   return _sbMigracion.from(tabla);
 }
 
+async function _leerFilas(tablaBase, { donde = {}, orden = null, ascendente = true, limite = 1000 } = {}) {
+  let q = tablaBase.select('*');
+  Object.entries(donde).forEach(([col, val]) => { q = val === null ? q.is(col, null) : q.eq(col, val); });
+  if (orden) q = q.order(orden, { ascending: ascendente });
+  const { data, error } = await q.limit(limite);
+  if (error) throw new Error(_mensajeErrorPropio(error));
+  return data || [];
+}
+
 async function _escrituraPropia(consulta) {
   if (previewRole) throw new Error('Estás en vista previa — sal de ese modo para guardar cambios reales');
   const { data: { session } } = await _sbMigracion.auth.getSession();
@@ -76,13 +85,8 @@ const TALLER = Object.freeze({
 
   // ── Tablas propias (local_…). Quién lee y escribe lo deciden sus reglas de acceso. ──
   /** Filas de una tabla propia. Opciones: { donde: {columna: valor}, orden, ascendente, limite }. */
-  async leer(tabla, { donde = {}, orden = null, ascendente = true, limite = 1000 } = {}) {
-    let q = _tablaPropia(tabla).select('*');
-    Object.entries(donde).forEach(([col, val]) => { q = val === null ? q.is(col, null) : q.eq(col, val); });
-    if (orden) q = q.order(orden, { ascending: ascendente });
-    const { data, error } = await q.limit(limite);
-    if (error) throw new Error(_mensajeErrorPropio(error));
-    return data || [];
+  async leer(tabla, opciones) {
+    return _leerFilas(_tablaPropia(tabla), opciones);
   },
   /** Añade una fila. */
   async anadir(tabla, fila) {
@@ -108,6 +112,15 @@ const TALLER = Object.freeze({
     ubicaciones: () => DATA.ubicaciones.map(u => ({ id: u.ID_Ubicacion, laboratorio: u.Laboratorio_Aula || '', descripcion: u.Descripcion_Completa || '' })),
     material: () => DATA.material.map(m => ({ id: m.ID_Material, nombre: m.Nombre || '', unidad: m.Unidad || '' })),
   }),
+  /**
+   * Filas de una tabla COMÚN, solo para leer y con los permisos de quien mira. Es para las
+   * réplicas de un módulo común. ⚠ Las columnas de esas tablas sí pueden cambiar con una
+   * actualización: usar antes TALLER.datos si llega. Mismas opciones que TALLER.leer().
+   */
+  async leerComun(tabla, opciones) {
+    if (!/^[a-z][a-z0-9_]{1,62}$/.test(String(tabla))) throw new Error(`«${tabla}» no es el nombre de una tabla`);
+    return _leerFilas(_sbMigracion.from(tabla), opciones);
+  },
 
   // ── Quién mira y avisos ──
   /** 'Alumno' | 'Profesor' | 'Gestor' | 'Administrador' (respeta la vista previa de rol). */
