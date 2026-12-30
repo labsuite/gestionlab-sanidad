@@ -253,13 +253,23 @@ llevan nombres; departamento y profesor no vienen rellenos en la plantilla.
 - La plantilla trae **25 filas** (artículos + portes + IVA). Si no caben, la tabla **crece**
   (`_xlsxAmpliarTabla`: copia la fila 44 y baja filas, combinadas, la fórmula del total, el
   cuadro del pie, el área de impresión y la cadena de cálculo). Impresión (`_hojaAjustarPagina`):
-  - hasta 10 filas de más (≤ 35 filas) → se encoge a **una página**;
+  - con la tabla de la plantilla y hasta 10 filas de más (≤ 35 filas) → ajustada a **una página
+    de ancho y una de alto**. Antes del 2026-12-30, con 25 filas o menos se imprimía a la escala
+    fija del modelo (70 %, sin ajustar) y el cuadro del pie (la dirección del centro) caía solo en
+    una segunda página;
   - con más → escala del modelo y **varias páginas**: se repite la cabecera CONCEPTO…
-    (Print_Titles), los saltos se ponen a mano (~1115 pt de filas por página medidos en Excel; se
-    usan 1090) y el bloque total + firmas + pie va siempre entero en la última página, con al
-    menos dos filas de la tabla delante. La página 2 no va centrada en vertical.
+    (Print_Titles), los saltos se ponen a mano y el bloque total + firmas + pie va siempre entero
+    en la última página, con al menos dos filas de la tabla delante. La página 2 no va centrada en
+    vertical. Cabida por página: A4 menos los márgenes de la plantilla, a escala 70 %, son ~1049 pt
+    de filas; se usan **1030**. Con 1090 (hasta 2026-12-30) Excel partía antes que el salto
+    puesto a mano y quedaba una página con un solo artículo (p. ej., con 45 artículos);
+  - el Excel se abre en **vista normal**, al 100 % y desde A1 (`_hojaVistaNormal`): la plantilla
+    venía guardada en «Diseño de página» y en Vista protegida se veía partida;
   - El pie «Páxina 1 de 1» lleva el número real (`&P de &N`).
-  - Comprobado en Excel de 1 a 110 artículos (2026-11-04).
+  - Comprobado exportando a PDF con Excel (2026-12-30): 0, 15, 24, 25, 30 y 34 artículos → 1
+    página; de 35 a 60 → 2; 70, 80 y 100 → 3; nunca la dirección sola ni un artículo suelto en
+    medio (con un banco de pruebas que monta la hoja con las mismas funciones de
+    `js/generador.js`).
 - ⚠ La hoja oficial que se firma la produce **Trebello** (`lib/utils/pedido-pdf`, `docx`); su
   generador es independiente de este y hay que cambiarlo allí aparte.
 
