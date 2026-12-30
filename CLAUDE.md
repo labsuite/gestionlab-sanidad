@@ -22,7 +22,8 @@ La app se sirve directamente desde `main` en GitHub Pages — sin commit y push,
 ### Datos personales y repositorio público
 - ⚠ **Este repositorio es público.** En código, comentarios y documentación, siempre **nombres
   inventados**: nunca nombres reales de profesorado, alumnado ni comerciales. Para contar un
-  caso real: «una docente», no su nombre.
+  caso real: «una docente», no su nombre. También dentro de
+  plantillas y documentos binarios (`.xlsx`, `.pdf`): su texto y su autor en las propiedades.
 - El alumnado **no tiene cuentas personales**: entra por cuentas de **grupo**
   (`1cslcb@gestionlab.cma`, `rol = 'Alumno'`). Para guardar «quién hizo esto», usar
   `autorRegistro()` (`_shared/auth.ts`), que decide en el servidor. Leer `docs/proteccion-datos.md`

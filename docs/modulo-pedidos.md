@@ -241,7 +241,10 @@ Los artículos pendientes salen **sin marcar**; se toca cada uno que figura en e
 Plantilla `assets/templates/MD84COM07_folla_pedido.xlsx` (modelo del centro `MD84COM07 folla de
 pedido`, versión 1 del 18/09/2025; llegó como `.xls` binario y se guardó como `.xlsx` con Excel,
 porque el navegador no edita el `.xls`; columna PREZO con formato `0.00`). «Vº Pr. Responsable do
-crédito» va **sin nombre**; departamento y profesor no vienen rellenos en la plantilla.
+crédito» va **sin nombre**, y la firma de la Secretaría (H51, «Data: … Asdo:») también, desde
+el 2026-12-30: llevaba impreso el nombre de una persona y el repositorio es público. Decidido por
+Paloma: en blanco también en el CMA, se firma a mano. Ni la plantilla ni sus propiedades (autor)
+llevan nombres; departamento y profesor no vienen rellenos en la plantilla.
 - `generarHojaPedido` escribe en celdas fijas (mapa al principio de `js/generador.js`;
   `_xlsxSetCell` conserva el estilo de cada celda): B13 `SANIDADE`, F13 y «Asdo:» del solicitante
   (B51) = `HOJA_PEDIDO_SOLICITANTE`, B15/F15/J15 ciclo/módulo/data, B17 empresa, F19 nº factura,
