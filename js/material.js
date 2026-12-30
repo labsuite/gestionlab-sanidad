@@ -741,7 +741,8 @@ function _resumenAntiguedad(mat) {
 // que traía · precio por unidad. Lo que traía es de CADA compra (una vez
 // cajas de 10, otra de 100): sale de su factura (o presupuesto) leída; si
 // no, como pista, de lo apuntado al inventariar («caja de 10» en las
-// observaciones), marcado como tal. Precios sin IVA.
+// observaciones), marcado como tal. Se enseña CON IVA (21 %), como el precio
+// medio del inventario: aquí interesa cuánto cuestan las cosas. Se guarda sin IVA.
 function _bloqueComprasMaterial(mat) {
   const norm = s => (s || '').normalize('NFC').trim().toLowerCase();
   let hist = (DATA.historicoPrecio || []).filter(h => h.ID_Material === mat.ID_Material && parseFloat(h.Precio_Unitario) > 0);
@@ -753,7 +754,7 @@ function _bloqueComprasMaterial(mat) {
   const fichaU = 'ud';
   const puedeCorregir = ['Administrador', 'Gestor'].includes(getUserRole());
   const filas = hist.slice(0, 12).map(h => {
-    const precio = parseFloat(h.Precio_Unitario);
+    const precio = parseFloat(h.Precio_Unitario) * 1.21;
     const l = DATA.lineasPedido.find(x => x.ID_Linea === h.ID_Linea);
     const uLinea = l && typeof _unidadLineaPedido === 'function' ? (_unidadLineaPedido(l) || '') : '';
     // Lo guardado en la compra (verificado) manda; si no, su factura leída;
@@ -769,7 +770,7 @@ function _bloqueComprasMaterial(mat) {
     return `<tr style="border-bottom:1px solid var(--border-light,#f0f0f0)">
       <td style="padding:5px 6px;color:var(--text-muted);white-space:nowrap">${formatDate(h.Fecha) || '—'}</td>
       <td style="padding:5px 6px">${_esc(h.Proveedor || '—')}</td>
-      <td style="padding:5px 6px;text-align:right;white-space:nowrap">${fmt(precio)} €${uLinea ? `<span style="color:var(--text-muted)">/${_esc(uLinea)}</span>` : ''}</td>
+      <td style="padding:5px 6px;text-align:right;white-space:nowrap">${precio.toFixed(2)} €${uLinea ? `<span style="color:var(--text-muted)">/${_esc(uLinea)}</span>` : ''}</td>
       <td style="padding:5px 6px;white-space:nowrap">${trae}</td>
       <td style="padding:5px 6px;text-align:right;white-space:nowrap;font-weight:500">${porUnidad}</td>
     </tr>`;
@@ -780,7 +781,7 @@ function _bloqueComprasMaterial(mat) {
       <thead><tr style="color:var(--text-muted);font-size:11px;text-align:left"><th style="padding:4px 6px">Fecha</th><th style="padding:4px 6px">Casa</th><th style="padding:4px 6px;text-align:right">Precio</th><th style="padding:4px 6px">Cada envase trae</th><th style="padding:4px 6px;text-align:right">Por unidad</th></tr></thead>
       <tbody>${filas}</tbody>
     </table>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Sin IVA. Lo que traía cada envase es de cada compra: lo guardado al aprobar el presupuesto o corregido aquí; si no, su factura leída; si no, lo apuntado al inventariar.</div>
+    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Con IVA (21 %). Lo que traía cada envase es de cada compra: lo guardado al aprobar el presupuesto o corregido aquí; si no, su factura leída; si no, lo apuntado al inventariar.</div>
   </div>`;
 }
 

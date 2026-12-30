@@ -162,6 +162,7 @@ Devuelve SOLO un objeto JSON. Reglas:
   - "unidad": texto breve de unidad si aparece (ej: "ud", "caja", "L", "kg"); si no aparece, cadena vacía.
   - "unidades_por_envase": si el nombre/descripción indica cuántas unidades trae cada paquete/caja/envase (ej. "pack 10 uds", "c/100 uds", "b/1000uds"), ese número tal cual; si no lo menciona, null. No lo calcules ni lo adivines.
 - "cargo_extra": portes, transporte, envasado especial, tasas… que no son artículos ni IVA, como {"concepto": "...", "importe": número sin IVA}; varios, sumados en uno. Si no hay, null. Nunca dentro de "items".
+- Si el presupuesto da UN solo precio para varios artículos, sin desglosarlo, ese precio es el de los artículos, NO un cargo_extra: deja "precio_unitario" a null en esos artículos y añade a "items" un renglón más con "material": "Importe global: " seguido de lo que cubre, "cantidad": 1 y "precio_unitario": ese importe sin IVA.
 - No inventes artículos que no estén en el documento.`;
 
 const PROMPT_EXTRACCION = `Eres un asistente que extrae las líneas de artículo de una factura de un proveedor de material de laboratorio clínico/sanitario.
@@ -176,6 +177,7 @@ Devuelve SOLO un objeto JSON. Reglas:
   - "unidad": texto breve de unidad si aparece (ej: "ud", "caja", "L", "kg"); si no aparece, cadena vacía.
   - "unidades_por_envase": si el propio nombre/descripción del artículo indica cuántas unidades trae cada paquete/caja/envase (ej. "pack 10 uds", "c/100 uds", "c/480 uds"), extrae ese número tal cual aparece escrito. Si el texto no menciona ningún tamaño de envase, pon null. No hagas ningún cálculo ni intentes adivinarlo — solo repórtalo si está escrito explícitamente.
 - "cargo_extra": si el documento tiene, aparte del listado de artículos, algún cargo que NO es un artículo del inventario ni el IVA — transporte, portes, envasado especial, hielo, tasas de manipulación, etc. — inclúyelo aquí como {"concepto": "...", "importe": número sin IVA}. Si hay varios, súmalos en uno solo con un concepto conjunto. Si no hay ninguno, "cargo_extra" debe ser null. Nunca metas estos cargos dentro de "items".
+- Si la factura da UN solo importe para varios artículos, sin desglosarlo, ese importe es el de los artículos, NO un cargo_extra: deja "precio_unitario" a null en esos artículos y añade a "items" un renglón más con "material": "Importe global: " seguido de lo que cubre, "cantidad": 1 y "precio_unitario": ese importe sin IVA.
 - No inventes artículos que no estén en el documento.`;
 
 const ESQUEMA_EXTRACCION = {
@@ -418,6 +420,27 @@ Deno.serve(async (req) => {
     precio_unitario: it.precio_unitario != null ? sinRuido(Number(it.precio_unitario)) : null,
   }));
 
+  // Un solo precio para varios artículos, sin desglose: es el precio de los
+  // artículos, no un cargo extra (portes, tasas…). Si la IA lo devolvió como
+  // cargo_extra, pasa a ser un renglón «importe global» que en la revisión se
+  // asigna a varias líneas y se reparte (2026-12-09: acababa en el Gasto extra
+  // del pedido y se contaba dos veces). Mismo criterio y mismo texto que
+  // importeGlobalComoRenglon() en js/sheets.js: si no, las asignaciones
+  // guardadas no casarían.
+  let cargoExtra = extraido.cargo_extra || null;
+  if (cargoExtra && Number(cargoExtra.importe) > 0 && items.length) {
+    const sinPrecios = items.every((it) => it.precio_unitario == null);
+    const loDice = /importe global|precio global|sin desglos|precio total|importe total/i.test(cargoExtra.concepto || "");
+    if (sinPrecios || loDice) {
+      items.push({
+        material: !cargoExtra.concepto ? "Importe global" : loDice ? cargoExtra.concepto : `Importe global: ${cargoExtra.concepto}`,
+        cantidad: 1, unidad: "", unidades_por_envase: null,
+        precio_unitario: sinRuido(Number(cargoExtra.importe)), importe_global: true,
+      } as any);
+      cargoExtra = null;
+    }
+  }
+
   let matches: any[] = [];
   let sinMatch = items;
   let lineaPorItem: (string | null)[] = items.map(() => null);
@@ -448,7 +471,7 @@ Deno.serve(async (req) => {
     matches,
     sin_match: sinMatch,
     linea_por_item: lineaPorItem,
-    cargo_extra: extraido.cargo_extra || null,
+    cargo_extra: cargoExtra,
     // En un presupuesto, el número y la fecha son los suyos: no son de factura.
     numero_factura: esPresupuesto ? null : (extraido.numero_factura || null),
     fecha_factura: esPresupuesto ? null : (fechaFacturaValida ? extraido.fecha_factura : null),

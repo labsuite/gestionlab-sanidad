@@ -175,9 +175,11 @@ Deno.serve(async (req) => {
 
   const facturas: { nombre: string; mime: string; base64: string }[] = [];
   const noEnviados: string[] = [];
-  for (const d of docs || []) {
-    // El presupuesto no es la factura: no viaja a Trebello (2026-12-07).
-    if (String(d.path || "").startsWith("presupuestos-proveedor/")) continue;
+  // El presupuesto no es la factura: no viaja a Trebello (2026-12-07). Y un
+  // pedido tiene una sola factura: si se subieron varias, son versiones
+  // corregidas y solo viaja la última (2026-12-10; facturaVigenteDe en js/config.js).
+  const soloFacturas = (docs || []).filter((d) => !String(d.path || "").startsWith("presupuestos-proveedor/"));
+  for (const d of soloFacturas.slice(-1)) {
     const nombre = String(d.nombre_archivo || "documento");
     const mime = mimeDesdeNombre(nombre);
     if (!MIME_OK.includes(mime)) { noEnviados.push(`${nombre} (formato no admitido)`); continue; }

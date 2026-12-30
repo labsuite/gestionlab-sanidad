@@ -42,6 +42,12 @@ Ya en un pedido, el nombre se corrige en **✏️ Editar línea** del detalle (c
 - `gestionar-linea-pedido` `editar` acepta `material`: si el nombre nuevo es de catálogo enlaza a ese `id_material`; si no, conserva el enlace que tuviera.
 - Renombra también la **solicitud de origen** (por `Desde solicitud SOL…` y, si no, por pedido + nombre normalizado) y la devuelve como `solicitud`, para que quien la pidió vea el nombre corregido y la recepción la siga encontrando.
 
+## IVA: se guarda sin IVA; en pedidos se enseña sin IVA, en el inventario con IVA (2026-12-10)
+Todos los precios (líneas, histórico, hoja de la factura, gasto extra) se **guardan sin IVA**: así los leen la IA de presupuestos y facturas y así van a la hoja y a Trebello. No todo lleva el 21 % (hay productos al 10 % o al 4 %), y con IVA no se podría volver a la base exacta.
+- **Pedidos y solicitudes: siempre sin IVA** (decisión de Paloma: para cuadrar con la factura no hace falta el IVA). Coste total de la ficha del pedido (`_costeTotalPedidoHtml`), 💶 Precios (`js/contabilidad.js`), revisión de la factura y pista del proveedor más barato en las solicitudes.
+- **Inventario: con IVA (21 %)**, para saber cuánto cuestan las cosas: «Precio medio» de la tabla (`_precioMedioLabel`) y «🧾 Compras y precio por unidad» de la ficha (`_bloqueComprasMaterial`). Solo al enseñarlo: se multiplica por 1,21.
+- Contabilidad sigue dando los totales con IVA (es lo que se gasta).
+
 ## La hoja de pedido como la factura (2026-11-03)
 Dos casos, los dos **solo en la hoja de pedido** (Excel de `generarHojaPedido` y la de Trebello vía `enviar-a-trebello`). Inventario, stock, solicitudes, contabilidad (precio de las líneas) y email al proveedor siguen con las líneas tal cual. Si el pedido ya se envió a Trebello, hay que pulsar **↻ Actualizar en Trebello**.
 
@@ -60,16 +66,45 @@ Caso real (PED0LWDM51): una línea «Reparación» de 716 € que el proveedor f
 - Si tiene algo, la hoja lleva esos artículos **en lugar de todas las líneas**, y manda también sobre los conceptos por línea del caso 2. En Trebello va **una sola hoja** (ids `<id_pedido>-fac<n>`), como siempre: la de material común solo si todas las líneas lo son.
 - Se gestiona en la ficha → **2 · Hoja de pedido**, selector «¿Qué artículos salen en la hoja? Las líneas del pedido / Los de la factura» (`elegirArticulosHoja`). Es una **decisión**, no un botón de acción: «Los de la factura» abre el editor (`openModalHojaFactura`); volver a «Las líneas» pide confirmación y guarda la lista vacía. Con la opción activa sale la franja «🧾 En la hoja salen los N artículos de la factura…» con la suma, si cuadra con las líneas y «✏️ Revisar». Si no hay nada guardado y una factura leída trae artículos sin línea, el editor los **precarga**.
 - En el editor de la hoja, los artículos que en la revisión ya van con una línea (`_lineasDeRenglones`) no piden el material del catálogo: «🔗 Va con la línea …», con «cambiar» por si se quiere enlazar a otro (2026-12-07).
-- Desde la **revisión de la factura leída con IA**: bajo los artículos sin línea coincidente, el recuadro «🧾 ¿La factura sustituye a todo el pedido?» (`_bloqueSinMatchEnHoja` → `asignarSinMatchAHoja`), con la suma en vivo. El botón **no guarda**: abre el editor con esos artículos ya puestos, para enlazarlos al catálogo antes de Guardar.
+- Hasta 2026-12-10 la revisión de la factura tenía, bajo los artículos sin línea coincidente, un recuadro «🧾 ¿La factura sustituye a todo el pedido?» que abría el editor **solo con esos artículos**. Se quitó: la hoja ya se prepara con la factura entera («Preparar la hoja con la factura →», que precarga todos sus artículos), y el recuadro dejaba la hoja con un solo artículo (caso real: el tapón de la llave del desecador, que va con la llave y no tiene línea propia).
 - **Precios al histórico (2026-11-23).** Cada artículo puede enlazarse a un material del catálogo («📦 Material del catálogo» bajo cada fila, datalist `Nombre · ID`; se preselecciona solo si el nombre coincide exacto o ya estaba enlazado con el mismo texto). Los enlazados con precio > 0 pasan a `historico_precio` (proveedor del pedido; fecha = `fecha_factura`, o la del registro anterior, o hoy) y cuentan en el «Precio medio» y en el proveedor más barato. Cada artículo guarda `id_material` e `id_historico`; al volver a guardar, `gestionar-pedido` borra las filas de los `id_historico` **que había en la BD** y crea las nuevas; guardar la lista vacía las quita. No se registra un material cuyo precio ya consta en ese pedido por una **línea** (misma factura). Sin enlazar, el artículo sale en la hoja y su precio solo queda en el pedido.
 
 ### 2. Retocar cómo sale UNA línea → `lineas_pedido.conceptos_factura`
 Expresarla de otra manera o añadir la referencia. Mismo formato de lista; un solo concepto sin cifras = solo cambia el texto y hereda cantidad y precio de la línea.
 - **Botón 🧾 de la línea** (discreto si está vacío; Admin/Gestor, cualquier estado de la línea) → `modal-concepto-factura` en modo `linea`. Servidor: `gestionar-linea-pedido` acción `concepto_factura`.
-- En la revisión de la factura, las **líneas emparejadas** muestran la casilla «🧾 En la hoja, como en la factura» con el texto editable, **desmarcada** por defecto (casi todas las líneas reales llevan referencia/envase). Se guarda con «💾 Guardar precios marcados».
+- En la revisión de la factura, las **líneas emparejadas** muestran la casilla «🧾 En la hoja, como en la factura» con el texto editable, **desmarcada** por defecto (casi todas las líneas reales llevan referencia/envase). Se guarda con «✓ Aceptar».
+
+### Factura: más caro o más barato que la última vez (2026-12-09)
+Cada fila de la revisión de la factura (emparejada por la IA o asignada a mano) dice, bajo la línea,
+si el precio de su casilla está más caro o más barato que el último pagado por esa línea en otro
+pedido (`_revextValorar`, con `_referenciaPrecioLinea` y `_valoracionPrecio`: los mismos avisos y
+umbrales que el presupuesto). Se recalcula al escribir el precio y al cambiar la línea del renglón.
+
+### Factura: renglones de varias líneas (2026-12-09)
+Como en el presupuesto, un renglón de la factura puede ser de **varias líneas** (un kit que trae dos
+artículos del pedido) y una línea puede llevar **varios renglones**. En la revisión
+(`abrirModalRevisionExtraccion`), cada renglón tiene «+ Este renglón también es de otra línea…»
+y sus demás líneas salen como etiquetas (✕ para quitar). Se guarda **al momento** con
+`asignar_renglones` (las asignaciones de los desplegables de la pantalla, también) y la revisión se
+repinta conservando lo escrito (`_fotoRevisionExtraccion` / `_restaurarRevisionExtraccion`).
+- Guardado: una entrada más por línea con el mismo `material` y `k`, detrás de la principal
+  (`_revExtraccionActual.otras`). `_lineasDeRenglones` sigue devolviendo solo la principal (la usan
+  el editor de la hoja y el resto); `_lineasDeRenglonesFactura` devuelve todas.
+- Las líneas unidas por renglones compartidos forman un grupo (`_repartosFactura`) y salen en un
+  bloque «🔗 N líneas que van juntas en la factura», con el importe de todos sus renglones y un
+  precio por línea (`.revext-reparto-precio`). El cálculo es el del presupuesto
+  (`_calcularRepartoFactura`): lo escrito manda, a la única sin precio le va lo que queda y, si
+  todas tienen precio anterior, se reparte en esa proporción y, si no, al mismo precio por unidad
+  (Paloma: con un solo renglón en la factura no se puede saber más, no se obliga a escribirlo); avisa si no suma la factura. Al
+  reabrir, si lo guardado ya suma la factura, sale lo guardado. Cada línea del bloque lleva el
+  aviso de más caro / más barato que la última vez (`_valoracionPrecio`, los del presupuesto),
+  que se recalcula al escribir.
+- Las filas de esos renglones no guardan precio (casilla y precio atenuados): el del bloque manda
+  sobre cualquier otro de esa línea en `_recogerRevisionExtraccion`. Tampoco se calculan ahí los
+  avisos de conjunto ni de cantidades.
 
 ### Precios de la revisión → líneas e histórico (2026-11-23)
-En «🤖 Factura y datos leídos», los precios de las líneas emparejadas salen **marcados** y se guardan en la línea y en `historico_precio` con **«💾 Guardar precios marcados»** (`aplicarPreciosExtraccion` → `actualizar_precio` de `gestionar-linea-pedido`). Nada se guarda solo, a propósito: hay que comprobar envase/unidad. Pero ningún camino los pierde:
+En «🤖 Factura y datos leídos», los precios leídos que aún no están en su línea se guardan en la línea y en `historico_precio` con **«✓ Aceptar»** (`aplicarPreciosExtraccion` → `actualizar_precio` de `gestionar-linea-pedido`); si no falta nada, Aceptar solo cierra. **Sin casillas** (2026-12-10, Paloma: no tenía sentido marcar precios iguales a lo leído): cada fila lleva un botón **«💾 Guardar»** que solo aparece si se cambia su precio o su línea (`_revextFilaCambiada`, `_revextGuardarFila`, que guarda esa fila y repinta sin perder lo escrito en las demás). Lo que «✓ Aceptar» guardará va en una casilla oculta por fila (`revext-check` / `revext-asig-check`, `data-marcado` = cómo estaba al abrir). Si la línea ya tenía un precio distinto de lo leído (corrección a mano), la casilla del precio sale con **lo guardado** y una nota «la factura dice X € · usar»: no se pisa sin querer. El ✕ avisa si se cierra con algo sin guardar. Pero ningún camino los pierde:
 - **Cerrar / ✕** (`cerrarRevisionExtraccion`): si hay precios marcados distintos del que ya tiene su línea, pregunta si guardarlos.
 - **«Usar en la hoja en lugar de las líneas →»** guarda antes lo marcado y luego abre el editor de la hoja.
 - **Filas cuya línea ya tiene precio guardado** salen **desmarcadas** con «guardado: X €» (o «✓ ya guardado» si coincide): volver a guardar lo leído desharía una corrección a mano.
@@ -136,6 +171,8 @@ confirma y manda `fuera_de_presupuesto` (`_lineaFueraDePresupuesto`); la excepci
   y devuelve sus ids en `solicitudes_en_espera`.
 
 ## Recepción de líneas — lógica clave
+
+**Lo recibido, aparte (2026-12-10).** En la ficha del pedido, si hay líneas recibidas enteras y otras que no, salen primero las «📦 Por recibir» y las recibidas van plegadas en «✅ Ya recibidas (N)» (`_lineasPorRecibirYRecibidas`). Las recibidas en parte cuentan como por recibir. Si todo está recibido, o nada, salen todas como siempre. El buscador de líneas despliega las recibidas si encuentra algo en ellas.
 Toda en el servidor: `gestionar-linea-pedido` (`recepcion` / `recepcion_masiva`) →
 `completarRecepcion`, una sola operación: actualiza la línea, el stock y los lotes
 (`actualizarStockMaterial`, con su movimiento), el estado del pedido
@@ -263,6 +300,17 @@ Al editar un ítem legacy, `editMaterial()` pre-rellena `_lotesTemp` con `_esPre
 "Coste total (IVA 21%)" en `verDetallePedido`: suma `Precio_Unitario × Cantidad_Pedida` de todas las líneas + `Gasto_Extra_Importe`, y multiplica por 1.21.
 
 ## Gasto extra del pedido (2026-07-13)
+⚠ **Gasto extra que repite la factura** (2026-12-09): si hay factura leída y las líneas ya suman su
+importe, un gasto extra se cuenta dos veces (caso real: el importe global de una factura de un solo
+renglón puesto como gasto extra y, además, repartido entre las líneas: coste total el doble). El
+«Coste total» lo avisa (`_costeTotalPedidoHtml` / `_cuadreCostePedido`), y también si no cuadra con
+la factura por otro motivo; generar la hoja y enviar a Trebello se paran (`_gastoExtraRepetido`),
+porque el gasto extra viaja como un artículo más.
+La app nunca escribe el gasto extra sola: solo ✏️ «Gasto extra» y «Precargar en Gasto extra» (cargo
+extra que la IA lee en la factura). Para que no se repita: al guardar un gasto extra cuando las líneas
+ya suman la factura se pide confirmación; tras guardar precios (revisión de la factura, 💶 Precios) se
+ofrece quitarlo (`_ofrecerQuitarGastoExtraRepetido`); y en la ficha hay «Quitar el gasto extra»
+(`_quitarGastoExtra`).
 - `pedidos.gasto_extra_concepto` / `gasto_extra_importe` — tasas puntuales (transporte con hielo, impuestos raros...) que **no** deben ser una línea normal (obligaría a "recibirla" y crearía un ítem falso en el inventario).
 - Un solo gasto por pedido; si hay varios conceptos, se combinan en un único texto+importe.
 - `openModalGastoExtra` / `guardarGastoExtraPedido` en `js/pedidos-acciones.js`; botón ✏️ junto a "Gasto extra" en `verDetallePedido`.
@@ -317,7 +365,7 @@ Una hija puede ir a cualquier sitio y sigue siendo alícuota de su madre (entera
 **Solo facturas, no presupuestos (2026-08-19).** El link, `subir-factura.html` y el prompt de `leer-documento-proveedor` piden solo facturas: el precio de un presupuesto no es firme y no debe actualizar `precio_unitario`. No hay validación técnica que lo bloquee; es cuestión del texto.
 
 **Lectura con IA (Gemini):** botón por documento en el detalle — 🤖 si aún no se ha leído, 📋/🔄 (ver datos / releer) si ya tiene resultado. `leerDocumentoConIA` (`js/pedidos-acciones.js`) → Edge Function `leer-documento-proveedor` (Admin/Gestor; necesita el secreto `GEMINI_API_KEY`):
-1. Descarga el archivo y lo manda a Gemini con `responseSchema` pidiendo un array de líneas `{material, cantidad, precio_unitario, unidad, id_linea_sugerida, confianza_match}` — **`precio_unitario` es el precio sin IVA** (como `lineas_pedido.precio_unitario` y el aviso de `modal-precios`). El prompt ignora IVA/totales/cabeceras y devuelve aparte cualquier cargo que no sea artículo (transporte, portes, hielo, tasas...) como `cargo_extra: {concepto, importe}` (nunca como artículo).
+1. Descarga el archivo y lo manda a Gemini con `responseSchema` pidiendo un array de líneas `{material, cantidad, precio_unitario, unidad, id_linea_sugerida, confianza_match}` — **`precio_unitario` es el precio sin IVA** (como `lineas_pedido.precio_unitario` y el aviso de `modal-precios`). El prompt ignora IVA/totales/cabeceras y devuelve aparte cualquier cargo que no sea artículo (transporte, portes, hielo, tasas...) como `cargo_extra: {concepto, importe}` (nunca como artículo). **Importe global (2026-12-09):** un solo precio para varios artículos, sin desglose, NO es cargo extra: es un renglón más, «Importe global: …», cantidad 1, que en la revisión se asigna a varias líneas y se reparte (como un kit). Lo pide el prompt y, si la IA aun así lo devuelve como `cargo_extra` (ningún artículo trae precio, o el concepto dice «importe global / sin desglose»), lo convierte el servidor (`leer-documento-proveedor`) y también el cliente al cargar (`importeGlobalComoRenglon()` en `js/sheets.js`, para lo ya leído). Mismo criterio y mismo texto en los dos sitios: las asignaciones se guardan por el texto del renglón. Antes acababa con «Precargar en Gasto extra» en el gasto extra del pedido, contado dos veces.
 2. **El emparejamiento contra `lineas_pedido` lo hace Gemini, no comparación de texto** (`construirPrompt`): recibe las líneas del pedido (id + nombre + cantidad) y decide a qué `id_linea` va cada artículo, con su conocimiento de marcas/sinónimos (la comparación de palabras fallaba en casos como "Calcofluor White Stain" ↔ "Tinción blanco de calcoflúor"). El servidor **nunca se fía a ciegas**: `resolverMatches` descarta cualquier `id_linea_sugerida` que no exista en el pedido, y si dos artículos van a la misma línea se queda con el de mayor `confianza_match` (el otro cae a `sin_match`). **Nunca crea líneas nuevas**; lo que no encaja queda en `sin_match`, solo informativo.
 3. Guarda el resultado en `documentos_proveedor.datos_extraidos` (jsonb) + `extraido_en`, para no volver a llamar a Gemini al reabrir.
 
@@ -325,7 +373,7 @@ Una hija puede ir a cualquier sitio y sigue siendo alícuota de su madre (entera
 
 **Pantalla partida (2026-11-19).** `modal-revision-extraccion` ocupa casi toda la pantalla: a la izquierda la factura (`_cargarVisorFactura` → `urlDocumento()` de `js/sheets.js`; PDF en `<iframe>#view=FitH&navpanes=0`, imagen en `<img>`), a la derecha **una fila por artículo de la factura en su mismo orden** (`r.items`), con la línea asignada por la IA y el precio editable; las que no tienen línea salen en rojo y se tratan abajo. En ≤900 px, una columna y botón «📄 Ver la factura». El texto «En la hoja como en la factura» de cada fila solo se ve al marcar su casilla.
 
-**Revisión humana obligatoria — solo precio, nunca recepción:** `abrirModalRevisionExtraccion` (`js/pedidos-render.js`); «💾 Guardar precios marcados» (`aplicarPreciosExtraccion`) llama en lote a `gestionar-linea-pedido` `accion:'actualizar_precio'` — la misma de 💶 Precios (`js/contabilidad.js`), así que queda en `historico_precio`. **Nunca toca `cantidad_recibida`** (recibir exige comprobar físicamente lo que ha llegado) **ni `cantidad_pedida`** (es lo que se decidió pedir). Lo que la IA leyó mal se desmarca o se corrige en el campo; no hay un "rechazar" especial. El cargo extra tiene su botón "Precargar en Gasto extra" → `openModalGastoExtra(pedidoId, conceptoSugerido, importeSugerido)`.
+**Revisión humana obligatoria — solo precio, nunca recepción:** `abrirModalRevisionExtraccion` (`js/pedidos-render.js`); «✓ Aceptar» (`aplicarPreciosExtraccion`) llama en lote a `gestionar-linea-pedido` `accion:'actualizar_precio'` — la misma de 💶 Precios (`js/contabilidad.js`), así que queda en `historico_precio`. **Nunca toca `cantidad_recibida`** (recibir exige comprobar físicamente lo que ha llegado) **ni `cantidad_pedida`** (es lo que se decidió pedir). Lo que la IA leyó mal se corrige en el campo; no hay un "rechazar" especial. El cargo extra tiene su botón "Precargar en Gasto extra" → `openModalGastoExtra(pedidoId, conceptoSugerido, importeSugerido)`.
 
 **Cantidad detectada — sin comparar contra lo pedido (2026-08-19).** Se muestra tal cual la lee la factura, nunca en rojo/verde: desde el documento no se sabe si la línea se cuenta por unidad o por envase (criterio de compra de cada material). Si el nombre en la factura menciona un tamaño de envase ("pack 10 uds"), Gemini lo extrae en `unidades_por_envase` (nullable, tal cual, sin calcular) y sale como nota neutra bajo la cantidad.
 
@@ -369,19 +417,41 @@ hoja firmada: **la hoja oficial en PDF la produce y la firma Trebello.** "📄 G
 borrador de trabajo interno.
 
 ### Flujo
+⚠ **Sin factura subida no hay hoja ni Trebello** (2026-12-09): mientras el pedido no tenga ninguna
+factura del proveedor (`facturasProveedorDe`), el bloque «2 · Hoja de pedido» solo enseña un aviso
+(«Sube primero la factura…») en vez de las tarjetas «📤 Por Trebello» y «📄 Hoja a mano», y
+`enviarPedidoATrebello` / `abrirGeneradorHoja` se paran con `_faltaFacturaSubida`. Lo tramitado
+antes de la regla (ya en Trebello, hoja generada o enviada a mano) se sigue enseñando. Es solo en
+pantalla: `enviar-a-trebello` sigue exigiendo solo el nº de factura y los precios.
+
 1. Pedido normal en GestionLab: líneas → factura del proveedor → IA → precios.
 2. **📤 Enviar a Trebello** (tarjeta «📤 Por Trebello» del bloque "2 · Hoja de pedido" de `verDetallePedido`).
 3. `enviarPedidoATrebello` (`js/pedidos-acciones.js`) → Edge Function `enviar-a-trebello`.
 4. La función valida, empaqueta y hace `POST /api/gestionlab/pedidos` en Trebello.
-5. Trebello crea el pedido en Compras en estado `INVOICE_RECEIVED` con las facturas dentro y
-   avisa a las ADMIN. La jefa revisa, saca el PDF, lo firma y lo tramita.
+5. Trebello crea el pedido en Compras en estado `EN_REVISION`, con la factura activa ya validada
+   (no la vuelve a leer con IA). La jefa lo acepta desde «Facturas para aceptar» o la revisión en
+   bloque, y entonces pasa a «Trámites», donde saca el PDF, lo firma y lo tramita.
 
-⚠ **El estado importa.** `EN_REVISION` es la bandeja "Facturas por revisar" (`enRevisionPedidos`
-en `app/[locale]/(dashboard)/compras/page.tsx`), para un pedido *a medias* que espera una factura
-que leer con IA: ahí la tarjeta no muestra las líneas ni el botón de la hoja. Un pedido de
-GestionLab llega completo, así que entra en la lista normal (`activePedidos`, todo lo que no es
-`PAID` ni `EN_REVISION`), donde `pedido-card.tsx` pone el botón "Folla .docx" con la descarga del
-PDF. Si un pedido del puente aparece en `EN_REVISION`, reenviarlo lo sube.
+⚠ **Reenvíos (Trebello PR #104, 2026-12-11).** Reenviar un pedido que aún no está enviado a la
+Secretaría lo actualiza y lo **devuelve a `EN_REVISION`** (la jefa recibe «Pedido de laboratorio
+cambiado: revísao»). Si ya está marcado como enviado a la Secretaría, o `PAID`, Trebello responde
+**409** y no toca nada. `enviar-a-trebello` deja pasar el 409 con el texto de Trebello;
+`callEdgeFunction` pone el código en `e.status` y `enviarPedidoATrebello` lo enseña como aviso
+(«ya está enviado a la Secretaría… pide a la jefa que lo devuelva»), sin reintentar. Para
+corregirlo: en Trebello se quita la marca de enviado (o la Secretaría lo devuelve con «Devolto pola
+Secretaría…») y se reenvía.
+
+(Hasta el 11/12 los pedidos del puente entraban directos en la lista normal, en
+`INVOICE_RECEIVED`, y `EN_REVISION` era solo para los pedidos *a medias* de Trebello.)
+
+### Tramitado no es terminado (2026-12-09)
+Enviar a Trebello (o marcar «Ya la he enviado a secretaría») **no archiva** el pedido si queda
+alguna línea sin `Recibido` (Paloma: se archivó uno con todo sin recibir y ya no se podía registrar
+el albarán). `_darPedidoPorTerminado` lo deja abierto, avisa y, si estaba en «Abierto» o
+«Presupuesto solicitado», lo pasa a «Presupuesto aprobado» para que se pueda recibir. Al registrar
+una recepción (línea o albarán) o cerrar la actuación de un servicio, `_archivarSiTerminado` lo
+archiva solo si ya estaba tramitado y no queda nada por recibir. «📦 Archivar pedido» sigue
+archivando a mano (pregunta si falta algo).
 
 ### Detalles que importan
 - **El secreto vive en el servidor.** `TREBELLO_INGEST_SECRET` + `TREBELLO_INGEST_URL` son
@@ -625,6 +695,13 @@ tipo o como genérico, manda la extensión.
   (hoja de pedido, Trebello, revisión de precios cobrados, aviso de facturas sin leer, adjuntos de
   una intervención) usa `facturasProveedorDe(pedidoId)`, **nunca** `DATA.documentosProveedor` a
   secas. En el servidor, `enviar-a-trebello` salta los presupuestos.
+- **Una factura y un presupuesto por pedido (2026-12-10).** Un pedido no tiene dos facturas (si
+  la casa comercial factura en dos, se divide el pedido). Subir otra factura u otro presupuesto
+  es subir una **versión corregida**: cuenta la última subida (`facturaVigenteDe()`,
+  `presupuestoVigenteDe()`, `facturaLeidaVigenteDe()`, por `Fecha_Subida`, no por ID). Las
+  anteriores se guardan, se ven tachadas y atenuadas (`esDocSustituido()`), se pueden abrir o
+  borrar, pero no se revisan ni se releen (releer una vieja pisaría el Nº de factura del pedido)
+  y no cuentan para hoja, coste, aviso de «sin leer» ni Trebello, que solo envía la última.
 - **Lectura** (`leer-documento-proveedor`): con el presupuesto usa `PROMPT_PRESUPUESTO` (precio
   ya descontado) y guarda `numero_presupuesto` / `fecha_presupuesto`, **sin tocar** el número ni
   la fecha de factura del pedido. Para los dos tipos guarda `linea_por_item` (la línea de cada
@@ -632,8 +709,20 @@ tipo o como genérico, manda la extensión.
 - **Revisión** (`abrirModalRevisionPresupuesto`, pantalla partida como la de la factura): una fila
   por **grupo de líneas del mismo material** (guantes de una talla en dos líneas, 15 + 5, frente a
   un renglón de 20: se compara la suma; `_gruposRevisionPresupuesto`).
+  - **Varios con varios** (2026-12-09): un renglón puede ir con **varias líneas** (un kit que trae
+    dos artículos del pedido) y una línea con **varios renglones**. Abajo, cada renglón enseña sus
+    líneas como etiquetas (✕ para quitar una) y un desplegable «+ Otra línea con este renglón…»;
+    sin ninguna, sobra. Se guarda con `asignar_renglones` como **una entrada por línea** con el
+    mismo `material` y `k` (sin tocar el servidor; la revisión de la factura lee la primera).
+    `_lineasDeRenglonesPresupuesto` devuelve una **lista** de líneas por renglón (vacía = sobra).
+    Los grupos se forman por unión: mismo material **o** renglón compartido. Si el grupo junta
+    materiales distintos (`estado: 'reparto'`, `_repartoRevisionPresupuesto`), las cantidades no
+    se comparan: el importe de sus renglones se reparte y **cada línea lleva su precio**
+    (`.revpres-precio` con `data-id`). Lo escrito manda (`preciosLinea`); lo que queda va entero a
+    la única línea sin precio, o se reparte como el último precio pagado de cada una si todas lo
+    tienen, o si no al mismo precio por unidad. Si los precios no suman el presupuesto (±0,02 €), se avisa, también al aprobar.
   - **Ni más ni menos:** «❌ No está en el presupuesto» y renglones que sobran. Abajo, cada renglón
-    con su línea en un desplegable: corregir a la IA se guarda al momento (`asignar_renglones`;
+    con sus líneas: corregir a la IA se guarda al momento (`asignar_renglones`;
     `__ninguna__` = sobra). Un renglón que no es de ninguna línea: «+ Añadir al pedido» (la línea
     nueva se llama como el renglón y la revisión la empareja sola).
   - **Unidades:** `igual`, `sueltas` (pides 1000 bolsas y ofrecen 1 caja de 1000: «Contar

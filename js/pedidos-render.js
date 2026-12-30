@@ -101,7 +101,7 @@ function _renderFilaSolicitud(s, rol, extraAttrs, snoozeHasta) {
   const urgencia = s.Urgencia || ((s.Observaciones||'').includes('⚠️ URGENTE') ? 'Urgente' : 'Normal');
   const mejorProv = typeof getMejorProveedorPrecio === 'function' ? getMejorProveedorPrecio(s.Material) : null;
   const hintProv = mejorProv && puedeGestionar
-    ? `<div class="sol-card-hint">💡 <strong style="color:var(--accent)">${mejorProv.proveedor}</strong> · ${(mejorProv.media * 1.21).toFixed(2)} € c/IVA</div>`
+    ? `<div class="sol-card-hint">💡 <strong style="color:var(--accent)">${mejorProv.proveedor}</strong> · ${fmtPrecioUnit(mejorProv.media)} € sin IVA</div>`
     : '';
   const mostrarVerPedido = !esProfesor && s.Lista_Pedido && !['Pendiente','Rechazado'].includes(s.Estado);
   const puedeEditarProfesor = esProfesor && s.Estado === 'Pendiente';
@@ -364,7 +364,7 @@ function estadoPedidoClass(estado) {
 function facturasProveedorSinLeer() {
   // Sin IA en la instalación no hay lector: no se avisa de lo que no se puede hacer.
   if (!iaActivada()) return [];
-  return DATA.documentosProveedor.filter(d => !d.Extraido_En && !esPresupuestoDoc(d) &&
+  return DATA.documentosProveedor.filter(d => !d.Extraido_En && !esPresupuestoDoc(d) && !esDocSustituido(d) &&
     DATA.pedidos.some(p => p.ID_Pedido === d.Pedido && p.Estado !== 'Archivado'));
 }
 
@@ -615,7 +615,7 @@ async function copiarLinkProveedor() {
 
 // ── Revisión de lo leído por la IA en un documento del proveedor ──────
 // Escribe dos cosas: el texto de la factura de cada línea para la hoja de
-// pedido (conceptos_factura, ver _celdaConceptoFactura y _bloqueSinMatchEnHoja) y precio_unitario, en lote, vía
+// pedido (conceptos_factura, ver _celdaConceptoFactura) y precio_unitario, en lote, vía
 // la misma acción actualizar_precio que ya usa el botón 💶 Precios
 // (js/contabilidad.js) — nunca cantidad_recibida (eso exige comprobar
 // físicamente lo que ha llegado, no lo que diga una factura) ni
@@ -637,39 +637,6 @@ let _revExtraccionActual = null;
 function _normConcepto(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
-// Artículos de la factura que no son ninguna línea porque la casa comercial
-// ha facturado el pedido con OTROS artículos (caso real: una "Reparación" de
-// 716 € facturada como cámaras Neubauer, guantes y disolventes). Se guardan en
-// el pedido (pedidos.hoja_factura): en la hoja salen en lugar de todas las
-// líneas; las líneas, el inventario y la contabilidad no cambian.
-function _bloqueSinMatchEnHoja(sinMatch, pedidoId, excluir) {
-  const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
-  // Los ya sumados a una línea no cuentan: no sustituyen al pedido.
-  if (!lineas.length || !(sinMatch || []).some((_, idx) => !excluir?.has(idx))) return '';
-  const importeLineas = lineas.reduce((s, l) => s + importeRenglon(l.Precio_Unitario, l.Cantidad_Pedida), 0);
-  return `<div style="margin-top:12px;padding:10px 14px;background:var(--accent-light);border-radius:var(--radius-sm);font-size:13px">
-    <div style="font-weight:600;margin-bottom:6px">🧾 ¿La factura sustituye a todo el pedido?</div>
-    <div style="display:flex;flex-direction:column;gap:4px;margin-bottom:8px">
-      ${sinMatch.map((i, idx) => excluir?.has(idx) ? '' : `<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" class="revext-sm-check" data-idx="${idx}" checked onchange="_sumaSinMatchHoja()" style="width:14px;height:14px;margin-top:2px;flex:none"><span>${_escAttr(i.material)}${i.cantidad != null ? ` — ${i.cantidad}` : ''}${i.precio_unitario != null ? ` × ${Number(i.precio_unitario).toFixed(2)} €` : ''}</span></label>`).join('')}
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-      <span id="revext-sm-suma" data-lineas="${importeLineas}" style="font-size:12px"></span>
-      <button class="btn btn-secondary" style="font-size:12px;padding:4px 12px" onclick="asignarSinMatchAHoja()">Usar en la hoja en lugar de las líneas →</button>
-    </div>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:6px">Solo cambia la hoja de pedido. Las líneas siguen igual en la app y nada entra en el inventario. En el paso siguiente puedes enlazar cada artículo a su material del catálogo para que su precio cuente en el precio medio. Se puede revisar o quitar después en la ficha del pedido → Hoja de pedido → «Los de la factura».</div>
-  </div>`;
-}
-
-function _sumaSinMatchHoja() {
-  const el = document.getElementById('revext-sm-suma');
-  if (!el || !_revExtraccionActual) return;
-  const items = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-sm-check'))
-    .filter(c => c.checked).map(c => _revExtraccionActual.r.sin_match[Number(c.dataset.idx)]).filter(Boolean);
-  const suma = items.reduce((s, i) => s + (Number(i.precio_unitario) || 0) * (i.cantidad != null ? Number(i.cantidad) : 1), 0);
-  const imp = Number(el.dataset.lineas) || 0;
-  el.innerHTML = `Suma: <strong>${suma.toFixed(2)} €</strong> sin IVA${imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con el pedido' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : ''}`;
-}
-
 function _celdaConceptoFactura(m) {
   const textoFactura = String(m.item_detectado?.material || '').trim();
   if (!textoFactura) return '';
@@ -781,12 +748,83 @@ function _lineasDeRenglones(r, pedidoId) {
   });
 }
 
-function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
+// Todas las líneas de cada renglón de la factura (lista; vacía = sin línea):
+// la de _lineasDeRenglones y, además, las que se le añadieron a mano porque
+// el renglón es de varias líneas (2026-12-09: un kit que trae dos artículos
+// del pedido). Se guardan como una entrada más de asignar_renglones con el
+// mismo material y k; _lineasDeRenglones solo lee la primera.
+function _lineasDeRenglonesFactura(r, pedidoId) {
+  if (!r) return [];
+  const items = (r.items || []).length ? r.items : (r.matches || []).map(m => m.item_detectado || {});
+  const principal = _lineasDeRenglones(r, pedidoId);
+  const deEstePedido = id => DATA.lineasPedido.some(l => l.ID_Linea === id && l.Pedido === pedidoId);
+  return items.map((it, n) => {
+    const k = items.slice(0, n).filter(x => x.material === it.material).length;
+    const manuales = (r.asignaciones_manuales || []).filter(a => a.material === it.material && a.k === k).map(a => a.id_linea);
+    return [...new Set([principal[n], ...manuales].filter(id => id && deEstePedido(id)))];
+  });
+}
+
+// Líneas que comparten renglones de la factura: cada grupo, con sus líneas
+// y el importe de todos los renglones que tocan a alguna (null si a alguno le
+// falta cantidad o precio). El importe se reparte entre ellas en la revisión.
+function _repartosFactura(items, lineasDe, pedidoId) {
+  const padre = {};
+  const raiz = x => { while (padre[x] !== x) x = padre[x] = padre[padre[x]]; return x; };
+  lineasDe.forEach(ids => ids.forEach(id => { if (!(id in padre)) padre[id] = id; }));
+  lineasDe.forEach(ids => ids.slice(1).forEach(id => { padre[raiz(id)] = raiz(ids[0]); }));
+  const porRaiz = new Map();
+  lineasDe.forEach(ids => { if (ids.length > 1) { const k = raiz(ids[0]); if (!porRaiz.has(k)) porRaiz.set(k, new Set()); } });
+  Object.keys(padre).forEach(id => { const k = raiz(id); if (porRaiz.has(k)) porRaiz.get(k).add(id); });
+  return [...porRaiz.values()].map(ids => {
+    const ns = lineasDe.map((ls, n) => ls.some(id => ids.has(id)) ? n : -1).filter(n => n !== -1);
+    const completos = ns.every(n => items[n].cantidad != null && items[n].precio_unitario != null);
+    const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+    const lineas = DATA.lineasPedido.filter(l => ids.has(l.ID_Linea)).map(l => {
+      const referencia = _referenciaPrecioLinea(l, p?.Proveedor, pedidoId);
+      const ref = referencia?.ref;
+      return { id: l.ID_Linea, l, C: parseFloat(l.Cantidad_Pedida) || 0, refPrecio: ref?.precio > 0 ? ref.precio : null, referencia };
+    });
+    return { ns, lineas, T: completos ? ns.reduce((s, n) => s + importeRenglon(items[n].precio_unitario, items[n].cantidad), 0) : null };
+  });
+}
+
+// Precios de un grupo de líneas que comparten renglones: lo escrito manda; lo
+// que queda va entero a la única sin precio, o se reparte como el último
+// precio pagado de cada una si todas lo tienen (como en el presupuesto).
+function _calcularRepartoFactura(g, escritos) {
+  const res = g.lineas.map(x => ({ id: x.id, C: x.C, precio: escritos[x.id] > 0 ? escritos[x.id] : null, auto: false }));
+  const faltan = res.filter(x => x.precio == null && x.C > 0);
+  if (g.T != null && faltan.length) {
+    const resto = g.T - res.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+    const refDe = id => g.lineas.find(x => x.id === id).refPrecio;
+    if (resto > 0) {
+      if (faltan.length === 1) { faltan[0].precio = precioSinRedondear(resto / faltan[0].C); faltan[0].auto = 'resto'; }
+      else if (faltan.every(x => refDe(x.id) > 0)) {
+        const peso = faltan.reduce((s, x) => s + refDe(x.id) * x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto * (refDe(x.id) * x.C / peso) / x.C); x.auto = 'historico'; });
+      } else {
+        // Sin precios anteriores de todas, el mismo precio por unidad: la
+        // factura no detalla más y no se puede obligar a saberlo (2026-12-09).
+        const unidades = faltan.reduce((s, x) => s + x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto / unidades); x.auto = 'iguales'; });
+      }
+    }
+  }
+  const suma = res.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+  const completo = res.every(x => x.precio != null);
+  return { res, suma, completo, descuadre: completo && g.T != null && Math.abs(suma - g.T) >= 0.02 ? suma - g.T : 0 };
+}
+
+function abrirModalRevisionExtraccion(idDocumento, pedidoId, repintar) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   const r = doc?.Datos_Extraidos;
   sv('revext-pedido-id', pedidoId);
-  _revExtraccionActual = { idDocumento, pedidoId, r };
   const cont = document.getElementById('revision-extraccion-contenido');
+  // Al repintar (se ha añadido o quitado una línea a un renglón), lo que había
+  // escrito o marcado en pantalla se conserva.
+  const antes = repintar ? _fotoRevisionExtraccion(cont) : null;
+  _revExtraccionActual = { idDocumento, pedidoId, r, cambiada: repintar ? _revExtraccionActual?.cambiada : undefined };
   if (!r) { cont.innerHTML = `<div class="empty-state" style="padding:24px">Todavía no se ha leído este documento.</div>`; openModal('modal-revision-extraccion'); return; }
 
   // Una fila por artículo de la FACTURA, en su mismo orden, para ir bajando a
@@ -811,7 +849,28 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   // de la línea avisa si lo guardado no cuadra (cinta guardada a 32,64 € con
   // cuatro renglones de 16,32: las asignaciones se guardaban, el precio no).
   const lineaDe = _lineasDeRenglones(r, pedidoId);
+  // Renglones con varias líneas (2026-12-09): sus líneas forman un grupo y el
+  // importe se reparte abajo, en «🔗 van juntas»; sus filas no guardan precio.
+  const lineasDe = _lineasDeRenglonesFactura(r, pedidoId);
+  const repartos = _repartosFactura(items, lineasDe, pedidoId);
+  const enReparto = new Map();
+  repartos.forEach((g, gi) => g.lineas.forEach(x => enReparto.set(x.id, gi)));
+  _revExtraccionActual.repartos = repartos;
+  _revExtraccionActual.lineasDe = lineasDe;
+  _revExtraccionActual.claves = items.map((it, n) => ({ material: it.material || '', k: items.slice(0, n).filter(x => x.material === it.material).length }));
+  const lineasPedAll = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
+  // Las demás líneas del renglón (✕ para quitarla) y un desplegable para añadirle otra.
+  const otrasLineasHtml = (n, principal) => {
+    const otras = lineasDe[n].filter(id => id !== principal).map(id => lineasPedAll.find(l => l.ID_Linea === id)).filter(Boolean);
+    (_revExtraccionActual.otras = _revExtraccionActual.otras || {})[n] = otras.map(l => l.ID_Linea);
+    const libres = lineasPedAll.filter(l => l.ID_Linea !== principal && !lineasDe[n].includes(l.ID_Linea));
+    const chips = otras.map(l => `<span style="display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 8px;margin:4px 4px 0 0;border-radius:10px;background:var(--accent-light);font-size:12px">+ ${_escAttr(String(l.Material || '').slice(0, 60))}<button class="icon-btn" style="font-size:11px;padding:0 4px" title="Quitar esta línea del renglón" onclick="_revextQuitarOtraLinea(${n}, '${l.ID_Linea}')">✕</button></span>`).join('');
+    const sel = libres.length ? `<select style="font-size:11px;margin-top:4px;max-width:100%;color:var(--text-muted)" title="Si este renglón de la factura es de varias líneas del pedido (un kit que trae dos artículos), añade aquí las demás: el importe se reparte entre ellas" onchange="if (this.value) _revextAnadirOtraLinea(${n}, this.value)"><option value="">+ Este renglón también es de otra línea…</option>${libres.map(l => `<option value="${l.ID_Linea}">${_escAttr(String(l.Material || '').slice(0, 60))}</option>`).join('')}</select>` : '';
+    const enGrupo = lineasDe[n].some(id => enReparto.has(id));
+    return `${chips ? `<div>${chips}</div>` : ''}${enGrupo ? `<div style="font-size:11px;margin-top:3px;color:var(--accent)">🔗 Va con otras líneas: el precio se reparte abajo, en «Líneas que van juntas».</div>` : ''}${sel ? `<div>${sel}</div>` : ''}`;
+  };
   const conjuntoDeLinea = (idLinea) => {
+    if (enReparto.has(idLinea)) return null;
     const ns = lineaDe.map((id, i) => id === idLinea ? i : -1).filter(i => i !== -1);
     const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
     const pedida = parseFloat(linea?.Cantidad_Pedida) || 0;
@@ -828,7 +887,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   const cubiertasPorHermana = new Set(); // líneas sin renglón que cubre la fila de otra
   const grupoDeLinea = (idLinea) => {
     const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
-    if (!linea) return null;
+    if (!linea || enReparto.has(idLinea)) return null;
     const igual = l => l.ID_Linea === idLinea || (linea.ID_Material && l.ID_Material === linea.ID_Material) || _normConcepto(l.Material) === _normConcepto(linea.Material);
     const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && igual(l));
     const ids = new Set(lineas.map(l => l.ID_Linea));
@@ -868,7 +927,7 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
         return `<tr class="revext-fijo" ${datosRenglon(n, mismaLinea.id_linea)} style="border-bottom:1px solid var(--border)">
           <td style="padding:6px 8px;color:var(--text-muted);text-align:center;vertical-align:top;font-size:11px">${n + 1}</td>
           <td style="padding:6px 8px;vertical-align:top">${factura}</td>
-          <td style="padding:6px 8px;color:var(--text-muted);font-size:12px" colspan="2">↑ La IA lo ha sumado a la misma línea que la fila de arriba con este artículo</td>
+          <td style="padding:6px 8px;color:var(--text-muted);font-size:12px" colspan="2">↑ La IA lo ha sumado a la misma línea que la fila de arriba con este artículo${otrasLineasHtml(n, mismaLinea.id_linea)}</td>
         </tr>`;
       }
       // Sin pareja: se puede asignar a mano a una línea para guardar su precio
@@ -888,7 +947,8 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
       const yaEn = guardada || _lineaQueYaIncluye(itemFactura, pedidoId, r)
         || (absorbe ? DATA.lineasPedido.find(l => l.ID_Linea === absorbe.id_linea) : null);
       // Reconocida por el nombre pero sin precio aún: casilla marcada para guardarlo.
-      const faltaPrecio = yaEn && !absorbe && !(parseFloat(yaEn.Precio_Unitario) > 0) && precioItem != null;
+      const repartido = !!yaEn && enReparto.has(yaEn.ID_Linea);
+      const faltaPrecio = !repartido && yaEn && !absorbe && !(parseFloat(yaEn.Precio_Unitario) > 0) && precioItem != null;
       const filaDeLaLinea = absorbe ? items.findIndex(x => x.material === absorbe.item_detectado?.material) + 1 : 0;
       const notaInicial = guardada
         ? `✓ Asignado a esta línea${guardada.Precio_Unitario ? ` (guardado: ${fmtPrecioUnit(guardada.Precio_Unitario)} €)` : ''}.`
@@ -898,15 +958,15 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
         ? (faltaPrecio ? '✓ Va con esta línea, que aún no tiene precio: se guardará este.' : `✓ Ya va con esta línea${yaEn.Precio_Unitario ? ` (guardado: ${fmtPrecioUnit(yaEn.Precio_Unitario)} €)` : ''}. No hace falta volver a asignarlo.`)
         : sumadoAOtra ? '⚠ La IA lo ha juntado con otro artículo en una línea, promediando el precio. Revisa esa fila o asígnalo aquí a su línea.' : '';
       return `<tr style="border-bottom:1px solid var(--border)${yaEn ? '' : ';background:var(--danger-light,#fdf0f0)'}">
-        <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-asig-check" data-n="${n}" ${faltaPrecio ? 'checked' : 'disabled'} title="${yaEn && !faltaPrecio ? 'Bloqueada: el precio de su línea ya está guardado. Para cambiarlo, vuelve a elegir la línea en el desplegable o márcalo en la fila de la línea.' : 'Marcada: al pulsar «💾 Guardar precios marcados», este precio pasa a la línea elegida y al histórico. Se activa al elegir una línea.'}" style="width:16px;height:16px"></td>
+        <td style="padding:6px 8px;text-align:center;vertical-align:top;font-size:11px;color:var(--text-muted)">${n + 1}</td>
         <td style="padding:6px 8px;vertical-align:top">${factura}</td>
         <td style="padding:6px 8px;vertical-align:top">
-          <select class="revext-asig-linea" data-n="${n}" data-material="${_escAttr(claveRenglon(n).material)}" data-k="${claveRenglon(n).k}" data-inicial="${yaEn?.ID_Linea || ''}" data-prev="${yaEn?.ID_Linea || ''}" onchange="_revextAsignarLinea(${n})" style="width:100%;font-size:12px">
+          <select class="revext-asig-linea" data-n="${n}" data-material="${_escAttr(claveRenglon(n).material)}" data-k="${claveRenglon(n).k}" data-inicial="${yaEn?.ID_Linea || ''}" data-prev="${yaEn?.ID_Linea || ''}" onchange="_revextAsignarLinea(${n}); _revextValorar(this.closest('tr').querySelector('.revext-asig-precio'))" style="width:100%;font-size:12px">
             <option value="">Sin línea — ¿asignar a una línea?</option>
             ${lineasPed.map(l => `<option value="${l.ID_Linea}"${yaEn?.ID_Linea === l.ID_Linea ? ' selected' : ''}>${_escAttr(String(l.Material || '').slice(0, 60))}${l.Precio_Unitario ? ` · ${fmtPrecioUnit(l.Precio_Unitario)} €` : ' · sin precio'}</option>`).join('')}
           </select>
-          <div class="revext-asig-nota" data-n="${n}" style="font-size:11px;color:var(--text-muted);margin-top:3px">${notaInicial}</div></td>
-        <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" min="0" step="any" value="${precioItem ?? ''}" style="width:90px;text-align:right"></td>
+          <div class="revext-asig-nota" data-n="${n}" style="font-size:11px;color:var(--text-muted);margin-top:3px">${repartido ? '' : notaInicial}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${otrasLineasHtml(n, yaEn?.ID_Linea || '')}</td>
+        <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-asig-precio" data-n="${n}" data-precio-item="${precioItem ?? ''}" data-cant="${itemFactura.cantidad ?? ''}" data-inicial="${precioItem ?? ''}" min="0" step="any" value="${precioItem ?? ''}"${repartido ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this); _revextFilaCambiada(this)" style="width:90px;text-align:right${repartido ? ';opacity:.4' : ''}"><input type="checkbox" class="revext-asig-check" data-n="${n}"${repartido ? ' data-reparto="1"' : ''} data-marcado="${faltaPrecio ? '1' : ''}" ${faltaPrecio ? 'checked' : 'disabled'} hidden>${_revextBotonGuardar()}</td>
       </tr>`;
     }
     const lineaObj = DATA.lineasPedido.find(l => l.ID_Linea === m.id_linea);
@@ -947,12 +1007,19 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     hermanas.forEach(l => cubiertasPorHermana.add(l.ID_Linea));
     const hermanasSinPrecio = cuadranHermanas && hermanas.some(l => Math.abs((parseFloat(l.Precio_Unitario) || 0) - (precioPropuesto ?? NaN)) >= 0.005);
     const cantFactura = Number(itemFactura.cantidad);
-    const marcado = tienePrecio && (!yaGuardado || noCuadra || hermanasSinPrecio);
-    const notaGuardado = yaGuardado
-      ? `<div style="font-size:11px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${Math.abs(precioGuardado - (precioPropuesto ?? NaN)) < 1e-6 ? '✓ ya guardado' : `guardado: ${fmtPrecioUnit(precioGuardado)} €`}</div>`
-      : '';
+    const repartida = enReparto.has(m.id_linea);
+    const marcado = !repartida && tienePrecio && (!yaGuardado || noCuadra || hermanasSinPrecio);
+    // Lo que sale en la casilla: lo leído si se va a guardar al aceptar; si
+    // no, lo que ya está guardado (una corrección a mano no se pisa). El botón
+    // 💾 Guardar de la fila solo aparece si se cambia (_revextFilaCambiada).
+    const valorInicial = marcado || !yaGuardado ? (tienePrecio ? precioPropuesto : '') : precioGuardado;
+    const leidoDistinto = yaGuardado && !marcado && tienePrecio && Math.abs(precioGuardado - precioPropuesto) >= 1e-6;
+    const notaGuardado = !yaGuardado || repartida ? ''
+      : leidoDistinto
+      ? `<div style="font-size:11px;color:var(--text-muted)">guardado · la factura dice ${fmtPrecioUnit(precioPropuesto)} € <a href="#" onclick="event.preventDefault(); const i = this.closest('td').querySelector('.revext-precio'); i.value = '${precioPropuesto}'; i.dispatchEvent(new Event('input'))">usar</a></div>`
+      : `<div style="font-size:11px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${Math.abs(precioGuardado - (precioPropuesto ?? NaN)) < 1e-6 ? '✓ ya guardado' : `guardado: ${fmtPrecioUnit(precioGuardado)} €`}</div>`;
     const notaConjunto = conj
-      ? `<div style="font-size:11px;margin-top:3px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${noCuadra ? '⚠ ' : ''}Esta línea lleva los renglones ${conj.ns.map(i => i + 1).join(', ')} de la factura: ${conj.total.toFixed(2)} € ÷ ${conj.pedida} pedidas = <strong>${fmtPrecioUnit(conj.precio)} €/ud</strong>.${noCuadra ? ` Lo guardado (${fmtPrecioUnit(precioGuardado)} €) no cuadra: al pulsar 💾 Guardar se guardará la cifra nueva (desmarca la casilla de la izquierda si no quieres).` : ''}</div>`
+      ? `<div style="font-size:11px;margin-top:3px;color:${noCuadra ? 'var(--warning,#b45309)' : 'var(--text-muted)'}">${noCuadra ? '⚠ ' : ''}Esta línea lleva los renglones ${conj.ns.map(i => i + 1).join(', ')} de la factura: ${conj.total.toFixed(2)} € ÷ ${conj.pedida} pedidas = <strong>${fmtPrecioUnit(conj.precio)} €/ud</strong>.${noCuadra ? ` Lo guardado (${fmtPrecioUnit(precioGuardado)} €) no cuadra: al pulsar ✓ Aceptar se guardará la cifra nueva (si no es así, escribe la buena).` : ''}</div>`
       : '';
     // Cantidad facturada ≠ pedida (asas: factura 5, línea 1). Contabilidad
     // cuenta precio × cantidad pedida, así que lo facturado no llega. No se
@@ -985,35 +1052,34 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
           opciones.push(`<button ${btn} title="Cambia la cantidad pedida de la línea a ${cantFactura} ${_escAttr(unidad)} (es lo que se recibirá y lo que cuenta Contabilidad)" onclick="_revextCantidadLinea('${m.id_linea}', ${cantFactura}, this, ${Math.round(grupo.importeFactura * 100) / 100})">Son ${cantFactura} ${_escAttr(unidad)}</button>`);
         }
         if (grupo.lineas.length === 1 && pedidaLinea > 0) {
-          opciones.push(`<button ${btn} title="Deja la cantidad en ${pedidaLinea} y pone en esta fila el precio que sale de la factura: ${grupo.importeFactura.toFixed(2)} € ÷ ${pedidaLinea}. Se guarda al pulsar 💾 Guardar" onclick="_revextPrecioPorPedida('${m.id_linea}', ${precioPorPedida}, this)">${pedidaLinea === 1 ? 'Es' : 'Son'} ${pedidaLinea} ${_escAttr(unidad)} a ${fmtPrecioUnit(precioPorPedida)} €</button>`);
+          opciones.push(`<button ${btn} title="Deja la cantidad en ${pedidaLinea} y pone en esta fila el precio que sale de la factura: ${grupo.importeFactura.toFixed(2)} € ÷ ${pedidaLinea}. Se guarda al pulsar 💾 Guardar o ✓ Aceptar" onclick="_revextPrecioPorPedida('${m.id_linea}', ${precioPorPedida}, this)">${pedidaLinea === 1 ? 'Es' : 'Son'} ${pedidaLinea} ${_escAttr(unidad)} a ${fmtPrecioUnit(precioPorPedida)} €</button>`);
         }
         notaCantidad = `<div class="revext-cant-aviso" style="font-size:11px;margin-top:3px;color:var(--warning,#b45309)">⚠ La factura cobra ${grupo.importeFactura.toFixed(2)} € y la línea cuenta ${importeLineas.toFixed(2)} € (${grupo.cantPedida} ${_escAttr(unidad)} × precio): Contabilidad usa lo de la línea.${opciones.length
           ? `<div>¿Qué es lo correcto?</div><div>${opciones.join('')}</div>`
           : ' Revisa la cantidad o el precio de la línea.'}</div>`;
       }
     }
-    // Sin semáforo rojo/verde: no hay forma de saber desde la factura si esta
-    // línea se cuenta por unidad suelta o por envase (eso es un criterio tuyo).
-    // Si el servidor dividió el precio del envase entre sus unidades
+    // Más caro o más barato que la última vez: _revextValorar, en la fila
+    // (Paloma, 2026-12-09; antes la factura no lo decía). Si el servidor dividió el precio del envase entre sus unidades
     // (ajustarPrecioPorEnvase en leer-documento-proveedor) se explica aquí.
     const precioPorUnidad = it.precio_envase_original != null && !enEnvases
       ? `<div style="font-size:11px;color:var(--success,#16a34a)">${it.precio_envase_original.toFixed(2)} € ÷ ${it.unidades_por_envase} = ${fmtPrecioUnit(it.precio_unitario)} €/ud</div>`
       : '';
     return `<tr class="revext-fijo" ${datosRenglon(n, m.id_linea)} style="border-bottom:1px solid var(--border)">
-      <td style="padding:6px 8px;text-align:center;vertical-align:top"><div style="font-size:11px;color:var(--text-muted)">${n + 1}</div><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} ${marcado ? 'checked' : ''} ${tienePrecio ? '' : 'disabled'} title="${tienePrecio ? 'Marcada: al pulsar «💾 Guardar precios marcados», el precio de la derecha pasa a esta línea del pedido y al histórico de precios. Desmárcala si no quieres cambiar lo guardado.' : 'La IA no ha leído precio en este renglón'}" style="width:16px;height:16px"></td>
+      <td style="padding:6px 8px;text-align:center;vertical-align:top;font-size:11px;color:var(--text-muted)">${n + 1}</td>
       <td style="padding:6px 8px;vertical-align:top">${factura}</td>
       <td style="padding:6px 8px;vertical-align:top">→ ${_escAttr(m.material_linea)}
-        <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}</td>
-      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" min="0" step="any" value="${tienePrecio ? precioPropuesto : ''}" style="width:90px;text-align:right">${precioPorUnidad}${notaGuardado}</td>
+        <div class="revext-fila-factura">pedido <span class="revext-pedida">${isNaN(pedidaLinea) ? (m.cantidad_pedida ?? '—') : pedidaLinea}</span> · recibido ${lineaObj?.Cantidad_Recibida || m.cantidad_recibida || 0}</div><div class="revext-val" style="font-size:11px;margin-top:3px"></div>${notaConjunto}${notaCantidad}${_celdaConceptoFactura(m)}${otrasLineasHtml(n, m.id_linea)}</td>
+      <td style="padding:6px 8px;text-align:right;vertical-align:top"><input type="number" class="revext-precio" data-id-linea="${m.id_linea}" data-inicial="${valorInicial}" min="0" step="any" value="${valorInicial}"${repartida ? ' disabled title="El precio de esta línea se reparte abajo, en «Líneas que van juntas»"' : ''} oninput="_revextValorar(this); _revextFilaCambiada(this)" style="width:90px;text-align:right${repartida ? ';opacity:.4' : ''}"><input type="checkbox" class="revext-check" data-id-linea="${m.id_linea}"${cuadranHermanas ? ` data-hermanas="${hermanas.map(l => l.ID_Linea).join(',')}"` : ''} data-marcado="${marcado ? '1' : ''}" ${marcado ? 'checked' : ''} ${tienePrecio && !repartida ? '' : 'disabled'} hidden>${precioPorUnidad}${notaGuardado}${_revextBotonGuardar()}</td>
     </tr>`;
   }).join('');
 
   const tabla = items.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">
     <thead><tr style="border-bottom:2px solid var(--border)">
-      <th style="padding:6px 8px;color:var(--text-muted);font-weight:600;font-size:11px;text-align:center" title="Marca la casilla de cada fila cuyo precio quieras guardar en su línea del pedido (y en el histórico de precios) al pulsar «💾 Guardar precios marcados»">Guardar</th>
+      <th style="padding:6px 8px;color:var(--text-muted);font-weight:600;font-size:11px;text-align:center">#</th>
       <th style="text-align:left;padding:6px 8px;color:var(--text-muted);font-weight:600">En la factura</th>
       <th style="text-align:left;padding:6px 8px;color:var(--text-muted);font-weight:600">Línea del pedido</th>
-      <th style="text-align:right;padding:6px 8px;color:var(--text-muted);font-weight:600">€/ud sin IVA</th>
+      <th style="text-align:right;padding:6px 8px;color:var(--text-muted);font-weight:600" title="Los precios leídos que aún no están en su línea se guardan al pulsar «✓ Aceptar». Si cambias uno, sale 💾 Guardar en su fila.">€/ud sin IVA</th>
     </tr></thead>
     <tbody>${filasMatch}</tbody>
   </table>` : `<div class="empty-state" style="padding:16px">No se detectó ningún artículo en el documento.</div>`;
@@ -1031,8 +1097,8 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
         ${puedeAnadirDesdeFactura ? `<button class="btn btn-secondary" style="font-size:11px;padding:3px 10px;white-space:nowrap" onclick="anadirLineaDesdeSinMatch(${idx})">+ Añadir línea nueva</button>` : ''}
       </div>`).join('')}
     </div>
-    <div style="font-size:11px;color:var(--text-muted);margin-top:8px">Si en realidad es una de tus líneas y la IA no la ha reconocido, asígnala arriba en su fila («¿asignar a una línea?») y su precio se guardará con los demás. Usa "+ Añadir línea nueva" solo si de verdad llegó algo que no estaba en el pedido (p.ej. un reactivo no contemplado en el presupuesto). Esto funciona aunque el pedido ya no admita añadir líneas a mano.</div>
-  </div>${_bloqueSinMatchEnHoja(r.sin_match, pedidoId, yaIncluidos)}` : '';
+    <div style="font-size:11px;color:var(--text-muted);margin-top:8px">Si en realidad es una de tus líneas y la IA no la ha reconocido, asígnala arriba en su fila («¿asignar a una línea?») y su precio se guardará con los demás. Usa "+ Añadir línea nueva" solo si de verdad llegó algo que no estaba en el pedido (p.ej. un reactivo no contemplado en el presupuesto). Esto funciona aunque el pedido ya no admita añadir líneas a mano. Si es parte de algo que ya está en el pedido, no hagas nada: en la hoja de pedido sale igualmente, porque la hoja se prepara con la factura entera.</div>
+  </div>` : '';
 
   const cargoExtra = r.cargo_extra ? `<div style="margin-top:16px;padding:10px 14px;background:var(--accent-light);border-radius:var(--radius-sm);font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div>🚚 Cargo extra detectado: <strong>${r.cargo_extra.concepto}</strong> — ${Number(r.cargo_extra.importe).toFixed(2)} €</div>
@@ -1056,9 +1122,9 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
   // error: pueden venir en otra factura, no haberse servido o haberse anulado.
   // Si salen en otra factura leída del pedido, se dice cuál.
   const otrasFacturas = facturasProveedorDe(pedidoId)
-    .filter(d => d.ID_Documento !== idDocumento && d.Datos_Extraidos)
-    .map(d => ({ nombre: d.Nombre_Archivo || 'otra factura', ids: new Set(_lineasDeRenglones(d.Datos_Extraidos, pedidoId)) }));
-  const lineasSinRenglon = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && !lineaDe.includes(l.ID_Linea) && !cubiertasPorHermana.has(l.ID_Linea));
+    .filter(d => d.ID_Documento !== idDocumento && d.Datos_Extraidos && !esDocSustituido(d))
+    .map(d => ({ nombre: d.Nombre_Archivo || 'otra factura', ids: new Set(_lineasDeRenglonesFactura(d.Datos_Extraidos, pedidoId).flat()) }));
+  const lineasSinRenglon = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && !lineasDe.some(ls => ls.includes(l.ID_Linea)) && !cubiertasPorHermana.has(l.ID_Linea));
   const lineasFuera = lineasSinRenglon.length ? `<div style="margin-top:16px;padding:10px 14px;background:#fef3c7;color:#92400e;border-radius:var(--radius-sm);font-size:13px">
     <div style="font-weight:600;margin-bottom:6px">📋 Líneas del pedido que no aparecen en esta factura (${lineasSinRenglon.length}):</div>
     <div style="display:flex;flex-direction:column;gap:3px">
@@ -1070,10 +1136,141 @@ function abrirModalRevisionExtraccion(idDocumento, pedidoId) {
     </div>
     <div style="font-size:11px;margin-top:8px">Puede que vengan en otra factura, que aún no se hayan servido o que se anularan. Si alguna sí está en esta factura con otro nombre, asígnala arriba en su renglón («¿asignar a una línea?»).</div>
   </div>` : '';
-  cont.innerHTML = avisoRespaldo + tabla + sinMatch + lineasFuera + cargoExtra + datosFactura;
-  _sumaSinMatchHoja();
+  // Grupos de líneas que comparten renglones: un precio por línea, que se
+  // guarda con lo demás. Si lo guardado ya suma lo de la factura, sale eso.
+  const bloqueRepartos = repartos.map((g, gi) => {
+    const guardados = {};
+    g.lineas.forEach(x => { const v = parseFloat(x.l.Precio_Unitario); if (v > 0) guardados[x.id] = v; });
+    const sumaGuardada = g.lineas.reduce((s, x) => s + (guardados[x.id] || 0) * x.C, 0);
+    const deInicio = g.T != null && Object.keys(guardados).length === g.lineas.length && Math.abs(sumaGuardada - g.T) < 0.02;
+    const filas = g.lineas.map(x => {
+      const u = _unidadLineaPedido(x.l) || 'ud';
+      return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)">
+        <div><div style="font-weight:500">${_escAttr(x.l.Material || '')}</div><div class="revext-fila-factura">pedido ${x.C} ${_escAttr(u)}${guardados[x.id] ? ` · guardado: ${fmtPrecioUnit(guardados[x.id])} €` : ' · sin precio'}</div><div class="revext-reparto-val" data-id-linea="${x.id}" style="font-size:12px;margin-top:3px"></div></div>
+        <div style="text-align:right;white-space:nowrap"><input type="number" class="revext-reparto-precio" data-g="${gi}" data-id-linea="${x.id}" data-escrito="${deInicio ? '1' : ''}" min="0" step="any" value="${deInicio ? guardados[x.id] : ''}" style="width:90px;text-align:right" oninput="this.dataset.escrito = this.value ? '1' : ''; _revextRecalcReparto(${gi})"> €/${_escAttr(u)}<div class="revext-reparto-nota" data-id-linea="${x.id}" style="font-size:11px;color:var(--text-muted)"></div></div>
+      </div>`;
+    }).join('');
+    return `<div class="revext-reparto" data-g="${gi}" style="margin-top:16px;padding:10px 14px;border:1.5px solid var(--accent);border-radius:var(--radius-sm);font-size:13px">
+      <div style="font-weight:600">🔗 ${g.lineas.length} líneas que van juntas en la factura</div>
+      <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Renglones ${g.ns.map(n => n + 1).join(', ')}${g.T != null ? `: ${g.T.toFixed(2)} € en total` : ''}. Si la factura no dice cuánto es cada una, el importe se reparte solo (como la última vez o, si no, a partes iguales por unidad); puedes cambiar cualquier precio y el resto se ajusta. Se guarda con los demás.</div>
+      <div class="revext-reparto-estado" style="font-size:12px;margin:4px 0"></div>
+      ${filas}
+    </div>`;
+  }).join('');
+  cont.innerHTML = avisoRespaldo + tabla + bloqueRepartos + sinMatch + lineasFuera + cargoExtra + datosFactura;
+  if (antes) _restaurarRevisionExtraccion(cont, antes);
+  repartos.forEach((_, gi) => _revextRecalcReparto(gi));
+  cont.querySelectorAll('.revext-precio, .revext-asig-precio').forEach(inp => { _revextValorar(inp); _revextFilaCambiada(inp); });
+  if (repintar) return;
   openModal('modal-revision-extraccion');
   _cargarVisorFactura(doc);
+}
+
+// Lo escrito y marcado en la revisión de la factura, para no perderlo al repintar.
+function _fotoRevisionExtraccion(cont) {
+  const foto = [];
+  cont.querySelectorAll('input, select').forEach(el => {
+    const clave = [el.className, el.dataset.idLinea || '', el.dataset.n || '', el.dataset.idx || ''].join('|');
+    if (el.classList.contains('revext-reparto-precio') && el.dataset.escrito !== '1') return;
+    if (el.type === 'checkbox' && el.disabled) return;
+    foto.push({ clave, valor: el.type === 'checkbox' ? el.checked : el.value, escrito: el.dataset.escrito });
+  });
+  return foto;
+}
+function _restaurarRevisionExtraccion(cont, foto) {
+  cont.querySelectorAll('input, select').forEach(el => {
+    if (el.tagName === 'SELECT') return; // las asignaciones ya están guardadas
+    const clave = [el.className, el.dataset.idLinea || '', el.dataset.n || '', el.dataset.idx || ''].join('|');
+    const f = foto.find(x => x.clave === clave);
+    if (!f) return;
+    if (el.type === 'checkbox') { if (!el.disabled) el.checked = f.valor; }
+    else { el.value = f.valor; if (f.escrito != null) el.dataset.escrito = f.escrito; }
+  });
+}
+
+// Botón 💾 Guardar de una fila de la revisión de la factura: oculto hasta que
+// se cambia el precio o la línea de esa fila (Paloma, 2026-12-10: antes había
+// una casilla «¿Guardar este precio?» en cada fila, también en las que no
+// había nada que guardar). Lo leído sin tocar se guarda con «✓ Aceptar».
+function _revextBotonGuardar() {
+  return '<div class="revext-guardar-fila" style="display:none;margin-top:4px"><button class="btn btn-primary" style="font-size:11px;padding:2px 10px" onclick="_revextGuardarFila(this)" title="Guarda este precio en su línea del pedido y en el histórico de precios">💾 Guardar</button></div>';
+}
+// ¿Ha cambiado algo en la fila? Enseña u oculta su 💾 Guardar y deja la
+// casilla oculta (lo que «✓ Aceptar» guarda) marcada si hay cambio, o como
+// estaba al abrir si se deshace.
+function _revextFilaCambiada(el) {
+  const tr = el?.closest('tr');
+  const inp = tr?.querySelector('.revext-precio, .revext-asig-precio');
+  const chk = tr?.querySelector('.revext-check, .revext-asig-check');
+  const caja = tr?.querySelector('.revext-guardar-fila');
+  if (!inp || !chk || !caja) return;
+  const sel = tr.querySelector('.revext-asig-linea');
+  const distinto = (a, b) => (a === '' || b === '') ? a !== b : Math.abs(parseFloat(a) - parseFloat(b)) >= 1e-9;
+  const lineaCambiada = !!sel && sel.value !== (sel.dataset.inicial || '');
+  const cambiada = !inp.disabled && (distinto(inp.value.trim(), inp.dataset.inicial || '') || lineaCambiada);
+  const conLinea = !sel || !!sel.value;
+  if (cambiada && conLinea && inp.value.trim()) { chk.disabled = false; chk.checked = true; }
+  else if (!cambiada) { chk.checked = chk.dataset.marcado === '1'; chk.disabled = chk.dataset.marcado !== '1' && !!sel; }
+  caja.style.display = cambiada && conLinea && inp.value.trim() ? '' : 'none';
+}
+
+function _textoValoracion(val, referencia) {
+  const ref = referencia.ref;
+  return `${val.icono} ${val.texto}: ${fmtPrecioUnit(ref.precio)} €${referencia.mismaCasa ? '' : ` en ${ref.proveedor || 'otra casa'}`} (${formatDate(ref.fecha) || ref.fecha}).${val.fin || ''}`;
+}
+
+// Aviso de más caro o más barato que la última vez en una fila normal de la
+// revisión de la factura: el precio de la casilla frente al último pagado por
+// esa línea en otro pedido (_referenciaPrecioLinea). Se recalcula al escribir
+// y al cambiar la línea del renglón. Las filas repartidas no lo llevan aquí
+// (lo lleva el bloque «Líneas que van juntas»).
+function _revextValorar(inp) {
+  const tr = inp?.closest('tr');
+  const div = tr?.querySelector('.revext-val');
+  if (!div) return;
+  div.textContent = '';
+  if (inp.disabled) return;
+  const idLinea = inp.dataset.idLinea || tr.querySelector('.revext-asig-linea')?.value;
+  const linea = idLinea && DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
+  const precio = parseFloat(inp.value);
+  if (!linea || !(precio > 0)) return;
+  const pedidoId = _revExtraccionActual?.pedidoId;
+  const referencia = _referenciaPrecioLinea(linea, DATA.pedidos.find(x => x.ID_Pedido === pedidoId)?.Proveedor, pedidoId);
+  const val = referencia?.ref ? _valoracionPrecio(precio, referencia.ref) : null;
+  div.style.color = val?.color || 'var(--text-muted)';
+  div.textContent = val ? _textoValoracion(val, referencia) : 'Sin precios anteriores con los que comparar.';
+}
+
+// Recalcula los precios de un grupo de líneas que van juntas: rellena las que
+// no ha escrito Paloma y dice si suman lo de la factura.
+function _revextRecalcReparto(gi) {
+  const g = _revExtraccionActual?.repartos?.[gi];
+  const cont = document.getElementById('revision-extraccion-contenido');
+  const caja = cont?.querySelector(`.revext-reparto[data-g="${gi}"]`);
+  if (!g || !caja) return;
+  const escritos = {};
+  caja.querySelectorAll('.revext-reparto-precio').forEach(inp => { const v = parseFloat(inp.value); if (inp.dataset.escrito === '1' && v > 0) escritos[inp.dataset.idLinea] = v; });
+  const c = _calcularRepartoFactura(g, escritos);
+  c.res.forEach(x => {
+    const inp = caja.querySelector(`.revext-reparto-precio[data-id-linea="${x.id}"]`);
+    const nota = caja.querySelector(`.revext-reparto-nota[data-id-linea="${x.id}"]`);
+    if (inp.dataset.escrito !== '1') inp.value = x.precio ?? '';
+    inp.style.borderColor = x.precio == null ? '#f59e0b' : '';
+    nota.textContent = inp.dataset.escrito === '1' ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : x.auto === 'iguales' ? 'repartido a partes iguales' : '';
+    // Más caro o más barato que la última vez (los mismos avisos que el presupuesto).
+    const valDiv = caja.querySelector(`.revext-reparto-val[data-id-linea="${x.id}"]`);
+    const referencia = g.lineas.find(y => y.id === x.id).referencia;
+    const ref = referencia?.ref;
+    const val = x.precio != null && ref ? _valoracionPrecio(x.precio, ref) : null;
+    valDiv.style.color = val?.color || 'var(--text-muted)';
+    valDiv.textContent = val ? _textoValoracion(val, referencia)
+      : x.precio != null && !ref ? 'Sin precios anteriores con los que comparar.' : '';
+  });
+  const est = caja.querySelector('.revext-reparto-estado');
+  if (g.T == null) { est.style.color = '#92400e'; est.textContent = '⚠ A algún renglón le falta la cantidad o el precio: escribe el precio de cada línea.'; }
+  else if (!c.completo) { est.style.color = '#92400e'; est.textContent = '⚠ Falta el precio de alguna línea.'; }
+  else if (c.descuadre) { est.style.color = '#92400e'; est.textContent = `⚠ Con estos precios suman ${c.suma.toFixed(2)} € y la factura cobra ${g.T.toFixed(2)} € (${c.descuadre > 0 ? '+' : '−'}${Math.abs(c.descuadre).toFixed(2)} €).`; }
+  else { est.style.color = 'var(--success)'; est.textContent = `✓ Las ${g.lineas.length} líneas suman ${g.T.toFixed(2)} €, lo mismo que la factura.`; }
 }
 
 // Un artículo sin pareja asignado a mano a una línea. Si esa línea lleva más
@@ -1089,16 +1286,22 @@ function _revextAsignarLinea(n) {
   const idLinea = sel.value;
   const prev = sel.dataset.prev || '';
   sel.dataset.prev = idLinea;
+  // Si toca líneas que van juntas (renglones de varias líneas), cambia el
+  // grupo: se guarda la asignación y se repinta.
+  const reparte = id => id && (_revExtraccionActual?.repartos || []).some(g => g.lineas.some(x => x.id === id));
+  if ((_revExtraccionActual?.otras?.[n] || []).length || reparte(prev) || reparte(idLinea)) { _revextGuardarAsignacionesYRepintar(); return; }
   const base = parseFloat(inp.dataset.precioItem);
   chk.disabled = !idLinea;
   chk.checked = !!idLinea;
   nota.textContent = '';
   // La línea que deja: los renglones que le quedan, con su nuevo precio.
   if (prev && prev !== idLinea) _revextRepartirLinea(prev);
-  if (!idLinea) { inp.value = isNaN(base) ? '' : base; return; }
+  if (!idLinea) { inp.value = isNaN(base) ? '' : base; _revextValorar(inp); _revextFilaCambiada(inp); return; }
   const p = _revextRepartirLinea(idLinea);
-  if (p) { nota.textContent = p.explicacion; return; }
+  if (p) { nota.textContent = p.explicacion; _revextFilaCambiada(inp); return; }
   inp.value = isNaN(base) ? '' : base;
+  _revextValorar(inp);
+  _revextFilaCambiada(inp);
   const linea = DATA.lineasPedido.find(l => l.ID_Linea === idLinea);
   if (linea?.Precio_Unitario) nota.textContent = `La línea tenía ${fmtPrecioUnit(linea.Precio_Unitario)} €: se sustituye por este precio.`;
 }
@@ -1171,9 +1374,9 @@ function _revextPrecioPorPedida(idLinea, precio, btn) {
   const chk = cont.querySelector(`.revext-check[data-id-linea="${idLinea}"]`);
   if (!inp || !chk) return;
   inp.value = precio;
-  chk.disabled = false;
-  chk.checked = true;
-  btn.closest('.revext-cant-aviso').outerHTML = `<div style="font-size:11px;margin-top:3px;color:var(--success,#15803d)">✓ Se guardará ${fmtPrecioUnit(precio)} €/ud al pulsar 💾 Guardar.</div>`;
+  _revextValorar(inp);
+  _revextFilaCambiada(inp);
+  btn.closest('.revext-cant-aviso').outerHTML = `<div style="font-size:11px;margin-top:3px;color:var(--success,#15803d)">✓ Se guardará ${fmtPrecioUnit(precio)} €/ud al pulsar 💾 Guardar o ✓ Aceptar.</div>`;
 }
 
 // Pone el precio propuesto en todos los renglones asignados a esa línea (si
@@ -1186,6 +1389,8 @@ function _revextRepartirLinea(idLinea) {
     const inp = cont.querySelector(`.revext-asig-precio[data-n="${s.dataset.n}"]`);
     const base = parseFloat(inp.dataset.precioItem);
     inp.value = p ? p.precio : (isNaN(base) ? '' : base);
+    _revextValorar(inp);
+    _revextFilaCambiada(inp);
   });
   return p;
 }
@@ -1297,7 +1502,7 @@ function _resumenHojaFactura(p) {
 // con IA si la hay (la hoja tiene que ser la factura, 2026-12-07), y si no,
 // con las líneas (precio × cantidad pedida, que lleva redondeos).
 function _totalFacturaLeida(pedidoId) {
-  const doc = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const doc = facturaLeidaVigenteDe(pedidoId);
   if (!doc) return null;
   return doc.Datos_Extraidos.items.reduce((s, i) => s + importeRenglon(i.precio_unitario, i.cantidad != null ? i.cantidad : 1), 0);
 }
@@ -1307,6 +1512,34 @@ function _comparaConReferenciaHoja(pedidoId, suma) {
   const imp = DATA.lineasPedido.filter(l => l.Pedido === pedidoId)
     .reduce((s, l) => s + importeRenglon(l.Precio_Unitario, l.Cantidad_Pedida), 0);
   return imp ? (Math.abs(suma - imp) < 0.01 ? ' · ✓ cuadra con las líneas' : ` · ⚠ las líneas suman ${imp.toFixed(2)} €`) : '';
+}
+
+// Coste total del pedido: líneas (precio × cantidad pedida) + gasto extra, sin
+// IVA, como la base de la factura. Si hay factura leída y no cuadra con ella, se dice; y si las líneas ya
+// suman la factura, el gasto extra la está contando dos veces (2026-12-09: un
+// importe global puesto como gasto extra y, además, repartido entre las líneas).
+function _cuadreCostePedido(p) {
+  const gasto = parseFloat(p.Gasto_Extra_Importe) || 0;
+  const lineas = DATA.lineasPedido.filter(l => l.Pedido === p.ID_Pedido)
+    .reduce((s, l) => s + (parseFloat(l.Precio_Unitario) || 0) * (parseFloat(l.Cantidad_Pedida) || 0), 0);
+  const doc = facturaLeidaVigenteDe(p.ID_Pedido);
+  const fact = doc ? _totalFacturaLeida(p.ID_Pedido) + (Number(doc.Datos_Extraidos.cargo_extra?.importe) || 0) : null;
+  const margen = 0.05;
+  const descuadre = fact != null && Math.abs(lineas + gasto - fact) >= margen;
+  return { gasto, lineas, coste: lineas + gasto, fact, descuadre, doble: descuadre && gasto > 0 && Math.abs(lineas - fact) < margen };
+}
+function _costeTotalPedidoHtml(p) {
+  const { gasto, lineas, coste, fact, descuadre, doble } = _cuadreCostePedido(p);
+  if (!(coste > 0)) return '—';
+  let aviso = '';
+  if (fact != null) {
+    if (descuadre) {
+      aviso = `<div style="font-size:12px;font-weight:400;color:#92400e;margin-top:3px">⚠ La factura suma ${fact.toFixed(2)} € sin IVA${doble
+        ? `: las líneas ya suman eso y el gasto extra (${gasto.toFixed(2)} €) lo cuenta otra vez. <button class="btn btn-secondary" style="font-size:11px;padding:1px 8px;margin-left:4px" onclick="_quitarGastoExtra('${p.ID_Pedido}', true)">Quitar el gasto extra</button>`
+        : ` y aquí salen ${coste.toFixed(2)} € (líneas ${lineas.toFixed(2)} €${gasto ? ` + gasto extra ${gasto.toFixed(2)} €` : ''}).`}</div>`;
+    }
+  }
+  return `${coste.toFixed(2)} €${aviso}`;
 }
 
 function verDetallePedido(pedidoId) {
@@ -1341,7 +1574,7 @@ function verDetallePedido(pedidoId) {
         <div class="detail-item"><div class="detail-label">Aprobado</div><div class="detail-value">${formatDate(p.Fecha_Aprobacion)||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Nº Factura</div><div class="detail-value">${p.Numero_Factura||'—'}</div></div>
         <div class="detail-item"><div class="detail-label">Fecha factura</div><div class="detail-value">${formatDate(p.Fecha_Factura)||'—'}</div></div>
-        <div class="detail-item"><div class="detail-label">Coste total (IVA 21%)</div><div class="detail-value">${(() => { const gastoExtra = parseFloat(p.Gasto_Extra_Importe)||0; const coste = DATA.lineasPedido.filter(l => l.Pedido === pedidoId).reduce((sum,l) => sum + (parseFloat(l.Precio_Unitario)||0)*(parseFloat(l.Cantidad_Pedida)||0), gastoExtra); return coste > 0 ? (coste * 1.21).toFixed(2) + ' €' : '—'; })()}</div></div>
+        <div class="detail-item"><div class="detail-label">Coste total (sin IVA)</div><div class="detail-value">${_costeTotalPedidoHtml(p)}</div></div>
         <div class="detail-item"><div class="detail-label">Gasto extra</div><div class="detail-value" style="display:flex;align-items:center;gap:8px">${parseFloat(p.Gasto_Extra_Importe)>0 ? `${p.Gasto_Extra_Concepto||'Gasto extra'} · ${parseFloat(p.Gasto_Extra_Importe).toFixed(2)} €` : '—'}${puedeEditar ? `<button class="icon-btn" title="Añadir/editar gasto extra" onclick="openModalGastoExtra('${p.ID_Pedido}')" style="font-size:12px;padding:2px 6px">✏️</button>` : ''}</div></div>
       </div>
       ${puedeEditar ? (() => {
@@ -1353,17 +1586,22 @@ function verDetallePedido(pedidoId) {
         const enviadaAMano = !enTrebello && p.Doc_Enviada_Jefatura === 'TRUE';
         const conHojaFactura = (p.Hoja_Factura || []).length > 0;
         // Con factura leída, la hoja es la factura: sin elegir (2026-12-07).
-        const facturaLeida = docsProv.some(d => (d.Datos_Extraidos?.items || []).length);
+        const facturaLeida = !!facturaLeidaVigenteDe(pedidoId);
+        // Sin la factura del proveedor no hay hoja ni Trebello (2026-12-09): la
+        // hoja tiene que llevar lo que dice la factura. Lo ya tramitado antes
+        // de esta regla se sigue enseñando.
+        const sinFactura = !docsProv.length && !enTrebello && !hojaGenerada && !enviadaAMano;
         // Un presupuesto o una factura del proveedor. 📋 abre su revisión: la
         // del presupuesto (líneas, unidades, precios) o la de la factura.
         const filaDocProv = d => {
           const pres = esPresupuestoDoc(d);
+          const sustituido = esDocSustituido(d);
           const revisar = pres ? `abrirModalRevisionPresupuesto('${d.ID_Documento}','${pedidoId}')` : `abrirModalRevisionExtraccion('${d.ID_Documento}','${pedidoId}')`;
           const aprobado = pres && d.Datos_Extraidos?.aprobado_en ? ` · <span style="color:var(--success)">✓ aprobado ${formatDate(String(d.Datos_Extraidos.aprobado_en).slice(0, 10))}</span>` : '';
-          return `<div class="linea-row">
-              <div class="linea-nombre">${_escAttr(d.Nombre_Archivo)}<div style="font-size:11px;color:var(--text-muted);margin-top:2px">${formatDate(d.Fecha_Subida)||''}${aprobado}</div></div>
+          return `<div class="linea-row"${sustituido ? ' style="opacity:.55"' : ''}>
+              <div class="linea-nombre">${sustituido ? '<s>' : ''}${_escAttr(d.Nombre_Archivo)}${sustituido ? '</s>' : ''}<div style="font-size:11px;color:var(--text-muted);margin-top:2px">${formatDate(d.Fecha_Subida)||''}${sustituido ? ` · versión anterior: la sustituye la última que subiste, que es la que cuenta` : aprobado}</div></div>
               <div class="linea-actions">
-                ${d.Datos_Extraidos
+                ${sustituido ? '' : d.Datos_Extraidos
                   ? `<button class="icon-btn" title="${pres ? 'Revisar el presupuesto' : 'Ver datos leídos con IA'}" onclick="${revisar}">📋</button>
                      ${iaActivada() ? `<button class="icon-btn" title="Releer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🔄</button>` : ''}`
                   : iaActivada() ? `<button class="icon-btn" title="Leer con IA" onclick="leerDocumentoConIA('${d.ID_Documento}','${pedidoId}')">🤖</button>` : ''}
@@ -1392,11 +1630,11 @@ function verDetallePedido(pedidoId) {
             <strong>${txt}</strong><span>Arrástralo aquí o haz clic para buscarlo</span>
           </div>`).join('')}
         </div>` : ''}
-        ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? 's' : ''}</div>
+        ${presupuestosProv.length ? `<div style="font-size:13px;font-weight:500;margin-bottom:6px">📑 Presupuesto${presupuestosProv.length > 1 ? ` <span style="font-weight:400;color:var(--text-muted);font-size:12px">· cuenta el último; ${presupuestosProv.length - 1 > 1 ? `${presupuestosProv.length - 1} versiones anteriores` : 'una versión anterior'}</span>` : ''}</div>
           <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">${presupuestosProv.map(filaDocProv).join('')}</div>` : ''}
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:default">
           <input type="checkbox" ${docsProv.length?'checked':''} disabled style="width:16px;height:16px">
-          <span style="${docsProv.length?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📎 Factura subida${docsProv.length ? ` (${docsProv.length})` : ''}</span>
+          <span style="${docsProv.length?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📎 Factura subida${docsProv.length > 1 ? ` <span style="font-weight:400;color:var(--text-muted);font-size:12px">· cuenta la última; ${docsProv.length - 1 > 1 ? `${docsProv.length - 1} versiones anteriores` : 'una versión anterior'}</span>` : ''}</span>
         </label>
         ${docsProv.length ? `<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
             ${docsProv.map(filaDocProv).join('')}
@@ -1410,6 +1648,7 @@ function verDetallePedido(pedidoId) {
           <span>🧾 La hoja de pedido tiene que llevar lo mismo que la factura. Revisa sus artículos y guárdalos antes de enviarla.</span>
           <button class="btn btn-primary" style="font-size:12px;padding:4px 12px" onclick="openModalHojaFactura('${p.ID_Pedido}')">Preparar la hoja con la factura →</button>
         </div>` : ''}
+        ${sinFactura ? `<div style="font-size:13px;padding:10px 12px;background:var(--bg);border:1px dashed var(--border);border-radius:var(--radius-sm);color:var(--text-soft)">📎 Sube primero la factura del proveedor (arriba, en «📎 Factura», o con el link para la casa comercial). Hasta entonces no se puede hacer la hoja de pedido ni enviarlo a Trebello.</div>` : `
         ${lineas.length && !facturaLeida ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">¿Qué artículos salen en la hoja?</div>
         <div class="toggle-source" style="max-width:460px;margin-bottom:${conHojaFactura ? '8px' : '14px'}">
           <button class="${conHojaFactura ? '' : 'active'}" onclick="elegirArticulosHoja('${p.ID_Pedido}','lineas')">Las líneas del pedido</button>
@@ -1425,7 +1664,7 @@ function verDetallePedido(pedidoId) {
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
           ${tarjeta(enTrebello, enviadaAMano, `
             <div style="font-weight:600;font-size:13px">📤 Por Trebello</div>
-            <div style="font-size:12px;color:var(--text-muted)">Deposita el pedido y las facturas en Compras de Trebello. La hoja la genera y la firma allí la jefa: no hace falta generarla aquí. Al enviarlo, el pedido se da por terminado y se archiva.</div>
+            <div style="font-size:12px;color:var(--text-muted)">Deposita el pedido y las facturas en Compras de Trebello. La hoja la genera y la firma allí la jefa: no hace falta generarla aquí. El pedido se archiva solo cuando esté enviado y recibido todo.</div>
             ${enTrebello ? `<div style="display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap">
                 <span style="color:var(--success);font-weight:500">✓ Enviado${p.Trebello_Pedido_Id && p.Trebello_Pedido_Comun_Id ? ' (2 hojas)' : ''}${p.Fecha_Envio_Trebello ? ` · ${formatDate(p.Fecha_Envio_Trebello.slice(0,10))}` : ''}</span>
                 ${TREBELLO_URL ? `<a href="${TREBELLO_URL}/gl/compras?tab=pedidos" target="_blank" rel="noopener" class="btn btn-secondary" style="font-size:11px;padding:2px 10px;text-decoration:none">↗ Ver en Trebello</a>` : ''}
@@ -1440,14 +1679,14 @@ function verDetallePedido(pedidoId) {
               <button class="btn ${hojaGenerada || enTrebello ? 'btn-secondary' : 'btn-primary'}" style="font-size:12px;padding:4px 12px" onclick="abrirGeneradorHoja('${p.ID_Pedido}')">📄 ${hojaGenerada ? 'Volver a generar' : 'Generar hoja'}</button>
               ${p.Doc_Hoja_Path ? `<button class="btn btn-secondary" style="font-size:11px;padding:2px 10px" onclick="abrirDocumento('${p.Doc_Hoja_Path}')">📥 Abrir hoja</button>` : ''}
             </div>
-            ${enTrebello ? '' : `<label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer" title="Al marcarla el pedido se da por terminado y se archiva">
+            ${enTrebello ? '' : `<label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer" title="El pedido se archiva solo cuando esté enviada y recibido todo">
               <input type="checkbox" id="chk-enviada-jefatura" ${p.Doc_Enviada_Jefatura==='TRUE'?'checked':''} onchange="toggleDocPedido('${p.ID_Pedido}','Doc_Enviada_Jefatura',this.checked)" style="width:16px;height:16px">
               <span style="${p.Doc_Enviada_Jefatura==='TRUE'?'color:var(--success);font-weight:500':'color:var(--text-soft)'}">📬 Ya la he enviado a secretaría</span>
             </label>
-            <div style="font-size:11px;color:var(--text-muted)">Al marcarla, el pedido se da por terminado y se archiva.</div>`}`)}
-        </div>
+            <div style="font-size:11px;color:var(--text-muted)">El pedido se archiva solo cuando esté enviada y recibido todo.</div>`}`)}
+        </div>`}
 
-        ${p.Estado!=='Archivado' && (enTrebello || p.Doc_Enviada_Jefatura==='TRUE') ? `<div style="margin-top:14px"><button class="btn btn-secondary" onclick="_darPedidoPorTerminado('${p.ID_Pedido}')">📦 Archivar pedido</button></div>` : ''}
+        ${p.Estado!=='Archivado' && (enTrebello || p.Doc_Enviada_Jefatura==='TRUE') ? `<div style="margin-top:14px"><button class="btn btn-secondary" onclick="_darPedidoPorTerminado('${p.ID_Pedido}', true)">📦 Archivar pedido</button></div>` : ''}
         ${p.Estado==='Archivado' ? `<div style="margin-top:18px;padding:10px 14px;border:1.5px dashed var(--danger,#dc2626);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
           <span style="font-size:12px;color:var(--text-muted)">⚠️ <strong style="color:var(--danger,#dc2626)">Solo en casos muy excepcionales:</strong> el pedido está tramitado y terminado. Sácalo del archivo únicamente si se archivó por error.</span>
           <button class="btn btn-secondary" style="font-size:11px;padding:2px 10px;color:var(--danger,#dc2626);border-color:var(--danger,#dc2626)" onclick="desarchivarPedido('${p.ID_Pedido}')">↩︎ Desarchivar</button>
@@ -1472,7 +1711,7 @@ function verDetallePedido(pedidoId) {
         </div>
         <div id="buscar-lineas-pedido-nada" class="empty-state" style="padding:16px;display:none">Ninguna línea coincide con la búsqueda.</div>` : ''}
         ${!lineas.length ? `<div class="empty-state" style="padding:24px"><div class="empty-state-icon">📝</div><div class="empty-state-title">Sin líneas todavía</div></div>` :
-          lineasSolicitadas.map(l => _filaLineaPedido(l, p, puedeEditar)).join('')}
+          _lineasPorRecibirYRecibidas(lineasSolicitadas, p, puedeEditar)}
         ${lineasPendientes.length ? `<div style="margin-top:${lineasSolicitadas.length ? '18px' : '0'};border:1px solid var(--warning);border-radius:var(--radius-sm);overflow:hidden">
           <div style="padding:10px 14px;background:var(--warning-light);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div>
@@ -1494,6 +1733,22 @@ function verDetallePedido(pedidoId) {
   showPage('pedido-detalle');
 }
 
+// Líneas del pedido: primero lo que queda por recibir y, aparte y plegado, lo
+// ya recibido entero (Paloma, 2026-12-10: en pedidos largos costaba ver qué
+// faltaba). Si está todo recibido, o nada, salen todas como siempre.
+function _lineasPorRecibirYRecibidas(lineas, p, puedeEditar) {
+  const fila = l => _filaLineaPedido(l, p, puedeEditar);
+  const recibidas = lineas.filter(l => l.Estado_Linea === 'Recibido');
+  const porRecibir = lineas.filter(l => l.Estado_Linea !== 'Recibido');
+  if (!recibidas.length || !porRecibir.length) return lineas.map(fila).join('');
+  return `<div style="font-size:12px;font-weight:600;color:var(--warning,#b45309);margin-bottom:4px">📦 Por recibir (${porRecibir.length})</div>
+    ${porRecibir.map(fila).join('')}
+    <details class="lineas-recibidas" style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
+      <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--success,#16a34a)">✅ Ya recibidas (${recibidas.length})</summary>
+      <div style="margin-top:6px">${recibidas.map(fila).join('')}</div>
+    </details>`;
+}
+
 // Buscador de las líneas de la ficha del pedido (2026-12-07: pedidos de 40+
 // líneas). Filtra en pantalla, sin volver a pintar; la búsqueda se guarda por
 // pedido para que siga puesta tras editar una línea (verDetallePedido repinta).
@@ -1508,6 +1763,9 @@ function _filtrarLineasPedido(query) {
     f.style.display = ok ? '' : 'none';
     if (ok) visibles++;
   });
+  // Lo encontrado entre las ya recibidas (plegadas) se despliega.
+  const plegadas = cont.querySelector('details.lineas-recibidas');
+  if (plegadas && String(query || '').trim() && Array.from(plegadas.querySelectorAll('.linea-row[data-busca]')).some(f => f.style.display !== 'none')) plegadas.open = true;
   const cuenta = document.getElementById('buscar-lineas-pedido-cuenta');
   if (cuenta) cuenta.textContent = String(query || '').trim() ? `${visibles} de ${filas.length}` : '';
   const nada = document.getElementById('buscar-lineas-pedido-nada');
@@ -2131,10 +2389,13 @@ function _toggleRecmasSinInventario(lineaId) {
 // sin redondear (importeRenglon / precioSinRedondear, js/config.js).
 let _revPresupuestoActual = null;
 
-// Línea de cada renglón del presupuesto, en su orden. Manda la asignación a
-// mano (asignar_renglones; '__ninguna__' = sobra); si no, la de la IA
-// (linea_por_item); si no, una línea que se llame igual (la añadida con
-// «+ Añadir al pedido» lleva el texto del presupuesto).
+// Líneas de cada renglón del presupuesto, en su orden: una LISTA por renglón
+// (vacía = sobra). Un renglón puede ir con varias líneas (un kit que cubre dos
+// artículos) y una línea con varios renglones (2026-12-09). Manda la
+// asignación a mano (asignar_renglones: una entrada por línea, mismo material
+// y k; '__ninguna__' = sobra); si no, la de la IA (linea_por_item); si no, una
+// línea que se llame igual (la añadida con «+ Añadir al pedido» lleva el texto
+// del presupuesto).
 function _lineasDeRenglonesPresupuesto(r, pedidoId) {
   const items = r?.items || [];
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
@@ -2143,10 +2404,11 @@ function _lineasDeRenglonesPresupuesto(r, pedidoId) {
   const vistos = {};
   return items.map((it, n) => {
     const k = vistos[it.material] || 0; vistos[it.material] = k + 1;
-    const g = (r.asignaciones_manuales || []).find(a => a.material === it.material && a.k === k);
-    if (g) return existe(g.id_linea) ? g.id_linea : null;
-    if (porIA[n] && existe(porIA[n])) return porIA[n];
-    return lineas.find(l => l.Material === it.material)?.ID_Linea || null;
+    const gs = (r.asignaciones_manuales || []).filter(a => a.material === it.material && a.k === k);
+    if (gs.length) return [...new Set(gs.map(g => g.id_linea).filter(existe))];
+    if (porIA[n] && existe(porIA[n])) return [porIA[n]];
+    const l = lineas.find(x => x.Material === it.material);
+    return l ? [l.ID_Linea] : [];
   });
 }
 
@@ -2161,13 +2423,19 @@ function _unidadesSueltasDeLineaPasada(idLinea, idPedido) {
   const C = parseFloat(l?.Cantidad_Pedida) || 0;
   if (!(C > 0)) return null;
   const casi = (a, b) => Math.abs(a - b) < 0.01;
-  const docs = [...facturasProveedorDe(idPedido), ...presupuestosProveedorDe(idPedido)].filter(d => (d.Datos_Extraidos?.items || []).length);
+  const docs = [facturaVigenteDe(idPedido), presupuestoVigenteDe(idPedido)].filter(d => (d?.Datos_Extraidos?.items || []).length);
   for (const d of docs) {
     const r = d.Datos_Extraidos;
-    const lineaDe = esPresupuestoDoc(d) ? _lineasDeRenglonesPresupuesto(r, idPedido)
-      : (Array.isArray(r.linea_por_item) && r.linea_por_item.length === r.items.length ? r.linea_por_item : _lineasDeRenglones(r, idPedido));
-    const its = r.items.filter((_, n) => lineaDe[n] === idLinea);
-    if (!its.length) continue;
+    // En la factura, un renglón con varias líneas cuenta como compartido.
+    const todasFactura = esPresupuestoDoc(d) ? null : _lineasDeRenglonesFactura(r, idPedido);
+    const lineasDe = esPresupuestoDoc(d) ? _lineasDeRenglonesPresupuesto(r, idPedido)
+      : (Array.isArray(r.linea_por_item) && r.linea_por_item.length === r.items.length ? r.linea_por_item : _lineasDeRenglones(r, idPedido))
+        .map((id, n) => todasFactura[n]?.length > 1 ? todasFactura[n] : id ? [id] : []);
+    const ns = r.items.map((_, n) => n).filter(n => lineasDe[n].includes(idLinea));
+    if (!ns.length) continue;
+    // Un renglón compartido con otras líneas (un kit) no dice cuántas traía esta.
+    if (ns.some(n => lineasDe[n].length > 1)) return null;
+    const its = ns.map(n => r.items[n]);
     const U = its.map(it => Number(it.unidades_por_envase)).find(u => u > 1);
     if (!U || its.some(it => it.cantidad == null)) return null;
     const Q = its.reduce((s, it) => s + Number(it.cantidad), 0);
@@ -2259,20 +2527,30 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
   const lineaDe = _lineasDeRenglonesPresupuesto(r, pedidoId);
   const mismas = _revPresupuestoActual?.mismas || new Set();
   const norm = s => String(s || '').normalize('NFC').trim().toLowerCase();
+  // Grupos: las líneas del mismo material, y además las que comparten un
+  // renglón (un kit que cubre dos artículos, 2026-12-09). Unión de conjuntos.
+  const lineasPed = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
+  const matDe = l => l.ID_Material || 'n:' + norm(l.Material);
+  const padre = {};
+  const raiz = x => { while (padre[x] !== x) x = padre[x] = padre[padre[x]]; return x; };
+  const unir = (a, b) => { padre[raiz(a)] = raiz(b); };
+  lineasPed.forEach(l => { padre[l.ID_Linea] = l.ID_Linea; });
+  const primeraDe = {};
+  lineasPed.forEach(l => { const m = matDe(l); if (primeraDe[m]) unir(l.ID_Linea, primeraDe[m]); else primeraDe[m] = l.ID_Linea; });
+  lineaDe.forEach(ids => ids.slice(1).forEach(id => unir(id, ids[0])));
   const grupos = new Map();
-  DATA.lineasPedido.filter(l => l.Pedido === pedidoId).forEach(l => {
-    const k = l.ID_Material || 'n:' + norm(l.Material);
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(l);
-  });
+  lineasPed.forEach(l => { const k = raiz(l.ID_Linea); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); });
   const casi = (a, b) => Math.abs(a - b) < 0.01;
-  const filas = [...grupos.entries()].map(([clave, ls]) => {
+  const filas = [...grupos.values()].map(ls => {
+    const mats = [...new Set(ls.map(matDe))].sort();
+    const clave = mats.join('|');
     const ids = new Set(ls.map(l => l.ID_Linea));
-    const ns = lineaDe.map((id, n) => ids.has(id) ? n : -1).filter(n => n !== -1);
+    const ns = lineaDe.map((lsIds, n) => lsIds.some(id => ids.has(id)) ? n : -1).filter(n => n !== -1);
     const C = ls.reduce((s, l) => s + (parseFloat(l.Cantidad_Pedida) || 0), 0);
     const f = { clave, ls, ns, C, estado: 'falta', Q: null, U: null, T: null, precio: null, val: null, ref: null, confirmada: false };
     if (!ns.length) return f;
     const its = ns.map(n => items[n]);
+    if (mats.length > 1) return _repartoRevisionPresupuesto(f, its, p);
     f.Q = its.every(it => it.cantidad != null) ? its.reduce((s, it) => s + Number(it.cantidad), 0) : null;
     f.U = its.map(it => Number(it.unidades_por_envase)).find(u => u > 1) || null;
     f.T = its.every(it => it.cantidad != null && it.precio_unitario != null)
@@ -2306,9 +2584,48 @@ function _gruposRevisionPresupuesto(pedidoId, r) {
   return { items, lineaDe, filas, avisoUnidades: f => !f.confirmada && ['sueltas', 'distinta', 'sin-cantidad'].includes(f.estado) };
 }
 
+// Un grupo con líneas de materiales distintos que comparten renglones (un kit
+// que cubre dos artículos, o un renglón que es de dos líneas): las cantidades
+// no se pueden comparar y el importe hay que repartirlo entre las líneas.
+// Cada línea lleva su precio: el escrito por Paloma; si no, lo que queda del
+// importe, repartido como el último precio pagado de cada una (si todas lo
+// tienen), o entero a la única que falte. Se compara línea a línea con su
+// último precio.
+function _repartoRevisionPresupuesto(f, its, p) {
+  f.estado = 'reparto';
+  f.T = its.every(it => it.cantidad != null && it.precio_unitario != null)
+    ? its.reduce((s, it) => s + importeRenglon(it.precio_unitario, it.cantidad), 0) : null;
+  const escritos = _revPresupuestoActual?.preciosLinea || {};
+  f.porLinea = f.ls.map(l => {
+    const C = parseFloat(l.Cantidad_Pedida) || 0;
+    const ref = _referenciaPrecioLinea(l, p?.Proveedor, p?.ID_Pedido);
+    const escrito = escritos[l.ID_Linea] > 0 ? escritos[l.ID_Linea] : null;
+    return { l, C, ref, precio: escrito, escrito: escrito != null, auto: false };
+  });
+  const faltan = f.porLinea.filter(x => x.precio == null && x.C > 0);
+  if (f.T != null && faltan.length) {
+    const resto = f.T - f.porLinea.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+    if (resto > 0) {
+      if (faltan.length === 1) { faltan[0].precio = precioSinRedondear(resto / faltan[0].C); faltan[0].auto = 'resto'; }
+      else if (faltan.every(x => x.ref?.ref?.precio > 0)) {
+        const peso = faltan.reduce((s, x) => s + x.ref.ref.precio * x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto * (x.ref.ref.precio * x.C / peso) / x.C); x.auto = 'historico'; });
+      } else {
+        const unidades = faltan.reduce((s, x) => s + x.C, 0);
+        faltan.forEach(x => { x.precio = precioSinRedondear(resto / unidades); x.auto = 'iguales'; });
+      }
+    }
+  }
+  f.porLinea.forEach(x => { x.val = x.precio != null && x.ref?.ref ? _valoracionPrecio(x.precio, x.ref.ref) : null; });
+  f.suma = f.porLinea.reduce((s, x) => s + (x.precio != null ? x.precio * x.C : 0), 0);
+  f.cuadra = f.porLinea.every(x => x.precio != null);
+  f.descuadre = f.cuadra && f.T != null && Math.abs(f.suma - f.T) >= 0.02 ? f.suma - f.T : 0;
+  return f;
+}
+
 function abrirModalRevisionPresupuesto(idDocumento, pedidoId) {
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
-  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set(), precios: {}, envases: {} };
+  _revPresupuestoActual = { idDocumento, pedidoId, cambiada: false, mismas: new Set(), precios: {}, preciosLinea: {}, envases: {} };
   openModal('modal-revision-presupuesto');
   _cargarVisorFactura(doc, 'revpres-visor', 'revpres-abrir-movil');
   _pintarRevisionPresupuesto();
@@ -2323,12 +2640,13 @@ function _pintarRevisionPresupuesto() {
   if (!r || !p) { cont.innerHTML = `<div class="empty-state" style="padding:24px">Todavía no se ha leído este presupuesto${iaActivada() ? ': pulsa 🤖 en la ficha del pedido' : ''}.</div>`; return; }
   const { items, lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
   const lineas = DATA.lineasPedido.filter(l => l.Pedido === pedidoId);
-  const sobran = items.map((it, n) => lineaDe[n] ? -1 : n).filter(n => n !== -1);
+  const sobran = items.map((it, n) => lineaDe[n].length ? -1 : n).filter(n => n !== -1);
   const cuenta = c => filas.filter(c).length;
   const nFaltan = cuenta(f => f.estado === 'falta');
   const nUnidades = cuenta(avisoUnidades);
-  const nCaro = cuenta(f => ['muy-caro', 'caro'].includes(f.val?.nivel));
-  const nBarato = cuenta(f => ['ganga', 'barato'].includes(f.val?.nivel));
+  const nivelesDe = f => f.porLinea ? f.porLinea.map(x => x.val?.nivel) : [f.val?.nivel];
+  const nCaro = cuenta(f => nivelesDe(f).some(n => ['muy-caro', 'caro'].includes(n)));
+  const nBarato = cuenta(f => nivelesDe(f).some(n => ['ganga', 'barato'].includes(n)));
   const totalPres = items.reduce((s, it) => s + (it.cantidad != null && it.precio_unitario != null ? importeRenglon(it.precio_unitario, it.cantidad) : 0), 0) + (Number(r.cargo_extra?.importe) || 0);
   const esc = _escAttr;
   const chip = (txt, color, bg) => `<span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:500;color:${color};background:${bg};margin:0 6px 6px 0">${txt}</span>`;
@@ -2342,13 +2660,39 @@ function _pintarRevisionPresupuesto() {
   // Los botones nombran el grupo por su posición, no por su clave (un
   // apóstrofo en el nombre del material rompería el onclick).
   _revPresupuestoActual.claves = filas.map(f => f.clave);
+  const renglonesDe = f => f.ns.map(n => { const it = items[n]; return `<div style="font-size:12px;color:var(--text-muted)">📑 ${n + 1}. ${esc(it.material)} · ${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}${lineaDe[n].length > 1 ? ` <em>(con ${lineaDe[n].length} líneas)</em>` : ''}</div>`; }).join('');
+  // Líneas de materiales distintos que comparten renglones: un precio por línea.
+  const filaReparto = (f, i) => {
+    const aviso = (color, html) => `<div style="font-size:12px;color:${color};margin-top:3px">${html}</div>`;
+    const lineasHtml = f.porLinea.map(x => {
+      const u = _unidadLineaPedido(x.l) || 'ud';
+      const ref = x.ref?.ref;
+      const v = x.val ? aviso(x.val.color, `${x.val.icono} ${x.val.texto}: ${fmtPrecioUnit(ref.precio)} €${x.ref.mismaCasa ? '' : ` en ${esc(ref.proveedor || 'otra casa')}`} (${formatDate(ref.fecha) || ref.fecha}).${x.val.fin || ''}`) : '';
+      const nota = x.escrito ? 'escrito por ti' : x.auto === 'resto' ? 'lo que queda del importe' : x.auto === 'historico' ? 'repartido como la última vez' : x.auto === 'iguales' ? 'repartido a partes iguales' : '';
+      return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--border)">
+        <div><div style="font-weight:500;font-size:13px">${esc(x.l.Material)}</div><div style="font-size:12px;color:var(--text-muted)">pides ${x.C} ${esc(u)}${x.l.Precio_Unitario ? ` · ahora a ${fmtPrecioUnit(x.l.Precio_Unitario)} €` : ''}</div>${v}</div>
+        <div style="text-align:right;white-space:nowrap"><input type="number" class="revpres-precio" data-id="${x.l.ID_Linea}" min="0" step="any" value="${x.precio ?? ''}" placeholder="¿precio?" style="width:90px;text-align:right;${x.precio == null ? 'border-color:#f59e0b' : ''}" onchange="_revpresPrecioLinea('${x.l.ID_Linea}', this.value)"> €/${esc(u)}<div style="font-size:11px;color:var(--text-muted)">${nota}</div></div>
+      </div>`;
+    }).join('');
+    let estado;
+    if (f.T == null) estado = aviso('#92400e', '⚠ Al presupuesto le falta la cantidad o el precio de algún renglón: escribe el precio de cada línea.');
+    else if (!f.cuadra) estado = aviso('#92400e', `⚠ Estas líneas van juntas en el presupuesto: ${f.T.toFixed(2)} € en total. Escribe el precio de cada línea.`);
+    else if (f.descuadre) estado = aviso('#92400e', `⚠ Con estos precios suman ${f.suma.toFixed(2)} € y el presupuesto dice ${f.T.toFixed(2)} € (${f.descuadre > 0 ? '+' : '−'}${Math.abs(f.descuadre).toFixed(2)} €).`);
+    else estado = aviso('var(--success)', `✓ Las ${f.ls.length} líneas suman ${f.T.toFixed(2)} €, lo mismo que el presupuesto.`);
+    return `<tr class="revpres-fila" style="border-bottom:1px solid var(--border)">
+      <td colspan="2" style="padding:8px 6px;vertical-align:top">
+        <div style="font-weight:500;font-size:13px">🔗 ${f.ls.length} líneas que van juntas en el presupuesto</div>
+        ${renglonesDe(f)}${estado}${lineasHtml}</td>
+    </tr>`;
+  };
   const filaGrupo = (f, i) => {
+    if (f.estado === 'reparto') return filaReparto(f, i);
     const l = f.ls[0], u = _unidadLineaPedido(l) || 'ud';
     const una = f.ls.length === 1;
     const pendiente = f.ls.every(x => x.Estado_Linea === 'Pendiente');
     const nombre = una ? esc(l.Material) : `${esc(l.Material)} <span style="font-weight:400;color:var(--text-muted)">(${f.ls.length} líneas)</span>`;
     const pides = una ? `${f.C} ${esc(u)}` : `${f.ls.map(x => x.Cantidad_Pedida).join(' + ')} = ${f.C} ${esc(u)}`;
-    const renglones = f.ns.map(n => { const it = items[n]; return `<div style="font-size:12px;color:var(--text-muted)">📑 ${n + 1}. ${esc(it.material)} · ${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}</div>`; }).join('');
+    const renglones = renglonesDe(f);
     const esLoMismo = (txt) => `<button ${btn} onclick="_revpresEsLoMismo(${i})">${txt}</button>`;
     let unidades = '';
     const aviso = (color, html) => `<div style="font-size:12px;color:${color};margin-top:3px">${html}</div>`;
@@ -2394,13 +2738,21 @@ function _pintarRevisionPresupuesto() {
     </tr>`;
   };
 
-  const opciones = sel => `<option value="__ninguna__"${!sel ? ' selected' : ''}>— Sobra: no es de ninguna línea —</option>` + lineas.map(l => `<option value="${l.ID_Linea}"${sel === l.ID_Linea ? ' selected' : ''}>${esc(String(l.Material || '').slice(0, 60))} · ${esc(l.Cantidad_Pedida)}</option>`).join('');
-  const filaRenglon = (it, n) => `<tr style="border-bottom:1px solid var(--border);${lineaDe[n] ? '' : 'background:#fef2f2'}">
+  // Cada renglón con sus líneas (una o varias, ✕ para quitarla) y un
+  // desplegable para añadirle otra. Sin ninguna: sobra.
+  const nombreLinea = l => `${esc(String(l.Material || '').slice(0, 60))} · ${esc(l.Cantidad_Pedida)}`;
+  const filaRenglon = (it, n) => {
+    const asignadas = lineaDe[n].map(id => lineas.find(l => l.ID_Linea === id)).filter(Boolean);
+    const chips = asignadas.map(l => `<span style="display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 8px;margin:0 4px 4px 0;border-radius:10px;background:var(--accent-light);font-size:12px">${nombreLinea(l)}<button class="icon-btn" style="font-size:11px;padding:0 4px" title="Quitar esta línea del renglón" onclick="_revpresQuitarLineaRenglon(${n}, '${l.ID_Linea}')">✕</button></span>`).join('');
+    const libres = lineas.filter(l => !lineaDe[n].includes(l.ID_Linea));
+    const selector = libres.length ? `<select style="font-size:12px;max-width:230px" onchange="if (this.value) _revpresAnadirLineaRenglon(${n}, this.value)"><option value="">${asignadas.length ? '+ Otra línea con este renglón…' : '— Sobra: no es de ninguna línea —'}</option>${libres.map(l => `<option value="${l.ID_Linea}">${nombreLinea(l)}</option>`).join('')}</select>` : '';
+    return `<tr style="border-bottom:1px solid var(--border);${asignadas.length ? '' : 'background:#fef2f2'}">
       <td style="padding:6px;vertical-align:top;font-size:12px;color:var(--text-muted)">${n + 1}</td>
       <td style="padding:6px;vertical-align:top;font-size:12px">${esc(it.material)}<div style="color:var(--text-muted)">${it.cantidad ?? '?'}${it.unidad ? ' ' + esc(it.unidad) : ''} × ${it.precio_unitario != null ? fmtPrecioUnit(it.precio_unitario) + ' €' : '?'}</div></td>
-      <td style="padding:6px;vertical-align:top"><select style="font-size:12px;max-width:230px" onchange="_revpresAsignar(${n}, this.value)">${opciones(lineaDe[n])}</select>
-        ${lineaDe[n] ? '' : `<div><button ${btn} onclick="_revpresAnadirLinea(${n})">+ Añadir al pedido</button></div>`}</td>
+      <td style="padding:6px;vertical-align:top">${chips ? `<div>${chips}</div>` : ''}${selector}
+        ${asignadas.length ? '' : `<div><button ${btn} onclick="_revpresAnadirLinea(${n})">+ Añadir al pedido</button></div>`}</td>
     </tr>`;
+  };
 
   cont.innerHTML = resumen + `
     <table style="width:100%;border-collapse:collapse">
@@ -2408,7 +2760,7 @@ function _pintarRevisionPresupuesto() {
       <tbody>${filas.map(filaGrupo).join('')}</tbody>
     </table>
     <div style="font-weight:600;font-size:13px;margin:18px 0 6px">Renglones del presupuesto</div>
-    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Cada renglón y la línea con la que va. Si la IA se ha equivocado, cámbialo aquí: se guarda al momento.</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Cada renglón y las líneas con las que va. Un renglón puede ir con varias líneas (un kit que trae dos artículos del pedido) y una línea con varios renglones. Si la IA se ha equivocado, cámbialo aquí: se guarda al momento.</div>
     <table style="width:100%;border-collapse:collapse"><tbody>${items.map(filaRenglon).join('')}</tbody></table>`;
 }
 

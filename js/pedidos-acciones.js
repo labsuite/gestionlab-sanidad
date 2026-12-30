@@ -502,6 +502,7 @@ async function guardarRecepcionMasiva() {
       } else {
         showToast(`Albarán registrado: ${procesadas} línea(s)`, 'success');
       }
+      await _archivarSiTerminado(pedidoId);
       renderMaterial(); renderSolicitudes(); renderPedidos(); renderDashboard(); updateBadges();
       verDetallePedido(pedidoId);
     } catch(e) { showToast(e.message || 'Error registrando el albarán', 'error'); console.error(e); hideLoading(); return; }
@@ -697,6 +698,7 @@ async function _completarRecepcionLinea(lineaId, pedidoId, cantRec, obs, idUbica
     await loadAllData();
     showToast('Recepción registrada', 'success');
     closeModal('modal-recepcion-linea');
+    await _archivarSiTerminado(pedidoId);
     renderMaterial(); renderSolicitudes(); renderPedidos(); renderDashboard(); updateBadges();
     verDetallePedido(pedidoId);
   } catch(e) {
@@ -813,7 +815,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   let conceptos = conceptosIniciales || p.Hoja_Factura || [];
   let precargado = notaInicial || '';
   if (!conceptos.length) {
-    const doc = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+    const doc = facturaLeidaVigenteDe(pedidoId);
     if (doc) {
       conceptos = _conceptosDesdeItemsFactura(doc.Datos_Extraidos.items, p.Hoja_Factura);
       precargado = `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Precargado con los ${conceptos.length} artículos leídos en ${_escAttr(doc.Nombre_Archivo || 'la factura')} — revísalo y pulsa Guardar.</div>`;
@@ -824,7 +826,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   // Los artículos que en la revisión de la factura ya van con una línea no
   // piden el material del catálogo: su precio se registra por la línea
   // (2026-12-07). Se reconocen por su texto, renglón a renglón.
-  const docLeido = facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop();
+  const docLeido = facturaLeidaVigenteDe(pedidoId);
   if (docLeido) {
     const r = docLeido.Datos_Extraidos;
     const lineaDe = _lineasDeRenglones(r, pedidoId);
@@ -841,7 +843,7 @@ function openModalHojaFactura(pedidoId, conceptosIniciales, notaInicial) {
   _abrirEditorConceptos('pedido', pedidoId, '', '🧾 Hoja como la factura',
     `Pedido: <strong>${_escAttr(p.Nombre_Lista)}</strong>${_totalFacturaLeida(pedidoId) != null ? ` · la factura leída suma ${_totalFacturaLeida(pedidoId).toFixed(2)} € sin IVA` : (imp ? ` · las líneas suman ${imp.toFixed(2)} € sin IVA` : '')}${precargado}`,
     conceptos,
-    'Para cuando la casa comercial factura el pedido con otros artículos: en la hoja de pedido (Word y Trebello) salen estos en lugar de todas las líneas. Las líneas y el inventario no cambian. Si enlazas un artículo a su material del catálogo, su precio pasa al histórico de precios (precio medio del material y proveedor más barato). Sin filas = la hoja vuelve a usar las líneas.');
+    'La hoja de pedido (Word y Trebello) lleva estos artículos, como la factura, en lugar de las líneas. Las líneas y el inventario no cambian. Si enlazas un artículo a su material del catálogo, su precio pasa al histórico de precios (precio medio del material y proveedor más barato). Sin filas = la hoja vuelve a usar las líneas.');
 }
 
 // El selector "¿Qué artículos salen en la hoja?" de la ficha del pedido. Es
@@ -988,33 +990,6 @@ async function guardarConceptoFactura() {
   hideLoading();
 }
 
-// Desde la revisión de la factura: los artículos sin línea coincidente que
-// en realidad sustituyen a todo el pedido en la hoja (pedidos.hoja_factura).
-// Abre el editor con ellos ya puestos, para enlazar cada uno a su material del
-// catálogo (su precio va al histórico) antes de Guardar. Antes guarda lo marcado
-// arriba (precios de las líneas emparejadas): este botón cerraba la ventana y
-// esos precios se perdían (visto 2026-11-23 en PEDLG75G9).
-async function asignarSinMatchAHoja() {
-  if (!_revExtraccionActual) return;
-  const { pedidoId, r } = _revExtraccionActual;
-  const items = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-sm-check'))
-    .filter(chk => chk.checked).map(chk => r.sin_match[Number(chk.dataset.idx)]).filter(Boolean);
-  if (!items.length) { showToast('Marca los artículos de la factura que deben salir en la hoja', 'info'); return; }
-  const sel = _recogerRevisionExtraccion();
-  if (sel.lineasBody.length || sel.conceptos.length || sel.asignaciones) {
-    showLoading('Guardando precios...');
-    try { showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success'); }
-    catch (e) { hideLoading(); showToast('Error guardando precios: ' + e.message, 'error'); console.error(e); return; }
-    hideLoading();
-  }
-  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
-  const conceptos = _conceptosDesdeItemsFactura(items, p?.Hoja_Factura);
-  closeModal('modal-revision-extraccion');
-  verDetallePedido(pedidoId);
-  openModalHojaFactura(pedidoId, conceptos,
-    `<div style="margin-top:6px;font-size:12px;color:var(--text-muted)">Los ${conceptos.length} artículos que marcaste en la factura. Enlaza cada uno a su material del catálogo para que su precio cuente, y pulsa Guardar.</div>`);
-}
-
 // ============================================================
 // AVANCE SECUENCIAL DE ESTADO DE PEDIDO
 // ============================================================
@@ -1080,24 +1055,57 @@ async function toggleDocPedido(pedidoId, campo, valor) {
   hideLoading();
 }
 
-// Enviar a Trebello o mandar la hoja a secretaría es el último paso del pedido,
-// esté en el estado que esté: en reparaciones y servicios el pedido se hace con
-// la factura ya en la mano y nunca se pasa por «Presupuesto aprobado» ni por la
-// recepción. Por eso se archiva directamente. Solo se pregunta si quedan líneas
-// de material sin recibir, porque archivado ya no se puede recibir el albarán y
-// ese material no entraría en el inventario.
-async function _darPedidoPorTerminado(pedidoId) {
+// Enviar a Trebello o mandar la hoja a secretaría deja el pedido TRAMITADO,
+// pero no terminado si queda algo por recibir (Paloma, 2026-12-09: se archivó
+// un pedido con todo sin recibir y ya no se podía registrar el albarán).
+// Con todo recibido (servicios: con la actuación cerrada), se archiva; si no,
+// se queda abierto y se archiva solo al recibir lo último
+// (_archivarSiTerminado). Si el pedido no había pasado por «Presupuesto
+// aprobado» (reparaciones hechas con la factura en la mano), pasa a ese estado
+// para que se pueda recibir.
+// manual = el botón «📦 Archivar pedido»: archiva aunque falte algo, avisando.
+function _lineasSinRecibir(pedidoId) {
+  return DATA.lineasPedido.filter(l => l.Pedido === pedidoId && l.Estado_Linea !== 'Recibido');
+}
+function _pedidoTramitado(p) {
+  return !!(p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id || p.Doc_Enviada_Jefatura === 'TRUE');
+}
+async function _darPedidoPorTerminado(pedidoId, manual) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
   if (!p || p.Estado === 'Archivado') { verDetallePedido(pedidoId); return; }
-  // Solo cuenta el material: un servicio/equipo sin "realizado" no pierde stock.
-  const sinRecibir = DATA.lineasPedido.filter(l => l.Pedido === pedidoId && (l.Tipo_Linea || 'Material') === 'Material' && l.Estado_Linea !== 'Recibido');
-  if (sinRecibir.length && !confirm(
-    `El pedido queda tramitado y se va a archivar.\n\n` +
-    `Ojo: hay ${sinRecibir.length} línea(s) sin recibir. Archivado ya no se puede registrar ` +
-    `el albarán, así que ese material no entrará en el inventario.\n\n` +
-    `¿Archivarlo igualmente? (Cancelar = se queda abierto para recibirlo)`
-  )) { verDetallePedido(pedidoId); return; }
-  return archivarPedido(pedidoId);
+  const sinRecibir = _lineasSinRecibir(pedidoId);
+  if (!sinRecibir.length) return archivarPedido(pedidoId);
+  if (manual) {
+    if (!confirm(
+      `Hay ${sinRecibir.length} línea(s) sin recibir. Archivado ya no se puede registrar ` +
+      `el albarán, así que ese material no entrará en el inventario.\n\n` +
+      `Normalmente no hace falta archivarlo a mano: se archiva solo al recibir lo último.\n\n` +
+      `¿Archivarlo igualmente? (Cancelar = se queda abierto para recibirlo)`
+    )) { verDetallePedido(pedidoId); return; }
+    return archivarPedido(pedidoId);
+  }
+  if (['Abierto', 'Presupuesto solicitado'].includes(p.Estado)) {
+    try {
+      const { pedido } = await callEdgeFunction('gestionar-pedido', { accion: 'actualizar_estado', id_pedido: pedidoId, estado: 'Presupuesto aprobado' });
+      if (pedido) Object.assign(p, _pedidoSbToObj(pedido)); else p.Estado = 'Presupuesto aprobado';
+    } catch (e) { console.error(e); }
+  }
+  showToast(`Pedido tramitado. Se queda abierto porque hay ${sinRecibir.length} línea(s) sin recibir: se archivará solo cuando recibas lo último.`, 'success', 7000);
+  verDetallePedido(pedidoId);
+  if (typeof renderPedidos === 'function') renderPedidos();
+}
+
+// Tras una recepción (o al cerrar la actuación de un servicio): si el pedido ya
+// estaba tramitado y no queda nada por recibir, se archiva solo.
+async function _archivarSiTerminado(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p || p.Estado === 'Archivado' || !_pedidoTramitado(p) || _lineasSinRecibir(pedidoId).length) return false;
+  try {
+    await callEdgeFunction('gestionar-pedido', { accion: 'archivar', id_pedido: pedidoId });
+    p.Estado = 'Archivado';
+    showToast('Recibido todo: el pedido ya estaba tramitado y se ha archivado (📦 Ver archivo en Pedidos)', 'success', 6000);
+    return true;
+  } catch (e) { showToast(e.message || 'No se pudo archivar el pedido', 'error'); return false; }
 }
 
 // Deposita el pedido (datos + facturas del proveedor) en el módulo Compras de
@@ -1110,7 +1118,7 @@ async function _darPedidoPorTerminado(pedidoId) {
 // Si aún no está guardada, se abre el editor relleno con la factura para
 // revisarlo y guardarlo, y no se sigue. true = hay que esperar a eso.
 function _facturaLeidaDe(pedidoId) {
-  return facturasProveedorDe(pedidoId).filter(d => (d.Datos_Extraidos?.items || []).length).pop() || null;
+  return facturaLeidaVigenteDe(pedidoId);
 }
 function _faltaHojaDeFactura(pedidoId) {
   const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
@@ -1120,9 +1128,31 @@ function _faltaHojaDeFactura(pedidoId) {
   return true;
 }
 
+// Sin la factura del proveedor subida no se hace la hoja ni se envía a
+// Trebello (2026-12-09). Lo que ya se tramitó antes de la regla, sigue.
+function _faltaFacturaSubida(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p) return true;
+  if (facturasProveedorDe(pedidoId).length) return false;
+  if (p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id || p.Doc_Hoja_Generada === 'TRUE' || p.Doc_Enviada_Jefatura === 'TRUE') return false;
+  showToast('Sube primero la factura del proveedor: sin ella no se hace la hoja de pedido ni se envía a Trebello.', 'info');
+  return true;
+}
+// El gasto extra viaja a la hoja como un artículo más: si las líneas ya suman
+// la factura, la hoja saldría con el importe dos veces (2026-12-09).
+function _gastoExtraRepetido(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const c = p && _cuadreCostePedido(p);
+  if (!c?.doble) return false;
+  showToast(`El gasto extra (${c.gasto.toFixed(2)} €) repite lo que ya suman las líneas: la hoja saldría con el doble. Quítalo con «Quitar el gasto extra», bajo el coste total, y vuelve a pulsar el botón.`, 'error', 8000);
+  return true;
+}
+
 async function enviarPedidoATrebello(pedidoId) {
   const idx = DATA.pedidos.findIndex(p => p.ID_Pedido === pedidoId);
   if (idx === -1) return;
+  if (_faltaFacturaSubida(pedidoId)) return;
+  if (_gastoExtraRepetido(pedidoId)) return;
   if (_faltaHojaDeFactura(pedidoId)) return;
   const p = DATA.pedidos[idx];
 
@@ -1130,8 +1160,9 @@ async function enviarPedidoATrebello(pedidoId) {
   // jefa ya firmó la hoja con los datos viejos, esa firma deja de valer.
   if ((p.Trebello_Pedido_Id || p.Trebello_Pedido_Comun_Id) && !confirm(
     'Este pedido ya se envió a Trebello.\n\n' +
-    'Volver a enviarlo actualiza el que hay allí con los datos actuales. ' +
-    'Si la jefa ya firmó la hoja, tendrá que volver a generarla y firmarla.\n\n' +
+    'Volver a enviarlo actualiza el que hay allí con los datos actuales y vuelve a la revisión de la jefa. ' +
+    'Si la jefa ya firmó la hoja, tendrá que volver a generarla y firmarla. ' +
+    'Si ya está enviado a la Secretaría, Trebello no lo deja cambiar: antes hay que devolverlo.\n\n' +
     '¿Actualizarlo en Trebello?'
   )) return;
 
@@ -1155,15 +1186,21 @@ async function enviarPedidoATrebello(pedidoId) {
     } else {
       const n = r.facturas_enviadas || 0;
       showToast(r.nuevo
-        ? `Pedido enviado a Trebello${hojas}${n ? ` con ${n} factura(s)` : ' (sin facturas)'}`
-        : `Pedido actualizado en Trebello${hojas}`, 'success');
+        ? `Pedido enviado a Trebello${hojas}${n ? ` con ${n} factura(s)` : ' (sin facturas)'}: queda para que la jefa lo revise y lo acepte`
+        : `Pedido actualizado en Trebello${hojas}: vuelve a la revisión de la jefa`, 'success');
     }
     hideLoading();
     if (r.nuevo) return _darPedidoPorTerminado(pedidoId);
     verDetallePedido(pedidoId);
     if (typeof renderPedidos === 'function') renderPedidos();
   } catch(e) {
-    showToast(e.message || 'Error enviando a Trebello', 'error');
+    // 409 (Trebello, 2026-12-11): ese pedido ya está enviado a la Secretaría (o
+    // pagado) y Trebello no lo toca. No es un fallo: hay que devolverlo antes.
+    if (e.status === 409) {
+      showToast('Este pedido ya está enviado a la Secretaría en Trebello, así que no se ha cambiado nada. Pide a la jefa que lo devuelva (quitar la marca de enviado) y vuelve a enviarlo.' + (e.message ? ` (Trebello: ${e.message})` : ''), 'warning');
+    } else {
+      showToast(e.message || 'Error enviando a Trebello', 'error');
+    }
   }
   hideLoading();
 }
@@ -1225,7 +1262,7 @@ async function leerDocumentoConIA(idDocumento, pedidoId) {
   try {
     const { resultado, pedido } = await callEdgeFunction('leer-documento-proveedor', { id_documento: idDocumento });
     const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
-    if (doc) { doc.Datos_Extraidos = resultado; doc.Extraido_En = resultado.generado_en; }
+    if (doc) { doc.Datos_Extraidos = importeGlobalComoRenglon(resultado); doc.Extraido_En = resultado.generado_en; }
     // Número y fecha de factura detectados ya se guardaron directamente en
     // el pedido (sin paso manual) — solo falta reflejarlo en DATA local.
     if (pedido) {
@@ -1253,6 +1290,33 @@ async function eliminarDocumentoProveedor(idDocumento, pedidoId) {
     renderPedidos(); renderDashboard(); updateBadges();
   } catch (e) { showToast('Error eliminando: ' + e.message, 'error'); console.error(e); }
   hideLoading();
+}
+
+// Un renglón de la factura que es de varias líneas (2026-12-09): añadirle o
+// quitarle una línea se guarda al momento (con las demás asignaciones de la
+// pantalla) y la revisión se repinta, porque cambia qué líneas van juntas.
+function _revextAnadirOtraLinea(n, idLinea) {
+  const otras = (_revExtraccionActual.otras = _revExtraccionActual.otras || {});
+  otras[n] = [...new Set([...(otras[n] || []), idLinea])];
+  _revextGuardarAsignacionesYRepintar();
+}
+function _revextQuitarOtraLinea(n, idLinea) {
+  const otras = _revExtraccionActual?.otras || {};
+  otras[n] = (otras[n] || []).filter(id => id !== idLinea);
+  _revextGuardarAsignacionesYRepintar();
+}
+async function _revextGuardarAsignacionesYRepintar() {
+  const { idDocumento, pedidoId } = _revExtraccionActual || {};
+  const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
+  if (!doc) return;
+  const { asignaciones } = _recogerRevisionExtraccion();
+  if (asignaciones) {
+    try {
+      const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
+      doc.Datos_Extraidos = importeGlobalComoRenglon(datos_extraidos);
+    } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); }
+  }
+  abrirModalRevisionExtraccion(idDocumento, pedidoId, true);
 }
 
 // Aplica en lote los precios marcados en el modal de revisión — misma
@@ -1289,6 +1353,15 @@ function _recogerRevisionExtraccion() {
     if (i !== -1) lineasBody.splice(i, 1);
     lineasBody.push({ id_linea: idLinea, precio_unitario: precio });
   });
+  // Líneas que van juntas (renglones de varias líneas): su precio repartido
+  // manda sobre cualquier otro de esa línea.
+  document.querySelectorAll('#revision-extraccion-contenido .revext-reparto-precio').forEach(inp => {
+    const precio = inp.value.trim();
+    if (!(parseFloat(precio) > 0)) return;
+    const i = lineasBody.findIndex(l => l.id_linea === inp.dataset.idLinea);
+    if (i !== -1) lineasBody.splice(i, 1);
+    lineasBody.push({ id_linea: inp.dataset.idLinea, precio_unitario: precio });
+  });
   // Texto de la factura para la hoja de pedido (solo las casillas marcadas).
   const conceptos = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-concepto-check'))
     .filter(chk => chk.checked)
@@ -1302,6 +1375,12 @@ function _recogerRevisionExtraccion() {
   // salgan asignados sin depender de adivinarlo (asignar_renglones).
   const selects = Array.from(document.querySelectorAll('#revision-extraccion-contenido .revext-asig-linea'));
   const lista = selects.filter(s => s.value).map(s => ({ material: s.dataset.material || '', k: Number(s.dataset.k) || 0, id_linea: s.value }));
+  // Y las demás líneas de los renglones que son de varias (van detrás: la
+  // primera entrada de cada renglón es su línea principal).
+  Object.entries(_revExtraccionActual?.otras || {}).forEach(([n, ids]) => {
+    const c = _revExtraccionActual.claves?.[n];
+    if (c) ids.forEach(id => lista.push({ material: c.material, k: c.k, id_linea: id }));
+  });
   const clave = l => l.map(a => `${a.material}|${a.k}|${a.id_linea}`).sort().join('\n');
   const asignaciones = clave(lista) !== clave(_revExtraccionActual?.r?.asignaciones_manuales || []) ? lista : null;
   // Cambiadas a mano en el desplegable (para avisar al cerrar sin guardar).
@@ -1309,9 +1388,37 @@ function _recogerRevisionExtraccion() {
   return { lineasBody, conceptos, asignaciones, asignacionesTocadas };
 }
 
+// El gasto extra repite el importe que ya llevan las líneas (lo cuenta dos
+// veces): pasa si se apuntó como gasto extra el importe global de una factura
+// sin desglose y después se repartió entre las líneas (2026-12-09). Tras
+// guardar precios se ofrece quitarlo; en la ficha hay un botón para lo mismo.
+async function _ofrecerQuitarGastoExtraRepetido(pedidoId) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  const c = p && _cuadreCostePedido(p);
+  if (!c?.doble) return;
+  if (!confirm(`Las líneas ya suman lo que cobra la factura (${c.fact.toFixed(2)} € sin IVA), y el gasto extra «${p.Gasto_Extra_Concepto || 'Gasto extra'}» (${c.gasto.toFixed(2)} €) lo cuenta otra vez: el pedido saldría por el doble.\n\n¿Quitar el gasto extra?`)) return;
+  await _quitarGastoExtra(pedidoId);
+}
+async function _quitarGastoExtra(pedidoId, preguntar) {
+  const p = DATA.pedidos.find(x => x.ID_Pedido === pedidoId);
+  if (!p) return;
+  if (preguntar && !confirm(`¿Quitar el gasto extra «${p.Gasto_Extra_Concepto || 'Gasto extra'}» (${(parseFloat(p.Gasto_Extra_Importe) || 0).toFixed(2)} €)?`)) return;
+  showLoading('Quitando el gasto extra...');
+  try {
+    await callEdgeFunction('gestionar-pedido', { accion: 'actualizar_campos', id_pedido: pedidoId, campos: { gasto_extra_concepto: '', gasto_extra_importe: '' } });
+    p.Gasto_Extra_Concepto = ''; p.Gasto_Extra_Importe = '';
+    showToast('Gasto extra quitado', 'success');
+    if (document.getElementById('page-pedido-detalle')?.classList.contains('active')) verDetallePedido(pedidoId);
+  } catch (e) { showToast(e.message || 'No se pudo quitar el gasto extra', 'error'); }
+  hideLoading();
+}
+
 // Precios marcados que todavía no están en su línea (los ya guardados no cuentan).
 function _preciosSinGuardarRevision() {
-  return _recogerRevisionExtraccion().lineasBody.filter(l => {
+  return _soloPreciosNuevos(_recogerRevisionExtraccion().lineasBody);
+}
+function _soloPreciosNuevos(lineasBody) {
+  return lineasBody.filter(l => {
     const linea = DATA.lineasPedido.find(x => x.ID_Linea === l.id_linea);
     return !linea || Math.abs((parseFloat(linea.Precio_Unitario) || 0) - (parseFloat(l.precio_unitario) || 0)) >= 0.005;
   });
@@ -1337,15 +1444,47 @@ async function _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos, asi
 async function aplicarPreciosExtraccion() {
   const pedidoId = v('revext-pedido-id');
   if (!DATA.pedidos.some(x => x.ID_Pedido === pedidoId)) return;
+  // «✓ Aceptar»: guarda solo lo que falta; si ya está todo guardado, cierra.
   const sel = _recogerRevisionExtraccion();
-  if (!sel.lineasBody.length && !sel.conceptos.length && !sel.asignaciones) { showToast('No has marcado nada para guardar', 'info'); return; }
+  sel.lineasBody = _soloPreciosNuevos(sel.lineasBody);
+  if (!sel.lineasBody.length && !sel.conceptos.length && !sel.asignaciones) {
+    closeModal('modal-revision-extraccion');
+    if (_revExtraccionActual?.cambiada) verDetallePedido(pedidoId);
+    return;
+  }
   showLoading('Guardando...');
   try {
     showToast(await _guardarRevisionExtraccion(pedidoId, sel), 'success');
     closeModal('modal-revision-extraccion');
     verDetallePedido(pedidoId);
     renderContabilidad(); renderMaterial();
+    hideLoading();
+    await _ofrecerQuitarGastoExtraRepetido(pedidoId);
   } catch (e) { showToast('Error guardando precios: ' + e.message, 'error'); console.error(e); }
+  hideLoading();
+}
+
+// 💾 Guardar de una fila (sale al cambiar su precio o su línea): guarda solo
+// el precio de esa fila (y de sus hermanas) y las asignaciones de renglones;
+// lo demás que se haya escrito sigue en pantalla (repintar con foto).
+async function _revextGuardarFila(btn) {
+  const tr = btn.closest('tr');
+  const { idDocumento, pedidoId } = _revExtraccionActual || {};
+  if (!tr || !pedidoId) return;
+  const inp = tr.querySelector('.revext-precio, .revext-asig-precio');
+  const precio = (inp?.value || '').trim();
+  const idLinea = inp?.dataset.idLinea || tr.querySelector('.revext-asig-linea')?.value;
+  if (!idLinea || !(parseFloat(precio) >= 0) || precio === '') return;
+  const lineasBody = [{ id_linea: idLinea, precio_unitario: precio }];
+  (tr.querySelector('.revext-check')?.dataset.hermanas || '').split(',').filter(Boolean)
+    .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio }));
+  showLoading('Guardando...');
+  try {
+    const { asignaciones } = _recogerRevisionExtraccion();
+    showToast(await _guardarRevisionExtraccion(pedidoId, { lineasBody, conceptos: [], asignaciones }), 'success');
+    _revExtraccionActual.cambiada = true;
+    abrirModalRevisionExtraccion(idDocumento, pedidoId, true);
+  } catch (e) { showToast(e.message || 'No se pudo guardar el precio', 'error'); console.error(e); }
   hideLoading();
 }
 
@@ -1354,7 +1493,7 @@ async function cerrarRevisionExtraccion() {
   const pendientes = _preciosSinGuardarRevision();
   const tocadas = _recogerRevisionExtraccion().asignacionesTocadas;
   const avisos = [];
-  if (pendientes.length) avisos.push(`${pendientes.length} precio(s) marcados que todavía no se han guardado en sus líneas ni en el histórico de precios`);
+  if (pendientes.length) avisos.push(`${pendientes.length} precio(s) que todavía no se han guardado en sus líneas ni en el histórico de precios`);
   if (tocadas) avisos.push(`${tocadas} renglón(es) de la factura que has asignado a una línea y aún no se han guardado`);
   if (avisos.length && confirm(`Hay ${avisos.join(' y ')}.\n\nAceptar = guardarlo y cerrar\nCancelar = cerrar sin guardar`)) {
     await aplicarPreciosExtraccion();
@@ -1413,6 +1552,14 @@ async function guardarGastoExtraPedido() {
   if (idx === -1) return;
   const importe = parseFloat(v('gasto-extra-importe')) || 0;
   const concepto = importe > 0 ? (v('gasto-extra-concepto').trim() || 'Gasto extra') : '';
+  // Si las líneas ya suman lo que cobra la factura, un gasto extra se contaría
+  // dos veces (2026-12-09). Los portes que la factura cobra aparte no: entonces
+  // las líneas no llegan al total de la factura.
+  const c = _cuadreCostePedido({ ...DATA.pedidos[idx], Gasto_Extra_Importe: '' });
+  if (importe > 0 && c.fact != null && Math.abs(c.lineas - c.fact) < 0.05 && !confirm(
+    `Las líneas del pedido ya suman lo que cobra la factura (${c.fact.toFixed(2)} € sin IVA).\n\n` +
+    `Con este gasto extra de ${importe.toFixed(2)} € el pedido contaría ${(c.fact + importe).toFixed(2)} €, y la hoja saldría con eso.\n\n` +
+    `¿Guardarlo igualmente?`)) return;
   showLoading('Guardando...');
   try {
     await callEdgeFunction('gestionar-pedido', {
@@ -1583,6 +1730,8 @@ async function _refrescarIntervencion(idIntervencion) {
       const idx = DATA.pedidos.findIndex(x => x.ID_Pedido === p.id_pedido);
       if (idx !== -1) DATA.pedidos[idx] = _pedidoSbToObj(p);
     }
+    // Servicio realizado al cerrar la actuación: puede ser lo último que faltaba.
+    for (const id of pedidosIds) await _archivarSiTerminado(id);
   }
 }
 
@@ -1740,22 +1889,38 @@ async function subirDocumentoProveedor(pedidoId, tipo, file) {
 
 // ── Revisión del presupuesto: acciones (la pantalla, en pedidos-render.js) ──
 
-// Renglón n del presupuesto → línea (o '__ninguna__': sobra). Se guarda al
-// momento con las demás asignaciones a mano del documento.
-async function _revpresAsignar(n, idLinea) {
+// Renglón n del presupuesto → sus líneas (una o varias; ninguna = sobra, que
+// se guarda como '__ninguna__'). Una entrada por línea, con el mismo material
+// y k: así el servidor no cambia y la revisión de la factura, que lee una
+// sola, sigue igual (2026-12-09). Se guarda al momento con las demás
+// asignaciones a mano del documento.
+async function _revpresAsignar(n, idsLineas) {
   const { idDocumento, pedidoId } = _revPresupuestoActual || {};
   const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
   const r = doc?.Datos_Extraidos;
   const it = r?.items?.[n];
   if (!it) return;
   const k = r.items.slice(0, n).filter(x => x.material === it.material).length;
+  const ids = [...new Set((idsLineas || []).filter(Boolean))];
   const asignaciones = (r.asignaciones_manuales || []).filter(a => !(a.material === it.material && a.k === k))
-    .concat({ material: it.material, k, id_linea: idLinea || '__ninguna__' });
+    .concat((ids.length ? ids : ['__ninguna__']).map(id => ({ material: it.material, k, id_linea: id })));
   try {
     const { datos_extraidos } = await callEdgeFunction('gestionar-pedido', { accion: 'asignar_renglones', id_pedido: pedidoId, id_documento: idDocumento, asignaciones });
-    doc.Datos_Extraidos = datos_extraidos;
+    doc.Datos_Extraidos = importeGlobalComoRenglon(datos_extraidos);
     _pintarRevisionPresupuesto();
   } catch (e) { showToast(e.message || 'No se pudo guardar la asignación', 'error'); _pintarRevisionPresupuesto(); }
+}
+
+function _revpresLineasDelRenglon(n) {
+  const { idDocumento, pedidoId } = _revPresupuestoActual || {};
+  const r = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento)?.Datos_Extraidos;
+  return r ? (_lineasDeRenglonesPresupuesto(r, pedidoId)[n] || []) : [];
+}
+function _revpresAnadirLineaRenglon(n, idLinea) {
+  _revpresAsignar(n, [..._revpresLineasDelRenglon(n), idLinea]);
+}
+function _revpresQuitarLineaRenglon(n, idLinea) {
+  _revpresAsignar(n, _revpresLineasDelRenglon(n).filter(id => id !== idLinea));
 }
 
 // Cambia la cantidad de la línea a la del presupuesto, y su unidad a la del
@@ -1804,6 +1969,14 @@ function _revpresPrecio(i, valor) {
   if (clave == null) return;
   const v = parseFloat(valor);
   if (v > 0) _revPresupuestoActual.precios[clave] = v; else delete _revPresupuestoActual.precios[clave];
+  _pintarRevisionPresupuesto();
+}
+// Precio de una línea en un grupo de líneas que comparten renglones (el
+// importe se reparte entre ellas). Vale para esta revisión.
+function _revpresPrecioLinea(idLinea, valor) {
+  if (!_revPresupuestoActual) return;
+  const v = parseFloat(valor);
+  if (v > 0) _revPresupuestoActual.preciosLinea[idLinea] = v; else delete _revPresupuestoActual.preciosLinea[idLinea];
   _pintarRevisionPresupuesto();
 }
 async function _revpresEnvase(i, cual, valor) {
@@ -1856,21 +2029,27 @@ async function aprobarPresupuesto() {
   if (!p || !doc?.Datos_Extraidos) return;
   // TODOS los precios pasan a sus líneas y al histórico (Paloma, 2026-12-07).
   // Una fila por grupo de líneas del mismo material: el precio va a todas.
+  // En un grupo de líneas que comparten renglones, cada una lleva el suyo (data-id).
   const lineasBody = [];
   document.querySelectorAll('#revpres-contenido .revpres-fila').forEach(tr => {
-    const precio = parseFloat(tr.querySelector('.revpres-precio')?.value);
     // Y cuánto trae cada envase según el presupuesto revisado: a su compra.
     const envase = parseFloat(tr.dataset.envase);
-    if (precio > 0) String(tr.dataset.ids || '').split(',').filter(Boolean)
-      .forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio, ...(envase > 0 ? { unidades_por_envase: envase } : {}) }));
+    tr.querySelectorAll('.revpres-precio').forEach(inp => {
+      const precio = parseFloat(inp.value);
+      if (!(precio > 0)) return;
+      const ids = inp.dataset.id ? [inp.dataset.id] : String(tr.dataset.ids || '').split(',').filter(Boolean);
+      ids.forEach(id => lineasBody.push({ id_linea: id, precio_unitario: precio, ...(!inp.dataset.id && envase > 0 ? { unidades_por_envase: envase } : {}) }));
+    });
   });
   const r = doc.Datos_Extraidos;
   const { lineaDe, filas, avisoUnidades } = _gruposRevisionPresupuesto(pedidoId, r);
   const avisos = [];
   const nFaltan = filas.filter(f => f.estado === 'falta').length;
   const nUnid = filas.filter(avisoUnidades).length;
-  const nSobran = lineaDe.filter(x => !x).length;
-  const nCaro = filas.filter(f => f.val?.nivel === 'muy-caro').length;
+  const nSobran = lineaDe.filter(x => !x.length).length;
+  const nCaro = filas.filter(f => (f.porLinea ? f.porLinea.map(x => x.val?.nivel) : [f.val?.nivel]).includes('muy-caro')).length;
+  const nDescuadre = filas.filter(f => f.descuadre).length;
+  if (nDescuadre) avisos.push(`${nDescuadre} grupo(s) de líneas juntas cuyos precios no suman lo que dice el presupuesto`);
   if (nFaltan) avisos.push(`${nFaltan} artículo(s) del pedido no están en el presupuesto`);
   if (nSobran) avisos.push(`${nSobran} renglón(es) del presupuesto no son de ninguna línea`);
   const sinPrecio = [...document.querySelectorAll('#revpres-contenido .revpres-precio')].filter(inp => !(parseFloat(inp.value) > 0)).length;

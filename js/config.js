@@ -53,8 +53,22 @@ const TREBELLO_URL = CENTRO.trebelloUrl || null;
 // es de la FACTURA (hoja de pedido, Trebello, revisión de precios cobrados)
 // usa facturasProveedorDe(); nunca DATA.documentosProveedor a secas.
 function esPresupuestoDoc(d) { return String(d?.Path || '').startsWith('presupuestos-proveedor/'); }
-function facturasProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && !esPresupuestoDoc(d)); }
-function presupuestosProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && esPresupuestoDoc(d)); }
+// Siempre en el orden en que se subieron (la base los da por ID, que no es eso).
+const _porFechaSubida = (a, b) => String(a.Fecha_Subida || '').localeCompare(String(b.Fecha_Subida || ''));
+function facturasProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && !esPresupuestoDoc(d)).sort(_porFechaSubida); }
+function presupuestosProveedorDe(pedidoId) { return DATA.documentosProveedor.filter(d => d.Pedido === pedidoId && esPresupuestoDoc(d)).sort(_porFechaSubida); }
+// Un pedido tiene UNA factura y UN presupuesto (2026-12-10): si se sube otro,
+// es una versión corregida y sustituye a la anterior, que se guarda (se ve
+// atenuada, se puede abrir o borrar) pero ya no cuenta para nada: ni Nº de
+// factura, ni hoja, ni coste, ni Trebello. Cuenta el último subido.
+function facturaVigenteDe(pedidoId) { return facturasProveedorDe(pedidoId).pop() || null; }
+function presupuestoVigenteDe(pedidoId) { return presupuestosProveedorDe(pedidoId).pop() || null; }
+// La factura vigente, si ya está leída (con artículos); si no, null.
+function facturaLeidaVigenteDe(pedidoId) { const d = facturaVigenteDe(pedidoId); return (d?.Datos_Extraidos?.items || []).length ? d : null; }
+function esDocSustituido(d) {
+  const v = esPresupuestoDoc(d) ? presupuestoVigenteDe(d.Pedido) : facturaVigenteDe(d.Pedido);
+  return !!v && v.ID_Documento !== d.ID_Documento;
+}
 
 // ── Precios e importes (2026-12-07) ─────────────────────────────────────
 // Como en las facturas: el precio unitario NUNCA se redondea (0,234 €;

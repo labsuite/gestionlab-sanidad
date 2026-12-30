@@ -979,7 +979,7 @@ function openFichaIntervencion(intIdx) {
   if (lineasPed.length) {
     const html = lineasPed.map(l => {
       const ped = DATA.pedidos.find(p => p.ID_Pedido === l.Pedido);
-      const docs = facturasProveedorDe(l.Pedido);
+      const docs = [facturaVigenteDe(l.Pedido)].filter(Boolean);
       const precio = l.Precio_Unitario ? (parseFloat(l.Precio_Unitario) * (parseFloat(l.Cantidad_Pedida) || 1)).toLocaleString('es-ES', { style: 'currency', currency: 'EUR' }) : 'sin precio aún';
       return `<div style="margin-top:4px;font-size:12px">💶 En el pedido <a href="#" onclick="closeModal('modal-ficha-intervencion');verDetallePedido('${l.Pedido}');return false">«${_escAttr(ped?.Nombre_Lista || l.Pedido)}»</a> · ${precio}${ped?.Proveedor ? ' · ' + _escAttr(ped.Proveedor) : ''}
         ${docs.map(d => `<a href="#" onclick="abrirDocumento('${_escAttr(d.Path)}');return false" style="margin-left:6px">📎 ${_escAttr(d.Nombre_Archivo || 'Factura')}</a>`).join('')}</div>`;
