@@ -33,6 +33,7 @@ los demás. Si un módulo falla al cargar, la app sigue y Configuración dice cu
 | `TALLER.leer(tabla, { donde, orden, ascendente, limite })` | Filas de una tabla `local_` |
 | `TALLER.anadir(tabla, fila)` · `.cambiar(tabla, id, cambios)` · `.borrar(tabla, id)` | Escribir en una tabla `local_` (con columna `id`) |
 | `TALLER.datos.equipos()` · `.ubicaciones()` · `.material()` | Datos comunes, solo para leer |
+| `TALLER.leerComun(tabla, opciones)` | Filas de una tabla común, solo para leer. Para réplicas (ver abajo) |
 | `TALLER.rol()` | `'Alumno'`, `'Profesor'`, `'Gestor'` o `'Administrador'` |
 | `TALLER.texto(x)` | Escapar un texto antes de meterlo en el HTML |
 | `TALLER.fecha(d)` · `.aviso(mensaje, 'success' \| 'error')` · `.repintar(id)` | Fechas, avisos y volver a dibujar |
@@ -43,6 +44,21 @@ la app puede cambiar sin avisar**: no usarla.
 
 ⚠ **Para quien mantiene el código común:** a `TALLER` y a esos estilos se les añade, pero no se
 les quita ni se les cambia nada. Romperían en silencio los módulos de los talleres.
+
+## Réplica de un módulo común
+
+Cuando un taller necesita un módulo común distinto y su propuesta no entra para todos:
+
+1. **Mirar antes si llega con menos:** ocultar o renombrar campos, campos propios, o un módulo
+   pequeño que complete el común. Los módulos del núcleo no se pueden apagar ni sustituir.
+2. Apagar el módulo común en ⚙️ Configuración (solo se oculta: sus datos siguen ahí).
+3. Escribir la versión propia en `modulos-propios/`, con otro nombre. Del código común se puede
+   **copiar**, nunca llamar a sus funciones internas.
+4. Los datos del módulo original se **leen** con `TALLER.datos` o, si no llega, con
+   `TALLER.leerComun()`. **No se escribe en las tablas comunes ni se cambia su estructura**: lo
+   nuevo va en tablas `local_`, con el identificador de la fila común en una columna.
+5. Avisar a quien lo pide de lo que asume: esa versión ya no recibe las mejoras del módulo común, y
+   hay que **comprobarla después de cada actualización**, porque las tablas comunes pueden cambiar.
 
 ## Reglas de seguridad
 
