@@ -691,6 +691,7 @@
 <script src="js/auth.js"></script>
 <script src="js/sheets.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/modulos-propios.js"></script>
 <script src="js/equipos-render.js"></script>
 <script src="js/equipos-acciones.js"></script>
 <script src="js/material.js"></script>
@@ -711,7 +712,7 @@
 <script src="js/inventariar-material.js"></script>
 <script src="js/ayuda.js"></script>
 <script>
-  loadModales().then(initAuth);
+  loadModales().then(cargarModulosPropios).then(initAuth);
   // mantenimiento.js cargado antes que otros scripts — no necesita init adicional
   // (el hash de recuperación de contraseña se captura en js/config.js)
 </script>

@@ -15,10 +15,35 @@ el detalle y la historia van al documento.
 
 La app se sirve directamente desde `main` en GitHub Pages — sin commit y push, la usuaria **no puede ver ni probar** el cambio en la app real. Por tanto: siempre que se termine un cambio de código (JS/HTML/CSS) y esté verificada la sintaxis, hacer `git add` + `git commit` + `git push` sin esperar a que lo pida explícitamente cada vez. Si hay cambios de sesiones anteriores no relacionados mezclados en el working tree, separarlos en su propio commit en vez de mezclarlos.
 
-⚠ **Dos ramas publicadas:** `main` es la web del CMA; `estable` (la rama principal en GitHub) es la
-que copian los talleres del PFFP y la que les llega con «Sync fork». **Nunca se trabaja ni se sube
-directamente a `estable`**: a ella solo llega lo ya probado, fusionándolo, y con el visto bueno de
-Paloma. Detalle: `docs/actualizaciones-con-aprobacion.md`, «Ramas: `main` y `estable`».
+---
+
+## ¿Dónde estás? El CMA o la copia de un taller
+
+Míralo con `git remote get-url origin` **antes de cambiar nada**:
+
+### `labsuite/gestionlab-sanidad` → el repositorio común
+
+`main` es la web del CMA. `estable` (la rama principal en GitHub) es la que copian los talleres del
+PFFP y la que les llega con «Sync fork».
+
+⚠ **¿Solo CMA o para todos?** Antes de cada cambio, preguntárselo a Paloma si no lo ha dicho.
+- **Para todos** (lo normal, mejor si se puede apagar en Configuración): va a `main` y, ya probado y
+  **con su visto bueno**, a `estable`, llevando **solo esos commits** (`git cherry-pick -x`). Si trae
+  una migración, a `estable` va el mismo archivo.
+- **Solo CMA**: se queda en `main` y se apunta en `docs/solo-cma.md` (solo existe en `main`). Si es
+  una pantalla nueva, se hace como **módulo propio** (`docs/modulos-propios.md`). Si basta con ocultar
+  o renombrar algo, se hace en Configuración, sin código.
+- **Nunca** se fusiona `main` en `estable`, ni se trabaja directamente en `estable`.
+
+Detalle: `docs/actualizaciones-con-aprobacion.md`, «Ramas: `main` y `estable`».
+
+### Cualquier otro → la copia de un taller
+
+La rama es `estable` y **el código común no se toca**. Solo se escribe en `modulos-propios/`, en su
+archivo de `config/` y en archivos **nuevos** `supabase/migrations/…_local_….sql`. Leer
+`docs/modulos-propios.md` antes de empezar. Si lo pedido obliga a tocar otra cosa, parar y decirlo.
+Trabajar en una rama y con PR **a la propia copia**. Lo de «commit y push a `main`» de arriba no
+vale aquí.
 
 ---
 
@@ -155,6 +180,7 @@ Paloma. Detalle: `docs/actualizaciones-con-aprobacion.md`, «Ramas: `main` y `es
 - `docs/arquitectura.md` — archivos de la app, orden de carga y notas de diseño
 - `docs/base-de-datos.md` — sesión caducada, migraciones (cómo se prueban y aplican), columnas nuevas, base limpia
 - `docs/configuracion.md` — archivo del centro, iconos, capas, módulos, campos y botones, campos propios
+- `docs/modulos-propios.md` — módulos que añade cada taller: dónde van, qué pueden usar (`TALLER`), tablas `local_`
 - `docs/scripts.md` — todos los scripts de `scripts/`, funciones de `base.py`, formatos de ID
 - `docs/exportacion-calidad.md` — Excel del plan de mantenimiento y del inventario (plantillas y columnas)
 - `docs/proteccion-datos.md` — qué datos personales guarda la app y por qué

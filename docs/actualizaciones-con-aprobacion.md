@@ -77,9 +77,10 @@ Cómo se publica una actualización:
 
 1. Se trabaja en una rama y se prueba en una instalación de prueba (un taller de prueba con su
    propia copia, su Supabase vacío y la integración conectada a `estable`).
-2. Con el visto bueno de Paloma, se fusiona en `estable` y se sube. **Nunca se trabaja ni se
-   sube directamente a `estable`.**
+2. Con el visto bueno de Paloma, se llevan a `estable` **solo los commits de ese cambio**
+   (`git cherry-pick -x`). **Nunca se fusiona `main` entera** (arrastraría lo que es solo del CMA)
+   **ni se trabaja directamente en `estable`.**
 3. Se sube la versión en Configuración (`docs/configuracion.md`, «Versión de la instalación»),
    para que cada taller compruebe tras «Sync fork» que le llegó todo.
-4. Lo que vaya a `main` y a `estable` se fusiona en las dos; si una migración llega a `estable`,
+4. Lo que es solo del CMA se queda en `main` y se apunta en `docs/solo-cma.md`; si una migración llega a `estable`,
    en la base real del CMA se aplica a mano, como siempre (`docs/base-de-datos.md`).

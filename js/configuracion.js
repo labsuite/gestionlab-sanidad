@@ -123,7 +123,7 @@ function aplicarModulosMenu() {
 
 /** Título de la página: el nombre propio si su módulo lo tiene. */
 function tituloConModulo(pagina, tituloPorDefecto) {
-  const m = MODULOS_APP.find(x => x.paginas[0] === pagina && x.menu === 'entrada' && _filaConfigModulo(x.id)?.nombre);
+  const m = MODULOS_APP.find(x => x.paginas[0] === pagina && x.menu === 'entrada' && (x.propio || _filaConfigModulo(x.id)?.nombre));
   return m ? nombreModulo(m.id) : tituloPorDefecto;
 }
 
@@ -184,7 +184,7 @@ function renderConfiguracion() {
   </div>`;
 
   const sinTablaCampos = DATA.configCamposDisponible === false;
-  cont.innerHTML = capas + modulos + _htmlConfigCampos(e, sinTablaCampos) + _htmlConfigAcciones(e, sinTablaCampos) + _htmlConfigCamposPropios(e);
+  cont.innerHTML = capas + (typeof htmlModulosPropiosFallidos === 'function' ? htmlModulosPropiosFallidos() : '') + modulos + _htmlConfigCampos(e, sinTablaCampos) + _htmlConfigAcciones(e, sinTablaCampos) + _htmlConfigCamposPropios(e);
 }
 
 async function guardarConfigModulo(id) {
