@@ -50,8 +50,11 @@ function sv(id, val)  { const el = document.getElementById(id); if (el) el.value
 function openModal(id)  { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); editingRow = null; }
 
-function showLoading(msg = 'Cargando...') {
+// `nota`: segunda línea, más pequeña (p. ej., «puede tardar»). Se borra en cada llamada.
+function showLoading(msg = 'Cargando...', nota = '') {
   document.getElementById('loading-text').textContent = msg;
+  const n = document.getElementById('loading-nota');
+  if (n) n.textContent = nota;
   document.getElementById('loading').classList.add('show');
 }
 function hideLoading() { document.getElementById('loading').classList.remove('show'); }
