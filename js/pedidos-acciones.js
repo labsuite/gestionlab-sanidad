@@ -1258,7 +1258,8 @@ async function desarchivarPedido(pedidoId) {
 // modal de revisión (abrirModalRevisionExtraccion en pedidos-render.js).
 async function leerDocumentoConIA(idDocumento, pedidoId) {
   const esPres = esPresupuestoDoc(DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento));
-  showLoading(esPres ? 'Leyendo el presupuesto con IA...' : 'Leyendo documento con IA...');
+  showLoading(esPres ? 'Leyendo el presupuesto con IA...' : 'Leyendo documento con IA...',
+    'Puede tardar hasta 2-3 minutos. No cierres ni recargues la página.');
   try {
     const { resultado, pedido } = await callEdgeFunction('leer-documento-proveedor', { id_documento: idDocumento });
     const doc = DATA.documentosProveedor.find(d => d.ID_Documento === idDocumento);
